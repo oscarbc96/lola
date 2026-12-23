@@ -16,6 +16,13 @@ toml = "1"
 regex = "1.13.1"
 tempfile = "3"
 insta = "1.49.0"
+serde_json = "1"
+
+# Rules (crates/core/domain). No `v7` feature: it would read the clock, and the
+# identifiers come from the devices.
+uuid = { version = "1.30.0", default-features = false, features = ["serde"] }
+# Without the default features: no forking of the test process.
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 
 # i18n (crates/core/i18n); ICU4X arrives with number and date formatting.
 fluent-bundle = "0.16.0"

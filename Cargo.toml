@@ -1,0 +1,59 @@
+[workspace]
+resolver = "3"
+# Crates are grouped by role: `crates/core` (platform-neutral logic) and
+# `crates/mobile` (UniFFI bindings).
+members = ["crates/core/*", "crates/mobile/*"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+license = "MPL-2.0"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+thiserror = "2"
+toml = "1"
+regex = "1.13.1"
+tempfile = "3"
+insta = "1.49.0"
+
+# i18n (crates/core/i18n); ICU4X arrives with number and date formatting.
+fluent-bundle = "0.16.0"
+fluent-syntax = "0.12.0"
+fluent-langneg = "0.14.2"
+unic-langid = "0.9.6"
+intl-memoizer = "0.5.3"
+fluent-pseudo = "0.3.3"
+rust-embed = "8.14.0"
+icu_locale = "2.4.0"
+icu_decimal = "2.4.0"
+icu_datetime = "2.4.0"
+fixed_decimal = { version = "0.7.3", features = ["ryu"] }
+icu_calendar = "2.4.0"
+jiff = "1"
+jiff-icu = "1.0.0"
+
+# Local database (crates/core/sqlite): SQLite compiled in, the same everywhere.
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+
+# Mobile bridge (crates/mobile/ffi): Kotlin and Swift bindings for the native apps.
+uniffi = "0.33.0"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# Release builds: fat LTO, one codegen unit, strip debuginfo.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "debuginfo"
+
+# What the `mobile:*` tasks build.
+[profile.mobile]
+inherits = "release"
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"

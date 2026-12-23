@@ -1,0 +1,11 @@
+<!-- A white plate seen from above: a disc with an inner rim. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,26a28,28 0,1 1,0 56a28,28 0,1 1,0 -56z M54,36a18,18 0,1 0,0 36a18,18 0,1 0,0 -36z M54,40a14,14 0,1 1,0 28a14,14 0,1 1,0 -28z" />
+</vector>

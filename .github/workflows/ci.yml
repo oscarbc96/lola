@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # Only the tools each job installs are needed.
+  MISE_AUTO_INSTALL: "false"
+  MISE_TASK_RUN_AUTO_INSTALL: "false"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Includes gitleaks over the git history (mise run lint).
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up
+        uses: ./.github/actions/setup
+        with:
+          tools: "rust bun aqua:jdx/hk aqua:apple/pkl aqua:rhysd/actionlint aqua:zizmorcore/zizmor aqua:koalaman/shellcheck aqua:tamasfe/taplo aqua:gitleaks/gitleaks aqua:jqlang/jq"
+      - name: Lint
+        run: mise run lint
+
+  clippy:
+    name: clippy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up
+        uses: ./.github/actions/setup
+        with:
+          rust: "true"
+          tools: "rust"
+          rust-cache-key: ci-${{ runner.os }}
+          rust-cache-save: "false"
+      - name: Clippy
+        run: mise run clippy
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up
+        uses: ./.github/actions/setup
+        with:
+          rust: "true"
+          tools: "rust bun github:nextest-rs/nextest"
+          rust-cache-key: ci-${{ runner.os }}
+      - name: Test
+        run: mise run test
+
+  deny:
+    name: deny
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up
+        uses: ./.github/actions/setup
+        with:
+          rust: "false"
+          tools: "rust aqua:EmbarkStudios/cargo-deny"
+      - name: Deny
+        run: mise run deny

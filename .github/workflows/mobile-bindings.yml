@@ -1,0 +1,72 @@
+# Host-only mobile bridge checks: the FFI crate and both binding generators.
+# App builds live in android.yml.
+name: Mobile bindings
+
+on:
+  pull_request:
+    paths:
+      - "crates/mobile/ffi/**"
+      - "crates/core/i18n/**"
+      - "i18n/locales.toml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "mise.toml"
+      - "mise-tasks/mobile/check"
+      - "mise-tasks/mobile/test"
+      - "mise-tasks/mobile/clippy"
+      - ".github/actions/setup/**"
+      - ".github/workflows/mobile-bindings.yml"
+  push:
+    branches: [main]
+    paths:
+      - "crates/mobile/ffi/**"
+      - "crates/core/i18n/**"
+      - "i18n/locales.toml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "mise.toml"
+      - "mise-tasks/mobile/check"
+      - "mise-tasks/mobile/test"
+      - "mise-tasks/mobile/clippy"
+      - ".github/actions/setup/**"
+      - ".github/workflows/mobile-bindings.yml"
+  workflow_dispatch:
+
+env:
+  # Only the tools installed below are needed; do not let mise install every
+  # tool in mise.toml.
+  MISE_AUTO_INSTALL: "false"
+  MISE_TASK_RUN_AUTO_INSTALL: "false"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-bindings-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  bindings:
+    name: bindings
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up
+        uses: ./.github/actions/setup
+        with:
+          rust: "true"
+          tools: "rust github:nextest-rs/nextest"
+          # Restores the android job's entry (saved on main by android.yml)
+          # instead of saving a second one.
+          rust-cache-key: mobile-android-${{ runner.os }}
+          rust-cache-save: "false"
+      - name: Test the bridge
+        run: mise run mobile:test
+      - name: Lint the bridge
+        run: mise run mobile:clippy
+      - name: Generate Swift and Kotlin bindings
+        run: mise run mobile:check

@@ -1,0 +1,12 @@
+title = "Lola gitleaks config"
+
+[extend]
+useDefault = true
+
+# Narrow allowlist: lockfile checksums that match the generic-api-key entropy
+# rule. Nothing else is exempt.
+[[allowlists]]
+description = "Cargo lockfile package checksums"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = ['''(^|/)Cargo\.lock$''']

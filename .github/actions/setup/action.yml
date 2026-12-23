@@ -1,0 +1,71 @@
+name: Set up
+description: >-
+  The tools and caches every job shares: mise tools, and optionally a Rust build
+  (Cargo settings and cache). Only runs on main save the Cargo cache; pull
+  requests restore main's entry and rebuild only what they changed.
+
+inputs:
+  tools:
+    description: "mise tools to install: empty for everything in mise.toml, or a list such as `bun`."
+    default: ""
+  rust:
+    description: Prepare a Rust build.
+    default: "false"
+  rust-cache-key:
+    description: >-
+      Cargo cache entry for jobs that build the same profile and features.
+      Jobs that build different things need different keys.
+    default: ""
+  rust-cache-save:
+    description: >-
+      `false` restores the Cargo cache but never saves it, for a job that
+      builds a subset of what another job with the same key builds.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    # One place for the Cargo settings: rust-cache hashes every CARGO_* variable
+    # into its key, so jobs that share a key must see the same values.
+    - name: Cargo settings
+      if: inputs.rust == 'true'
+      shell: bash
+      run: |
+        {
+          echo "CARGO_INCREMENTAL=0"
+          echo "CARGO_TERM_COLOR=always"
+          echo "CARGO_PROFILE_DEV_DEBUG=0"
+          echo "CARGO_PROFILE_TEST_DEBUG=0"
+        } >> "$GITHUB_ENV"
+    - name: Set up tools
+      uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      with:
+        install_args: ${{ inputs.tools }}
+        cache: ${{ inputs.tools == '' && inputs.rust != 'true' }}
+        cache_save: ${{ github.ref == 'refs/heads/main' }}
+    # rust-cache hashes every installed toolchain, and the runner image ships
+    # its own `stable` beside mise's pinned Rust: drop every other toolchain
+    # before the cache is keyed.
+    - name: Keep only the pinned Rust toolchain
+      if: inputs.rust == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        keep="$(rustup show active-toolchain | cut -d' ' -f1)"
+        if [ -z "$keep" ]; then
+          echo "::error::rustup reports no active toolchain; refusing to uninstall every installed toolchain" >&2
+          exit 1
+        fi
+        rustup toolchain list | cut -d' ' -f1 | while read -r toolchain; do
+          if [ "$toolchain" != "$keep" ]; then
+            rustup toolchain uninstall "$toolchain"
+          fi
+        done
+        rustup toolchain list
+    - name: Cache Cargo
+      if: inputs.rust == 'true'
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        shared-key: ${{ inputs.rust-cache-key }}
+        cache-bin: "false"
+        save-if: ${{ github.ref == 'refs/heads/main' && inputs.rust-cache-save == 'true' }}

@@ -1,0 +1,8 @@
+# Bindings settings read by `uniffi-bindgen` from the crate root.
+[bindings.swift]
+module_name = "LolaKit"
+ffi_module_name = "LolaFFI"
+
+[bindings.kotlin]
+package_name = "io.github.oscarbc96.lola.core"
+cdylib_name = "lola_ffi"

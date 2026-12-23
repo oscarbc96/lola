@@ -1,0 +1,75 @@
+#!/bin/sh
+#MISE description="Build the Android .so per ABI and Kotlin bindings"
+#MISE depends=["mobile:android-sdk"]
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+# Cargo output honours CARGO_TARGET_DIR (shared or remote build targets).
+cargo_out=${CARGO_TARGET_DIR:-target}
+
+profile=${LOLA_MOBILE_PROFILE:-mobile}
+case "$profile" in
+  debug) dir=debug ;;
+  release) dir=release ;;
+  *) dir=$profile ;;
+esac
+
+rustup target add \
+  aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+ndk=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}
+if [ -z "$ndk" ]; then
+  : "${ANDROID_NDK_VERSION:?set in mise.toml [env]}"
+  sdk=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}
+  ndk=$sdk/ndk/$ANDROID_NDK_VERSION
+fi
+test -d "$ndk" || {
+  echo "Android NDK not found. Set ANDROID_NDK_HOME or run mobile:android-sdk." >&2
+  exit 1
+}
+case "$(uname -s)" in
+  Darwin) host=darwin-x86_64 ;;
+  Linux) host=linux-x86_64 ;;
+  *) echo "no Android NDK host toolchain for $(uname -s)" >&2; exit 1 ;;
+esac
+toolchain=$ndk/toolchains/llvm/prebuilt/$host/bin
+test -d "$toolchain" || {
+  echo "NDK toolchain not found at $toolchain" >&2
+  exit 1
+}
+
+# Bindings come from a host build.
+cargo build -p lola_ffi --lib --profile "$dir"
+case "$(uname -s)" in
+  Darwin) ext=dylib ;;
+  *) ext=so ;;
+esac
+rm -rf apps/android/app/src/main/java/io/github/oscarbc96/lola/core
+mkdir -p apps/android/app/src/main/java
+cargo run -q -p lola_ffi --features cli --bin uniffi-bindgen -- \
+  generate --library "$cargo_out/$dir/liblola_ffi.$ext" --language kotlin \
+  --out-dir apps/android/app/src/main/java
+
+jni=apps/android/app/src/main/jniLibs
+rm -rf "$jni"
+mkdir -p "$jni"
+# The clang wrappers carry the API level: keep it equal to minSdk (29).
+for entry in \
+  "aarch64-linux-android:arm64-v8a:aarch64-linux-android29-clang" \
+  "armv7-linux-androideabi:armeabi-v7a:armv7a-linux-androideabi29-clang" \
+  "x86_64-linux-android:x86_64:x86_64-linux-android29-clang"
+do
+  rust=${entry%%:*}
+  rest=${entry#*:}
+  abi=${rest%%:*}
+  clang=${rest#*:}
+  upper=$(printf '%s' "$rust" | tr '[:lower:]-' '[:upper:]_')
+  env \
+    "CARGO_TARGET_${upper}_LINKER=$toolchain/$clang" \
+    "CC_$rust=$toolchain/$clang" \
+    "AR_$rust=$toolchain/llvm-ar" \
+    "RANLIB_$rust=$toolchain/llvm-ar" \
+    cargo build -p lola_ffi --lib --profile "$dir" --target "$rust"
+  mkdir -p "$jni/$abi"
+  cp "$cargo_out/$rust/$dir/liblola_ffi.so" "$jni/$abi/liblola_ffi.so"
+done
+echo "Android: $jni"

@@ -1,0 +1,14 @@
+# The one list of locales. The core (crates/core/i18n) embeds it.
+source = "en"
+
+[[locales]]
+code = "en"
+name = "English"
+
+[[locales]]
+code = "es"
+name = "Español"
+
+[[locales]]
+code = "ca"
+name = "Català"

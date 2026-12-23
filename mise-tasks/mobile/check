@@ -1,0 +1,39 @@
+#!/bin/sh
+#MISE description="Build the FFI bridge and generate Swift and Kotlin bindings (no SDKs)"
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+# Cargo output honours CARGO_TARGET_DIR (shared or remote build targets).
+cargo_out=${CARGO_TARGET_DIR:-target}
+
+profile=${LOLA_MOBILE_PROFILE:-mobile}
+case "$profile" in
+  debug) dir=debug ;;
+  release) dir=release ;;
+  *) dir=$profile ;;
+esac
+case "$(uname -s)" in
+  Darwin) ext=dylib ;;
+  *) ext=so ;;
+esac
+
+cargo build -p lola_ffi --lib --profile "$dir"
+lib="$cargo_out/$dir/liblola_ffi.$ext"
+rm -rf target/mobile/bindings/swift target/mobile/bindings/kotlin
+mkdir -p target/mobile/bindings/swift target/mobile/bindings/kotlin
+
+cargo run -q -p lola_ffi --features cli --bin uniffi-bindgen -- \
+  generate --library "$lib" --language swift --out-dir target/mobile/bindings/swift
+cargo run -q -p lola_ffi --features cli --bin uniffi-bindgen -- \
+  generate --library "$lib" --language kotlin --out-dir target/mobile/bindings/kotlin
+
+for file in \
+  target/mobile/bindings/swift/LolaKit.swift \
+  target/mobile/bindings/swift/LolaFFI.h \
+  target/mobile/bindings/kotlin/io/github/oscarbc96/lola/core/lola.kt
+do
+  test -f "$file" || {
+    echo "uniffi-bindgen did not write $file" >&2
+    exit 1
+  }
+  echo "bindings: $file"
+done

@@ -1,0 +1,3 @@
+# Runner labels GitHub provides but actionlint's built-in list does not know.
+self-hosted-runner:
+  labels: []

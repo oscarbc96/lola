@@ -1,0 +1,11 @@
+# cargo-nextest settings (`mise run test`, CI).
+#
+# A hung test is killed instead of blocking a gate forever.
+
+[profile.default]
+slow-timeout = { period = "60s", terminate-after = 5 }
+
+# CI reports every failing test, not only the first.
+[profile.ci]
+fail-fast = false
+slow-timeout = { period = "60s", terminate-after = 5 }

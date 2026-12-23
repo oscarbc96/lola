@@ -1,0 +1,105 @@
+amends "package://github.com/jdx/hk/releases/download/v2.12.0/hk@2.12.0#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.12.0/hk@2.12.0#/Builtins.pkl"
+
+// Git hooks and local checks. Install once per clone: `hk install --mise`.
+// Run by hand: `hk check` (changed files), `hk check --all`, `hk fix`.
+// Builtins as shipped; repo specifics live in `exclude` and `env` below.
+
+fail_fast = false
+
+// Shellcheck warnings block; style notes do not (actionlint shellchecks the
+// workflow `run:` blocks with the same setting).
+env {
+  ["SHELLCHECK_OPTS"] = "--severity=warning"
+}
+
+exclude = List(
+  "target/**",
+  // Verbatim upstream texts.
+  "LICENSE",
+)
+
+local steps_all = new Mapping<String, Step> {
+  ["newlines"] = Builtins.newlines
+  ["trailing_whitespace"] = Builtins.trailing_whitespace
+  ["mixed_line_ending"] = Builtins.mixed_line_ending
+  ["check_merge_conflict"] = Builtins.check_merge_conflict
+  ["cargo_fmt"] = (Builtins.cargo_fmt) { glob = List("**/*.rs", "Cargo.toml", "Cargo.lock") }
+  ["cargo_clippy"] = (Builtins.cargo_clippy) { glob = List("**/*.rs", "Cargo.toml", "Cargo.lock") }
+  ["taplo"] = (Builtins.taplo) { glob = List("**/*.toml") }
+  ["actionlint"] = (Builtins.actionlint) { glob = List(".github/workflows/*.yml", ".github/workflows/*.yaml") }
+  // Workflow security: pinned SHAs, least privilege, no dangerous triggers,
+  // no template injection, no cache poisoning (.github/zizmor.yml). Offline,
+  // so lint needs no token.
+  ["zizmor"] {
+    glob = List(".github/**/*.yml", ".github/**/*.yaml")
+    check = "zizmor --offline --format plain .github"
+  }
+  ["mise"] = (Builtins.mise) { glob = List("mise.toml", ".mise.toml", ".config/mise/**") }
+  ["shellcheck"] = Builtins.shellcheck
+  // JSON syntax only (the builtin also enforces jq's formatting).
+  ["jq"] {
+    glob = List("**/*.json")
+    check = "jq empty {{files}}"
+  }
+  // Vendor agent paths must be symlinks.
+  // No builtin does this.
+  ["agents_symlinks"] {
+    check = """
+      bad=0
+      for p in CLAUDE.md .claude/skills .claude/agents; do
+        if [ -e "$p" ] && [ ! -L "$p" ]; then echo "$p must be a symlink"; bad=1; fi
+      done
+      if [ -d .claude ]; then
+        for f in .claude/* .claude/.[!.]*; do
+          [ -e "$f" ] || [ -L "$f" ] || continue
+          # Claude Code creates real worktrees here; they are gitignored.
+          [ "$f" = .claude/worktrees ] && continue
+          [ -L "$f" ] || { echo "$f must be a symlink"; bad=1; }
+        done
+      fi
+      exit $bad
+      """
+  }
+}
+
+hooks {
+  ["pre-commit"] {
+    fix = true
+    stash = "git"
+    steps {
+      ...steps_all
+      ["check_added_large_files"] = Builtins.check_added_large_files
+      ["gitleaks"] = (Builtins.gitleaks) { scan = "staged" }
+    }
+  }
+  // Conventional Commit subject (scripts/commit-msg.ts,
+  // scripts/commit-msg.test.ts). No builtin does this.
+  ["commit-msg"] {
+    steps {
+      ["conventional_commit"] { check = "bun scripts/commit-msg.ts {{commit_msg_file}}" }
+    }
+  }
+  // Both steps run only for pushed branches that carry main's history
+  // (scripts/push-refs.ts): tags, deletions and unrelated branches (no common
+  // history with main) are skipped, so no push needs the hooks disabled.
+  ["pre-push"] {
+    steps {
+      // Pushed commits and messages must not contain a term from the private
+      // list outside the repo (scripts/denylist-check.sh); counts only.
+      ["denylist"] { check = "bun scripts/push-refs.ts '{{hook_stdin}}' -- scripts/denylist-check.sh origin/main {sha}" }
+      ["tests"] { check = "bun scripts/push-refs.ts '{{hook_stdin}}' -- mise run test" }
+    }
+  }
+  ["check"] {
+    steps {
+      ...steps_all
+    }
+  }
+  ["fix"] {
+    fix = true
+    steps {
+      ...steps_all
+    }
+  }
+}

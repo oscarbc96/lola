@@ -1,6 +1,6 @@
 # Lola: document de disseny
 
-Data: 2026-12-23. Estat: **pendent d'aprovació**.
+Data: 2026-12-23. Estat: **aprovat per construir**.
 
 Lola és una app perquè els cambrers d'un restaurant prenguin comandes de pressa.
 Les pantalles ja estan aprovades al [llenç de disseny](https://claude.ai/artifact/UMUxmUcqUxadrSk2T4wiZx)
@@ -281,7 +281,7 @@ wifi, i ja està. Sense càmera: s'entra al wifi a mà i s'escriuen adreça i co
 
 | | Cambrer | Cuina | Barra | Admin |
 |---|---|---|---|---|
-| Prendre comandes, marxar, portar | sí | no | no | no |
+| Prendre comandes, marxar, portar | sí | no | només a la taula Barra | no |
 | Marcar preparat | no | plats | begudes | no |
 | Marcar esgotat | sí | sí | sí | sí |
 | Cobrar i tancar | sí | no | sí | no |
@@ -410,14 +410,12 @@ missatges, divisió en fitxers, noms interns i animacions. Els components visual
 són els de Material 3; a mida només la graella de taules i articles, i
 l'arrossegament entre seccions.
 
-## 17. Preguntes obertes per a l'Oscar
+## 17. Taules: moure i barra **[P]**
 
-1. **Canviar de taula i ajuntar-ne:** uns clients passen de la terrassa a dins, o
-   s'ajunten la 4 i la 5. El llenç no ho té. Proposta: moure una taula sencera a
-   una altra de lliure a la primera versió; ajuntar i moure plats solts, després.
-2. **Clients de barra sense taula:** algú demana un cafè dret. Avui la barra no pot
-   prendre comandes. Proposta: afegir una "taula" Barra on el cambrer o la barra
-   apunten i cobren.
+1. **Moure:** una taula sencera es pot passar a una altra de lliure. Ajuntar
+   taules i moure plats solts entre taules queda per a més endavant.
+2. **Barra:** hi ha una taula "Barra" per a clients sense taula. El cambrer i la
+   barra hi apunten i cobren. És l'únic lloc on la barra pren comandes.
 
 ## 18. Pendent de fora
 

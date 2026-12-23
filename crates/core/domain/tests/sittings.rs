@@ -1,0 +1,199 @@
+//! Which people an order belongs to: spec sections 6 and 17.
+
+use domain::{
+    Allergen, Audience, Command, Event, NoticeKind, Rejection, Release, SittingId, TableId,
+    UnitState::*,
+};
+
+use crate::support::*;
+
+fn soup(table: TableId, sitting: SittingId, n: u128) -> Command {
+    order(
+        table,
+        sitting,
+        vec![line(n, SOUP, Some(STARTERS))],
+        Release::First,
+    )
+}
+
+fn relocate(table: TableId) -> Command {
+    Command::MoveSitting { sitting: S1, table }
+}
+
+#[test]
+fn the_first_order_opens_the_table() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    assert_eq!(house.state.occupied[&T1], S1);
+    assert_eq!(house.sitting().table, T1);
+}
+
+#[test]
+fn two_phones_on_a_free_table_share_the_first_sitting() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    house.device = OTHER_PHONE;
+    house.ok(soup(T1, S2, 2));
+    assert_eq!(house.state.sittings.len(), 1);
+    assert_eq!(house.states(), [ToPrepare, ToPrepare]);
+    for phone in [PHONE, OTHER_PHONE] {
+        assert_eq!(
+            house.notices(Audience::Device(phone)),
+            [NoticeKind::OrdersMerged]
+        );
+    }
+    // The second phone goes on with the name it knows, without more notices.
+    house.ok(soup(T1, S2, 3));
+    assert_eq!(house.sitting().units.len(), 3);
+    assert_eq!(house.state.notices.len(), 2);
+}
+
+#[test]
+fn an_order_for_a_closed_sitting_never_reaches_the_next_one() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    house.close(S1);
+    assert_eq!(house.refused(soup(T1, S1, 2)), Rejection::SittingClosed);
+    house.now += 1_000;
+    house.ok(soup(T1, S2, 3));
+    assert_eq!(house.refused(soup(T1, S1, 2)), Rejection::SittingClosed);
+    assert_eq!(house.state.sittings[&S2].units.len(), 1);
+}
+
+#[test]
+fn an_order_taken_before_the_table_was_freed_is_for_the_people_who_left() {
+    let mut house = House::new();
+    let taken_at = house.now;
+    house.now += 1_000;
+    house.ok(soup(T1, S1, 1));
+    house.now += 1_000;
+    house.close(S1);
+    let late = SittingId(uuid::Uuid::from_u128(9));
+    // Both with the table free and with new people in it.
+    house.taken_at = Some(taken_at);
+    assert_eq!(house.refused(soup(T1, late, 2)), Rejection::SittingClosed);
+    house.taken_at = None;
+    house.now += 1_000;
+    house.ok(soup(T1, S2, 3));
+    house.taken_at = Some(taken_at);
+    assert_eq!(house.refused(soup(T1, late, 2)), Rejection::SittingClosed);
+    assert_eq!(house.state.sittings[&S2].units.len(), 1);
+}
+
+#[test]
+fn nothing_changes_in_a_closed_sitting() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    house.close(S1);
+    let march = Command::March {
+        sitting: S1,
+        section: STARTERS,
+    };
+    assert_eq!(house.refused(march), Rejection::SittingClosed);
+    assert_eq!(house.serve(1), Err(Rejection::SittingClosed));
+    assert_eq!(house.refused(relocate(T2)), Rejection::SittingClosed);
+}
+
+#[test]
+fn a_whole_sitting_moves_to_a_free_table() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    let before = house.sitting().units.clone();
+    house.ok(relocate(T2));
+    assert_eq!(house.sitting().table, T2);
+    assert_eq!(house.sitting().units, before);
+    assert_eq!(house.state.occupied.get(&T1), None);
+    assert_eq!(house.ok(relocate(T2)), []);
+    // An order in the queue follows them.
+    house.ok(soup(T1, S1, 2));
+    assert_eq!(house.sitting().units.len(), 2);
+    assert_eq!(house.state.occupied.len(), 1);
+}
+
+#[test]
+fn a_sitting_cannot_move_to_an_occupied_or_unknown_table() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    house.ok(soup(T2, S2, 2));
+    assert_eq!(house.refused(relocate(T2)), Rejection::TableOccupied);
+    let nowhere = TableId(uuid::Uuid::from_u128(99));
+    assert_eq!(house.refused(relocate(nowhere)), Rejection::UnknownTable);
+}
+
+#[test]
+fn the_bar_table_takes_orders() {
+    let mut house = House::new();
+    house.ok(order(
+        COUNTER,
+        S1,
+        vec![line(1, BEER, None)],
+        Release::First,
+    ));
+    let table = &house.state.tables[&house.sitting().table];
+    assert_eq!(table.kind, domain::TableKind::Bar);
+}
+
+#[test]
+fn an_occupied_table_cannot_be_removed() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    assert_eq!(
+        house.refused(Command::RemoveTable(T1)),
+        Rejection::TableOccupied
+    );
+    house.ok(Command::RemoveTable(T2));
+    assert_eq!(house.refused(soup(T2, S2, 2)), Rejection::UnknownTable);
+}
+
+#[test]
+fn a_unit_is_never_ordered_twice() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    let again = Rejection::DuplicateUnit(unit(1));
+    assert_eq!(house.refused(soup(T1, S1, 1)), again);
+    assert_eq!(house.refused(soup(T2, S2, 1)), again);
+    let twice = vec![line(2, BEER, None), line(2, BEER, None)];
+    assert_eq!(
+        house.refused(order(T1, S1, twice, Release::First)),
+        Rejection::DuplicateUnit(unit(2))
+    );
+}
+
+#[test]
+fn an_order_without_lines_is_refused() {
+    let mut house = House::new();
+    assert_eq!(
+        house.refused(order(T1, S1, Vec::new(), Release::First)),
+        Rejection::EmptyOrder
+    );
+}
+
+#[test]
+fn allergies_in_an_order_are_added_never_dropped() {
+    let mut house = House::new();
+    for (n, allergy) in [(1, Allergen::Milk), (2, Allergen::Nuts)] {
+        let mut command = soup(T1, S1, n);
+        if let Command::SendOrder { allergies, .. } = &mut command {
+            allergies.push(allergy);
+        }
+        house.ok(command);
+    }
+    let known: Vec<_> = house.sitting().allergies.iter().copied().collect();
+    assert_eq!(known, [Allergen::Milk, Allergen::Nuts]);
+}
+
+#[test]
+fn events_for_unknown_things_are_ignored() {
+    let mut house = House::new();
+    let before = house.state.clone();
+    house.apply(Event::SittingMoved {
+        sitting: S1,
+        table: T2,
+        at: domain::Timestamp(0),
+    });
+    house.apply(Event::UnitCancelled {
+        sitting: S1,
+        unit: unit(1),
+    });
+    assert_eq!(house.state, before);
+}

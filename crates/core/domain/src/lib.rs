@@ -1,0 +1,36 @@
+//! The rules of the house: what a command does to the tables, and nothing else.
+//!
+//! [`decide`] checks a command against the [`State`] and returns the events it
+//! causes; [`State::evolve`] applies them. The server and every device run the
+//! same code. There is no network, disk or clock here: the time is an argument
+//! and the identifiers come from the devices.
+
+mod catalog;
+mod command;
+mod event;
+mod ids;
+mod money;
+mod order;
+mod reject;
+mod state;
+
+pub use catalog::{
+    Allergen, Article, Availability, Component, Course, DailyMenu, MenuCourse, MenuDish, Role,
+    Staff, Station, Table, TableKind, Variation, VariationOption,
+};
+pub use command::{
+    Command, CommandEnvelope, ItemShare, LineItem, NewSection, OrderLine, Release,
+    RemovedComponent, Split,
+};
+pub use event::Event;
+pub use ids::{
+    ArticleId, CommandId, ComponentId, DeviceId, MenuId, PaymentId, SectionId, SittingId, StaffId,
+    TableId, Timestamp, UnitId,
+};
+pub use money::Cents;
+pub use order::{UNDO_MARCH_MILLIS, decide};
+pub use reject::Rejection;
+pub use state::{
+    Audience, March, Notice, NoticeId, NoticeKind, Payment, Section, Sitting, SkipReason,
+    SkippedLine, State, Unit, UnitState,
+};

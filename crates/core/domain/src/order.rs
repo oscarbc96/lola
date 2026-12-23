@@ -1,0 +1,739 @@
+//! The rules of the order.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::{
+    Allergen, Article, ArticleId, Audience, Availability, Command, CommandEnvelope, CommandId,
+    Course, DeviceId, Event, LineItem, March, NewSection, Notice, NoticeId, NoticeKind, OrderLine,
+    Rejection, Release, SectionId, Sitting, SittingId, SkipReason, SkippedLine, State, Station,
+    TableId, Timestamp, Unit, UnitId, UnitState,
+};
+
+/// How long a march can be undone.
+pub const UNDO_MARCH_MILLIS: i64 = 5_000;
+
+/// Checks the rules. Never changes the state.
+///
+/// An empty list means there was nothing left to do, as in a second march of
+/// the same section.
+pub fn decide(
+    state: &State,
+    cmd: &CommandEnvelope,
+    now: Timestamp,
+) -> Result<Vec<Event>, Rejection> {
+    match &cmd.command {
+        Command::SendOrder {
+            table,
+            sitting,
+            allergies,
+            sections,
+            lines,
+            release,
+        } => Order {
+            table: *table,
+            sitting: *sitting,
+            allergies,
+            sections,
+            lines,
+            release: *release,
+        }
+        .send(state, cmd, now),
+        Command::March { sitting, section } => march(state, cmd, now, *sitting, *section),
+        Command::UndoMarch {
+            sitting,
+            section,
+            march,
+        } => undo_march(state, cmd, now, *sitting, *section, *march),
+        Command::AddSection {
+            sitting,
+            section,
+            course,
+        } => {
+            let sitting = open_sitting(state, *sitting)?;
+            Ok(add_section(sitting, *section, *course)
+                .into_iter()
+                .collect())
+        }
+        Command::MoveUnit {
+            sitting,
+            unit,
+            section,
+        } => move_unit(state, cmd, now, *sitting, *unit, *section),
+        Command::CancelUnit { sitting, unit } => cancel_unit(state, cmd, now, *sitting, *unit),
+        Command::SetUnitState {
+            sitting,
+            unit,
+            state: to,
+        } => {
+            let (sitting, unit) = find_unit(state, *sitting, *unit)?;
+            set_state(sitting, unit, *to, unit.station.tap(unit.state))
+        }
+        Command::MarkServed { sitting, unit } => {
+            let (sitting, unit) = find_unit(state, *sitting, *unit)?;
+            let next = (unit.state == UnitState::Ready).then_some(UnitState::Served);
+            set_state(sitting, unit, UnitState::Served, next)
+        }
+        Command::AcknowledgeNotice { notice } => {
+            let pending = state.notices.iter().any(|other| other.id == *notice);
+            Ok(pending
+                .then_some(Event::NoticeAcknowledged(*notice))
+                .into_iter()
+                .collect())
+        }
+        Command::MoveSitting { sitting, table } => move_sitting(state, now, *sitting, *table),
+        Command::SetSoldOut {
+            article,
+            availability,
+        } => {
+            if !state.articles.contains_key(article) {
+                return Err(Rejection::UnknownArticle);
+            }
+            let left = match availability {
+                Availability::Available => None,
+                Availability::Left(left) => Some(*left),
+                Availability::SoldOut => Some(0),
+            };
+            Ok(vec![Event::StockSet {
+                article: *article,
+                left,
+            }])
+        }
+        Command::UpsertArticle(article) => Ok(vec![Event::ArticleUpserted(article.clone())]),
+        Command::RemoveArticle(article) => Ok(vec![Event::ArticleRemoved(*article)]),
+        Command::UpsertTable(table) => Ok(vec![Event::TableUpserted(table.clone())]),
+        Command::RemoveTable(table) => {
+            if state.occupied.contains_key(table) {
+                return Err(Rejection::TableOccupied);
+            }
+            Ok(vec![Event::TableRemoved(*table)])
+        }
+        Command::UpsertStaff(staff) => Ok(vec![Event::StaffUpserted(staff.clone())]),
+        Command::RemoveStaff(staff) => Ok(vec![Event::StaffRemoved(*staff)]),
+        Command::SetTableAllergies { .. }
+        | Command::SetSpecialPrice { .. }
+        | Command::RemoveServed { .. }
+        | Command::Pay { .. }
+        | Command::UndoPayment { .. }
+        | Command::CloseSitting { .. }
+        | Command::ReopenSitting { .. }
+        | Command::UpsertDailyMenu(_) => Err(Rejection::Unsupported),
+    }
+}
+
+fn open_sitting(state: &State, id: SittingId) -> Result<&Sitting, Rejection> {
+    let sitting = state.sitting(id).ok_or(Rejection::UnknownSitting)?;
+    if sitting.closed_at.is_some() {
+        return Err(Rejection::SittingClosed);
+    }
+    Ok(sitting)
+}
+
+fn find_unit(
+    state: &State,
+    sitting: SittingId,
+    unit: UnitId,
+) -> Result<(&Sitting, &Unit), Rejection> {
+    let sitting = open_sitting(state, sitting)?;
+    let unit = sitting.units.get(&unit).ok_or(Rejection::UnknownUnit)?;
+    Ok((sitting, unit))
+}
+
+/// Numbers the notices of one command.
+struct Notices {
+    command: CommandId,
+    sitting: SittingId,
+    at: Timestamp,
+    next: u8,
+}
+
+impl Notices {
+    fn new(cmd: &CommandEnvelope, sitting: SittingId, at: Timestamp) -> Self {
+        Self {
+            command: cmd.id,
+            sitting,
+            at,
+            next: 0,
+        }
+    }
+
+    fn raise(&mut self, audience: Audience, kind: NoticeKind) -> Event {
+        let id = NoticeId {
+            command: self.command,
+            index: self.next,
+        };
+        self.next += 1;
+        Event::NoticeRaised(Notice {
+            id,
+            audience,
+            sitting: self.sitting,
+            at: self.at,
+            kind,
+        })
+    }
+}
+
+fn march(
+    state: &State,
+    cmd: &CommandEnvelope,
+    now: Timestamp,
+    sitting: SittingId,
+    section: SectionId,
+) -> Result<Vec<Event>, Rejection> {
+    let sitting = open_sitting(state, sitting)?;
+    let section = sitting.section(section).ok_or(Rejection::UnknownSection)?;
+    let units: Vec<_> = sitting
+        .section_units(section.id)
+        .filter(|unit| unit.state == UnitState::Waiting)
+        .map(|unit| unit.id)
+        .collect();
+    if units.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(vec![Event::SectionMarched {
+        sitting: sitting.id,
+        section: section.id,
+        march: March {
+            command: cmd.id,
+            taken_at: cmd.taken_at,
+            at: now,
+            units,
+        },
+    }])
+}
+
+fn undo_march(
+    state: &State,
+    cmd: &CommandEnvelope,
+    now: Timestamp,
+    sitting: SittingId,
+    section: SectionId,
+    command: CommandId,
+) -> Result<Vec<Event>, Rejection> {
+    let sitting = open_sitting(state, sitting)?;
+    let section = sitting.section(section).ok_or(Rejection::UnknownSection)?;
+    let Some(march) = section
+        .march
+        .as_ref()
+        .filter(|march| march.command == command)
+    else {
+        return Ok(Vec::new());
+    };
+    if cmd.taken_at.millis_since(march.taken_at) > UNDO_MARCH_MILLIS {
+        return Err(Rejection::UndoExpired);
+    }
+
+    let mut units = Vec::new();
+    let mut started: BTreeMap<Station, Vec<UnitId>> = BTreeMap::new();
+    for unit in march.units.iter().filter_map(|id| sitting.units.get(id)) {
+        if unit.section != Some(section.id) {
+            continue;
+        }
+        match unit.state {
+            UnitState::ToPrepare => {}
+            UnitState::Preparing | UnitState::Ready => {
+                started.entry(unit.station).or_default().push(unit.id);
+            }
+            UnitState::Waiting | UnitState::Served | UnitState::Cancelled => continue,
+        }
+        units.push(unit.id);
+    }
+    if units.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut events = vec![Event::MarchUndone {
+        sitting: sitting.id,
+        section: section.id,
+        units,
+    }];
+    let mut notices = Notices::new(cmd, sitting.id, now);
+    for (station, units) in started {
+        events.push(notices.raise(
+            Audience::Station(station),
+            NoticeKind::MarchUndone { units },
+        ));
+    }
+    Ok(events)
+}
+
+/// `None` when the sitting already has it. Only the extra course can be there
+/// several times: any other becomes another name of the one there is.
+fn add_section(sitting: &Sitting, id: SectionId, course: Course) -> Option<Event> {
+    if sitting.section(id).is_some() {
+        return None;
+    }
+    let same = sitting
+        .sections
+        .iter()
+        .find(|other| other.course == course && course != Course::Extra);
+    Some(match same {
+        Some(same) => Event::SectionMerged {
+            sitting: sitting.id,
+            from: id,
+            into: same.id,
+        },
+        None => Event::SectionAdded {
+            sitting: sitting.id,
+            section: id,
+            course,
+        },
+    })
+}
+
+/// A unit that is served or paid stays as it is.
+fn check_changeable(sitting: &Sitting, unit: &Unit) -> Result<(), Rejection> {
+    if unit.state == UnitState::Served {
+        return Err(Rejection::UnitServed);
+    }
+    if sitting.is_paid(unit.id) {
+        return Err(Rejection::UnitPaid);
+    }
+    Ok(())
+}
+
+fn move_unit(
+    state: &State,
+    cmd: &CommandEnvelope,
+    now: Timestamp,
+    sitting: SittingId,
+    unit: UnitId,
+    section: Option<SectionId>,
+) -> Result<Vec<Event>, Rejection> {
+    let (sitting, unit) = find_unit(state, sitting, unit)?;
+    if unit.state == UnitState::Cancelled {
+        return Err(Rejection::UnitCancelled);
+    }
+    check_changeable(sitting, unit)?;
+    let to = match section {
+        Some(id) => Some(sitting.section(id).ok_or(Rejection::UnknownSection)?.id),
+        None if unit.station == Station::Bar => None,
+        None => return Err(Rejection::NeedsSection(unit.id)),
+    };
+    if to == unit.section {
+        return Ok(Vec::new());
+    }
+
+    // The unit joins the others of the section: out if they are, waiting if
+    // they wait or there is nobody yet.
+    let waits =
+        to.is_some_and(|to| sitting.is_waiting(to) || sitting.section_units(to).next().is_none());
+    let (unit_state, out_at) = if waits {
+        (UnitState::Waiting, None)
+    } else if unit.state == UnitState::Waiting {
+        (UnitState::ToPrepare, Some(now))
+    } else {
+        (unit.state, unit.out_at)
+    };
+    Ok(vec![
+        Event::UnitMoved {
+            sitting: sitting.id,
+            unit: unit.id,
+            section: to,
+            state: unit_state,
+            out_at,
+        },
+        Notices::new(cmd, sitting.id, now).raise(
+            Audience::Station(unit.station),
+            NoticeKind::UnitMoved {
+                unit: unit.id,
+                from: unit.section,
+                to,
+            },
+        ),
+    ])
+}
+
+fn cancel_unit(
+    state: &State,
+    cmd: &CommandEnvelope,
+    now: Timestamp,
+    sitting: SittingId,
+    unit: UnitId,
+) -> Result<Vec<Event>, Rejection> {
+    let (sitting, unit) = find_unit(state, sitting, unit)?;
+    if unit.state == UnitState::Cancelled {
+        return Ok(Vec::new());
+    }
+    check_changeable(sitting, unit)?;
+    Ok(vec![
+        Event::UnitCancelled {
+            sitting: sitting.id,
+            unit: unit.id,
+        },
+        Notices::new(cmd, sitting.id, now).raise(
+            Audience::Station(unit.station),
+            NoticeKind::UnitCancelled { unit: unit.id },
+        ),
+    ])
+}
+
+/// Sets the state when it is the `next` one; nothing to do when it is already
+/// there, as when two tablets tap at once.
+fn set_state(
+    sitting: &Sitting,
+    unit: &Unit,
+    to: UnitState,
+    next: Option<UnitState>,
+) -> Result<Vec<Event>, Rejection> {
+    // Waiting and cancelled are not reached by tapping, not even as a repeat.
+    let tappable = !matches!(to, UnitState::Waiting | UnitState::Cancelled);
+    if unit.state == to && tappable {
+        return Ok(Vec::new());
+    }
+    if next != Some(to) {
+        return Err(Rejection::InvalidTransition {
+            from: unit.state,
+            to,
+        });
+    }
+    Ok(vec![Event::UnitStateSet {
+        sitting: sitting.id,
+        unit: unit.id,
+        state: to,
+    }])
+}
+
+fn move_sitting(
+    state: &State,
+    now: Timestamp,
+    sitting: SittingId,
+    table: TableId,
+) -> Result<Vec<Event>, Rejection> {
+    let sitting = open_sitting(state, sitting)?;
+    if sitting.table == table {
+        return Ok(Vec::new());
+    }
+    if !state.tables.contains_key(&table) {
+        return Err(Rejection::UnknownTable);
+    }
+    if state.occupied.contains_key(&table) {
+        return Err(Rejection::TableOccupied);
+    }
+    Ok(vec![Event::SittingMoved {
+        sitting: sitting.id,
+        table,
+        at: now,
+    }])
+}
+
+/// The fields of `Command::SendOrder`.
+struct Order<'a> {
+    table: TableId,
+    sitting: SittingId,
+    allergies: &'a [Allergen],
+    sections: &'a [NewSection],
+    lines: &'a [OrderLine],
+    release: Release,
+}
+
+/// Where an order goes.
+enum Target<'a> {
+    Known(&'a Sitting),
+    /// The table was free for the waiter, but another device opened it first.
+    Merge(&'a Sitting),
+    New(Sitting),
+}
+
+impl Order<'_> {
+    fn send(
+        &self,
+        state: &State,
+        cmd: &CommandEnvelope,
+        now: Timestamp,
+    ) -> Result<Vec<Event>, Rejection> {
+        self.check(state)?;
+
+        let mut events = Vec::new();
+        let mut merged_with: Option<DeviceId> = None;
+        // A copy to see what each event leaves behind.
+        let mut sitting = match self.target(state, cmd, now)? {
+            Target::Known(sitting) => sitting.clone(),
+            Target::Merge(sitting) => {
+                events.push(Event::SittingMerged {
+                    from: self.sitting,
+                    into: sitting.id,
+                });
+                merged_with = Some(sitting.device);
+                sitting.clone()
+            }
+            Target::New(sitting) => {
+                events.push(Event::SittingOpened {
+                    sitting: sitting.id,
+                    table: sitting.table,
+                    device: sitting.device,
+                    at: sitting.opened_at,
+                });
+                sitting
+            }
+        };
+
+        if self
+            .allergies
+            .iter()
+            .any(|allergy| !sitting.allergies.contains(allergy))
+        {
+            let mut allergies = sitting.allergies.clone();
+            allergies.extend(self.allergies);
+            events.push(Event::AllergiesSet {
+                sitting: sitting.id,
+                allergies: allergies.into_iter().collect(),
+            });
+        }
+        for section in self.sections {
+            if let Some(event) = add_section(&sitting, section.id, section.course) {
+                sitting.evolve(&event);
+                events.push(event);
+            }
+        }
+
+        let released = self.released(state, &sitting)?;
+        let mut stock: BTreeMap<ArticleId, u32> = BTreeMap::new();
+        let mut skipped = Vec::new();
+        for line in self.lines {
+            let section = resolve(&sitting, line.section)?;
+            let mut unit = match self.unit(state, &mut stock, line)? {
+                Ok(unit) => unit,
+                Err(reason) => {
+                    skipped.push(SkippedLine {
+                        line: line.clone(),
+                        reason,
+                    });
+                    continue;
+                }
+            };
+            unit.section = section;
+            if section.is_none_or(|section| released.contains(&section)) {
+                unit.state = UnitState::ToPrepare;
+                unit.out_at = Some(now);
+            }
+            unit.staff = cmd.staff;
+            unit.taken_at = cmd.taken_at;
+            unit.sent_at = now;
+            events.push(Event::UnitSent {
+                sitting: sitting.id,
+                unit,
+            });
+        }
+        for (article, left) in stock {
+            events.push(Event::StockSet {
+                article,
+                left: Some(left),
+            });
+        }
+
+        let mut notices = Notices::new(cmd, sitting.id, now);
+        if let Some(first) = merged_with {
+            for device in BTreeSet::from([first, cmd.device]) {
+                events.push(notices.raise(Audience::Device(device), NoticeKind::OrdersMerged));
+            }
+        }
+        if !skipped.is_empty() {
+            events.push(notices.raise(
+                Audience::Device(cmd.device),
+                NoticeKind::LinesSkipped { lines: skipped },
+            ));
+        }
+        Ok(events)
+    }
+
+    /// What is wrong whatever the table.
+    fn check(&self, state: &State) -> Result<(), Rejection> {
+        if self.lines.is_empty() {
+            return Err(Rejection::EmptyOrder);
+        }
+        let mut seen = BTreeSet::new();
+        for line in self.lines {
+            let sent = state
+                .sittings
+                .values()
+                .any(|sitting| sitting.units.contains_key(&line.unit));
+            if sent || !seen.insert(line.unit) {
+                return Err(Rejection::DuplicateUnit(line.unit));
+            }
+            let price = match &line.item {
+                LineItem::Article { price, .. } => Some(price),
+                LineItem::Special { text, price, .. } => {
+                    if text.trim().is_empty() {
+                        return Err(Rejection::EmptySpecial(line.unit));
+                    }
+                    price.as_ref()
+                }
+                LineItem::MenuDish { .. } => return Err(Rejection::Unsupported),
+            };
+            if price.is_some_and(|price| price.0 < 0) {
+                return Err(Rejection::NegativePrice(line.unit));
+            }
+            if line.section.is_none() && station(state, line) == Some(Station::Kitchen) {
+                return Err(Rejection::NeedsSection(line.unit));
+            }
+        }
+        Ok(())
+    }
+
+    fn target<'s>(
+        &self,
+        state: &'s State,
+        cmd: &CommandEnvelope,
+        now: Timestamp,
+    ) -> Result<Target<'s>, Rejection> {
+        // The people the waiter saw, wherever they are now.
+        if state.sitting(self.sitting).is_some() {
+            return open_sitting(state, self.sitting).map(Target::Known);
+        }
+        if !state.tables.contains_key(&self.table) {
+            return Err(Rejection::UnknownTable);
+        }
+        // The table looked free then, and since then somebody sat there and
+        // left: the order was for them, not for whoever is there now.
+        if state
+            .freed_at
+            .get(&self.table)
+            .is_some_and(|freed_at| cmd.taken_at < *freed_at)
+        {
+            return Err(Rejection::SittingClosed);
+        }
+        let there = state
+            .occupied
+            .get(&self.table)
+            .and_then(|sitting| state.sittings.get(sitting));
+        Ok(match there {
+            Some(sitting) => Target::Merge(sitting),
+            None => Target::New(Sitting::new(self.sitting, self.table, cmd.device, now)),
+        })
+    }
+
+    /// The sections that go out with this order. Lines that end up skipped
+    /// count: while the waiter changes them, the next section must not jump
+    /// ahead.
+    fn released(&self, state: &State, sitting: &Sitting) -> Result<BTreeSet<SectionId>, Rejection> {
+        let mut used = BTreeSet::new();
+        for line in self.lines {
+            used.extend(resolve(sitting, line.section)?);
+        }
+        let in_order = sitting
+            .sections
+            .iter()
+            .map(|section| section.id)
+            .filter(|section| used.contains(section));
+
+        Ok(match self.release {
+            Release::All => used,
+            Release::Hold => BTreeSet::new(),
+            Release::First => {
+                let only_drinks = self
+                    .lines
+                    .iter()
+                    .all(|line| station(state, line) == Some(Station::Bar));
+                let some_now = self.lines.iter().any(|line| line.section.is_none());
+                if only_drinks && some_now {
+                    BTreeSet::new()
+                } else if let Some(next) = sitting.next_section() {
+                    let earlier = sitting
+                        .sections
+                        .iter()
+                        .map(|section| section.id)
+                        .take_while(|section| *section != next.id)
+                        .collect::<BTreeSet<_>>();
+                    in_order
+                        .filter(|section| earlier.contains(section))
+                        .collect()
+                } else {
+                    in_order.take(1).collect()
+                }
+            }
+        })
+    }
+
+    /// The unit of a line, still waiting and without the data of the order, or
+    /// why it is left out.
+    fn unit(
+        &self,
+        state: &State,
+        stock: &mut BTreeMap<ArticleId, u32>,
+        line: &OrderLine,
+    ) -> Result<Result<Unit, SkipReason>, Rejection> {
+        let unit = Unit {
+            id: line.unit,
+            article: None,
+            name: String::new(),
+            price: None,
+            station: Station::Kitchen,
+            choices: Vec::new(),
+            removed: Vec::new(),
+            note: line.note.clone(),
+            section: None,
+            state: UnitState::Waiting,
+            staff: None,
+            taken_at: Timestamp::default(),
+            sent_at: Timestamp::default(),
+            out_at: None,
+        };
+        Ok(match &line.item {
+            LineItem::Article {
+                article,
+                price,
+                choices,
+                removed,
+            } => match take(state, stock, *article) {
+                Ok(article) => Ok(Unit {
+                    article: Some(article.id),
+                    name: article.name.clone(),
+                    price: Some(*price),
+                    station: article.station,
+                    choices: choices.clone(),
+                    removed: removed.clone(),
+                    ..unit
+                }),
+                Err(reason) => Err(reason),
+            },
+            LineItem::Special {
+                text,
+                station,
+                price,
+            } => Ok(Unit {
+                name: text.trim().to_owned(),
+                price: *price,
+                station: *station,
+                ..unit
+            }),
+            LineItem::MenuDish { .. } => return Err(Rejection::Unsupported),
+        })
+    }
+}
+
+/// Takes one of what is left of an article. `stock` holds the counts this order
+/// has changed.
+fn take<'s>(
+    state: &'s State,
+    stock: &mut BTreeMap<ArticleId, u32>,
+    id: ArticleId,
+) -> Result<&'s Article, SkipReason> {
+    let article = state.articles.get(&id).ok_or(SkipReason::Removed)?;
+    let left = stock.get(&id).or_else(|| state.stock.get(&id)).copied();
+    if let Some(left) = left {
+        let left = left.checked_sub(1).ok_or(SkipReason::SoldOut)?;
+        stock.insert(id, left);
+    }
+    Ok(article)
+}
+
+/// `None` when the article is no longer on the menu.
+fn station(state: &State, line: &OrderLine) -> Option<Station> {
+    match &line.item {
+        LineItem::Special { station, .. } => Some(*station),
+        LineItem::Article { article, .. } | LineItem::MenuDish { article, .. } => {
+            state.articles.get(article).map(|article| article.station)
+        }
+    }
+}
+
+/// The real name of a section, or `None` for "now".
+fn resolve(sitting: &Sitting, id: Option<SectionId>) -> Result<Option<SectionId>, Rejection> {
+    id.map(|id| {
+        sitting
+            .section(id)
+            .map(|section| section.id)
+            .ok_or(Rejection::UnknownSection)
+    })
+    .transpose()
+}

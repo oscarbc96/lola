@@ -1,0 +1,23 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "server_devices"
+---
+{
+  "type": "devices",
+  "devices": [
+    {
+      "device": "00000000-0000-0000-0000-000000000002",
+      "name": "Phone 1",
+      "role": "Waiter",
+      "connected": true,
+      "clock_drift": -180000
+    },
+    {
+      "device": "00000000-0000-0000-0000-000000000008",
+      "name": "Kitchen",
+      "role": "Kitchen",
+      "connected": false,
+      "clock_drift": null
+    }
+  ]
+}

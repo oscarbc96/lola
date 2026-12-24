@@ -1,0 +1,8 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "client_create_pairing"
+---
+{
+  "type": "create_pairing",
+  "role": "Kitchen"
+}

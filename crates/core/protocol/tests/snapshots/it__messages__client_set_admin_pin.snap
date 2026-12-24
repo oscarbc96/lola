@@ -1,0 +1,8 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "client_set_admin_pin"
+---
+{
+  "type": "set_admin_pin",
+  "pin": "0000"
+}

@@ -1,0 +1,9 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "client_change_role_to_admin"
+---
+{
+  "type": "change_role",
+  "role": "Admin",
+  "pin": "0000"
+}

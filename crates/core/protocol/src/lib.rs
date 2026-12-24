@@ -8,8 +8,8 @@ mod secret;
 
 pub use error::{ErrorCode, PairingError};
 pub use message::{
-    ClientMessage, CommandOutcome, Credential, NumberedEvent, PROTOCOL_VERSION, ServerMessage,
-    is_accepted,
+    ClientMessage, CommandOutcome, Credential, DeviceStatus, NumberedEvent, PROTOCOL_VERSION,
+    ServerMessage, is_accepted,
 };
 pub use pairing::PairingCode;
 pub use secret::Secret;

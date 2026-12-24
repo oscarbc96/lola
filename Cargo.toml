@@ -43,8 +43,29 @@ jiff-icu = "1.0.0"
 # Local database (crates/core/sqlite): SQLite compiled in, the same everywhere.
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 
-# Server (apps/server). Only the channels until it has a network.
-tokio = { version = "1.54.2", default-features = false, features = ["sync"] }
+# Server (apps/server). `ring` does all the cryptography but the PINs, so no
+# second library gets in through `rustls` or `rcgen`.
+tokio = { version = "1.54.2", default-features = false, features = [
+  "macros",
+  "net",
+  "rt-multi-thread",
+  "signal",
+  "sync",
+  "time",
+] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws"] }
+axum-server = { version = "0.9.2", features = ["tls-rustls-ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ring = "0.17.14"
+rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }
+argon2 = "0.6.0"
+mdns-sd = { version = "0.23.1", default-features = false }
+qrcode = { version = "0.15.0", default-features = false, features = ["std"] }
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
+clap = { version = "4.6.10", features = ["derive"] }
+# The client of the server tests.
+tungstenite = "0.29.0"
 
 # Mobile bridge (crates/mobile/ffi): Kotlin and Swift bindings for the native apps.
 uniffi = "0.33.0"
@@ -54,6 +75,15 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Checking a PIN is slow on purpose, and far slower without optimizations.
+[profile.dev.package.argon2]
+debug = false
+opt-level = 3
+
+[profile.dev.package.blake2]
+debug = false
+opt-level = 3
 
 # Release builds: fat LTO, one codegen unit, strip debuginfo.
 [profile.release]

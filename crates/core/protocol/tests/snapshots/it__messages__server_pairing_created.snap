@@ -1,0 +1,16 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "server_pairing_created"
+---
+{
+  "type": "pairing_created",
+  "pairing": {
+    "wifi_name": "Demo",
+    "wifi_password": "invented-password",
+    "server": "192.0.2.10:7420",
+    "fingerprint": "00ff",
+    "code": "12345678",
+    "role": "Kitchen"
+  },
+  "expires_at": 1800000600000
+}

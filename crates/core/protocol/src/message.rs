@@ -7,7 +7,7 @@ use domain::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{ErrorCode, Secret};
+use crate::{ErrorCode, PairingCode, Secret};
 
 pub const PROTOCOL_VERSION: u16 = 1;
 
@@ -44,6 +44,33 @@ pub enum ClientMessage {
     /// events keep coming afterwards.
     EventsFrom {
         seq: Option<u64>,
+    },
+    /// Uses the device for something else. Only administration asks for its PIN.
+    ChangeRole {
+        role: Role,
+        pin: Option<Secret>,
+    },
+    // From here on, only with an administration session.
+    SetAdminPin {
+        pin: Secret,
+    },
+    SetStaffPin {
+        staff: StaffId,
+        pin: Secret,
+    },
+    /// A QR to link another device with this role.
+    CreatePairing {
+        role: Role,
+    },
+    ListDevices,
+    /// Its key stops working and its connection is cut at once.
+    UnlinkDevice {
+        device: DeviceId,
+    },
+    /// The wifi that goes in the pairing QR. An open one has an empty password.
+    SetWifi {
+        name: String,
+        password: Secret,
     },
 }
 
@@ -105,9 +132,33 @@ pub enum ServerMessage {
         app_version: String,
         url: String,
     },
+    RoleChanged {
+        role: Role,
+    },
+    /// What administration asked for is saved.
+    Done,
+    PairingCreated {
+        pairing: PairingCode,
+        expires_at: Timestamp,
+    },
+    Devices {
+        devices: Vec<DeviceStatus>,
+    },
     Error {
         code: ErrorCode,
     },
+}
+
+/// A linked device, as administration sees it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceStatus {
+    pub device: DeviceId,
+    pub name: String,
+    pub role: Role,
+    pub connected: bool,
+    /// Milliseconds its clock is ahead of the server, or behind if negative.
+    /// Only when it is wrong enough to tell someone.
+    pub clock_drift: Option<i64>,
 }
 
 /// What happened to a command. The server answers the same if it comes twice.

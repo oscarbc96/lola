@@ -1,6 +1,6 @@
 //! Phones with a wrong clock: the server corrects the times of their commands.
 
-use domain::{CommandEnvelope, Rejection, SittingId, Timestamp};
+use domain::{CommandEnvelope, Rejection, Role, SittingId, Timestamp};
 use protocol::CommandOutcome;
 use server::Actor;
 
@@ -17,6 +17,7 @@ fn submit(server: &Server, cmd: CommandEnvelope, ahead: i64) -> CommandOutcome {
     let actor = Actor {
         device: OTHER_PHONE,
         clock_offset: -ahead,
+        access: Ok(Role::Waiter),
     };
     server.engine().submit(actor, cmd)
 }

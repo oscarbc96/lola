@@ -37,9 +37,16 @@ error_codes! {
     /// The device was unlinked by administration.
     Unlinked => "unlinked",
     WrongPin => "wrong_pin",
+    /// Nobody has set that PIN yet.
+    NoPin => "no_pin",
+    /// A new PIN has to be 4 to 8 digits.
+    InvalidPin => "invalid_pin",
+    /// Too many wrong PINs in a row: wait before the next one.
     TooManyAttempts => "too_many_attempts",
     /// A waiter has to start a shift first.
     NoShift => "no_shift",
+    /// The administration session expired: enter the PIN again.
+    NoAdminSession => "no_admin_session",
     /// The role of the device does not allow it.
     Forbidden => "forbidden",
     /// The server could not save it: it did not happen.

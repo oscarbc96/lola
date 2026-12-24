@@ -1,0 +1,8 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "client_unlink_device"
+---
+{
+  "type": "unlink_device",
+  "device": "00000000-0000-0000-0000-000000000002"
+}

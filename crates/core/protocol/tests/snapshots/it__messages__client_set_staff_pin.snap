@@ -1,0 +1,9 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "client_set_staff_pin"
+---
+{
+  "type": "set_staff_pin",
+  "staff": "00000000-0000-0000-0000-000000000003",
+  "pin": "0000"
+}

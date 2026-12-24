@@ -1,6 +1,6 @@
 //! Catching up: spec sections 6 and 11.
 
-use domain::{Command, Rejection, Staff, StaffId};
+use domain::{Command, Rejection, Role, Staff, StaffId};
 use protocol::{CommandOutcome, ErrorCode};
 use server::{Actor, Catchup, MAX_CATCHUP};
 use uuid::Uuid;
@@ -44,6 +44,7 @@ fn a_device_cannot_speak_for_another() {
     let actor = Actor {
         device: OTHER_PHONE,
         clock_offset: 0,
+        access: Ok(Role::Waiter),
     };
     let mut cmd = server.envelope(PHONE, steak(S1, 1));
     assert_eq!(server.engine().submit(actor, cmd.clone()), forbidden);

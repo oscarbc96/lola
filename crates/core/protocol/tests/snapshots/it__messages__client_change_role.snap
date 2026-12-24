@@ -1,0 +1,9 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "client_change_role"
+---
+{
+  "type": "change_role",
+  "role": "Bar",
+  "pin": null
+}

@@ -1,0 +1,7 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "client_list_devices"
+---
+{
+  "type": "list_devices"
+}

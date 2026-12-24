@@ -83,7 +83,7 @@ internal object Devices {
 
     /** Links the app under test, the first time, and leaves it with `role`. */
     fun app(role: Role) {
-        val repository = runBlocking { app.repository.await().getOrThrow() }
+        val repository = runBlocking { app.opened.await().getOrThrow().repository }
         val now = repository.connection.value?.role
         if (now == role) return
         runBlocking {

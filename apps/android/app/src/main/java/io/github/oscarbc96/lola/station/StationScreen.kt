@@ -50,7 +50,12 @@ private const val CHIME_MILLIS = 600
 
 /** The screen of the kitchen or the bar: what to prepare, oldest first. */
 @Composable
-internal fun StationScreen(repository: LolaRepository, station: Station, banner: String?) {
+internal fun StationScreen(
+    repository: LolaRepository,
+    station: Station,
+    banner: String?,
+    onRoles: () -> Unit,
+) {
     KeepScreenOn()
     DarkSystemBars()
     LaunchedEffect(repository) {

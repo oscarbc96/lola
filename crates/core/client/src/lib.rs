@@ -67,12 +67,22 @@ impl Default for Backoff {
     }
 }
 
+/// Where the key of the device is kept when the system has a safer place than
+/// the files of the app.
+pub trait KeyVault: Send + Sync {
+    fn save(&self, key: &Secret) -> io::Result<()>;
+    /// `None` if there is no key.
+    fn load(&self) -> io::Result<Option<Secret>>;
+}
+
 pub struct Options {
     pub clock: Clock,
     pub transport: Arc<dyn Transport>,
     pub backoff: Backoff,
     /// What the hello says.
     pub app_version: String,
+    /// `None` keeps the key with the rest of the data.
+    pub vault: Option<Arc<dyn KeyVault>>,
 }
 
 impl Default for Options {
@@ -82,6 +92,7 @@ impl Default for Options {
             transport: Arc::new(Tls),
             backoff: Backoff::default(),
             app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            vault: None,
         }
     }
 }
@@ -419,6 +430,7 @@ pub(crate) struct Pairing {
     pub server: String,
     pub fingerprint: String,
     pub device: DeviceId,
+    /// Empty on disk when a [`KeyVault`] has it.
     pub key: Secret,
 }
 
@@ -505,9 +517,29 @@ pub(crate) struct Shared {
     pub transport: Arc<dyn Transport>,
     pub backoff: Backoff,
     pub app_version: String,
+    pub vault: Option<Arc<dyn KeyVault>>,
 }
 
 impl Shared {
+    /// Keeps what the device logs in with: the key in the vault, if there is one.
+    fn save_pairing(&self, inner: &Inner, pairing: &Pairing) -> Result<(), PairError> {
+        let without_key;
+        let on_disk = if let Some(vault) = &self.vault {
+            vault.save(&pairing.key).map_err(|_| PairError::Storage)?;
+            without_key = Pairing {
+                key: Secret::new(""),
+                ..pairing.clone()
+            };
+            &without_key
+        } else {
+            pairing
+        };
+        inner
+            .store
+            .save_pairing(on_disk)
+            .map_err(|_| PairError::Storage)
+    }
+
     pub fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -550,7 +582,14 @@ impl Client {
     /// if the device is paired.
     pub fn open(dir: &Path, options: Options) -> Result<Self, Error> {
         let store = store::Store::open(dir)?;
-        let loaded = store.load()?;
+        let mut loaded = store.load()?;
+        if let Some(vault) = &options.vault {
+            // Without its key the device has to be linked again; the queue stays.
+            loaded.pairing = loaded
+                .pairing
+                .zip(vault.load().ok().flatten())
+                .map(|(pairing, key)| Pairing { key, ..pairing });
+        }
         let mut session = Session {
             device: loaded.pairing.as_ref().map(|pairing| pairing.device),
             role: loaded.saved.role,
@@ -588,6 +627,7 @@ impl Client {
             transport: options.transport,
             backoff: options.backoff,
             app_version: options.app_version,
+            vault: options.vault,
         });
         let link = Arc::clone(&shared);
         let thread = std::thread::Builder::new()
@@ -632,10 +672,7 @@ impl Client {
             device,
             key,
         };
-        inner
-            .store
-            .save_pairing(&pairing)
-            .map_err(|_| PairError::Storage)?;
+        self.shared.save_pairing(&inner, &pairing)?;
         // What is left from before is taken again by this device.
         if inner.session.device != Some(device) {
             inner.session.staff = None;
@@ -653,6 +690,59 @@ impl Client {
         self.shared.wake.notify_all();
         self.shared.notify(inner);
         Ok(())
+    }
+
+    /// The address and the fingerprint of the server this device is linked to.
+    pub fn server(&self) -> Option<(String, String)> {
+        let inner = self.shared.lock();
+        let pairing = inner.pairing.as_ref()?;
+        Some((pairing.server.clone(), pairing.fingerprint.clone()))
+    }
+
+    /// Goes on at `address` if the server there is the linked one. Needs the
+    /// server.
+    pub fn move_to(&self, address: &str) -> Result<(), PairError> {
+        let (_, wanted) = self.server().ok_or(PairError::Protocol)?;
+        let shown = sync::first_fingerprint(address).map_err(|_| PairError::Unreachable)?;
+        if !shown.eq_ignore_ascii_case(&wanted) {
+            return Err(PairError::WrongServer);
+        }
+        let mut inner = self.shared.lock();
+        let Some(pairing) = inner
+            .pairing
+            .clone()
+            .filter(|pairing| pairing.fingerprint == wanted)
+        else {
+            return Err(PairError::WrongServer);
+        };
+        let pairing = Pairing {
+            server: address.to_owned(),
+            ..pairing
+        };
+        self.shared.save_pairing(&inner, &pairing)?;
+        inner.pairing = Some(pairing);
+        self.start_again(inner);
+        Ok(())
+    }
+
+    /// Tries now instead of waiting: the device has just got a network.
+    pub fn reconnect(&self) {
+        let inner = self.shared.lock();
+        let waits = matches!(
+            inner.session.link,
+            LinkState::Connecting | LinkState::Offline | LinkState::WrongServer
+        );
+        if inner.pairing.is_some() && waits {
+            self.start_again(inner);
+        }
+    }
+
+    fn start_again(&self, mut inner: MutexGuard<'_, Inner>) {
+        inner.generation += 1;
+        inner.session.link = LinkState::Connecting;
+        inner.touch(&[Topic::Session, Topic::Connection]);
+        self.shared.wake.notify_all();
+        self.shared.notify(inner);
     }
 
     /// Does what a tap asks. Never waits for the network.

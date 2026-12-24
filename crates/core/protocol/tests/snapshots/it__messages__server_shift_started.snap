@@ -1,0 +1,8 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ServerMessage::ShiftStarted { staff: StaffId(id(3)) })"
+---
+{
+  "type": "shift_started",
+  "staff": "00000000-0000-0000-0000-000000000003"
+}

@@ -1,0 +1,9 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ServerMessage::StationPresence\n{ station: Station::Kitchen, connected: false, })"
+---
+{
+  "type": "station_presence",
+  "station": "Kitchen",
+  "connected": false
+}

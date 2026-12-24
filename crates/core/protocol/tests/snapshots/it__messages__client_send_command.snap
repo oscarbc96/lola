@@ -1,0 +1,19 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ClientMessage::SendCommand { command: envelope() })"
+---
+{
+  "type": "send_command",
+  "command": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "device": "00000000-0000-0000-0000-000000000002",
+    "staff": "00000000-0000-0000-0000-000000000003",
+    "taken_at": 1800000000000,
+    "command": {
+      "March": {
+        "sitting": "00000000-0000-0000-0000-000000000004",
+        "section": "00000000-0000-0000-0000-000000000005"
+      }
+    }
+  }
+}

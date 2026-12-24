@@ -3,6 +3,7 @@
 ## Layout
 
 - `crates/core/domain`: types, commands, events and pure rules. No network, disk or clock.
+- `crates/core/protocol`: the JSON frames between app and server, and the pairing QR.
 - `crates/core/i18n`: locales and Fluent catalogs (`i18n/locales.toml`).
 - `crates/core/sqlite`: private files, connection settings, migrations.
 - `crates/mobile/ffi`: UniFFI bridge (`lola_ffi`).

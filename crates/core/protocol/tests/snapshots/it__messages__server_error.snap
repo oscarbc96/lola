@@ -1,0 +1,8 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ServerMessage::Error { code: ErrorCode::UnsupportedVersion, })"
+---
+{
+  "type": "error",
+  "code": "unsupported_version"
+}

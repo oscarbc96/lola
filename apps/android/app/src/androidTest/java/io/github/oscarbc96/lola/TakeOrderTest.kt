@@ -123,7 +123,7 @@ class TakeOrderTest {
         compose.tap("dish-Llenties", scroll = true)
         compose.await(hasTestTag("menu-sum") and hasText("12,00", substring = true))
         compose.screenshot("MenuTria")
-        compose.tap("menu-notes")
+        compose.tap("menu-notes", scroll = true)
         compose.type("note-Llenties", "sense xoriço")
         compose.tap("notes-done")
         compose.tap("review")

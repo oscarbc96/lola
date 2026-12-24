@@ -256,3 +256,25 @@ fn a_half_written_order_moves_with_its_table() {
     let moved = phone.look(|look| views::draft(look, T2));
     assert_eq!(moved.lines.len(), 1);
 }
+
+#[test]
+fn a_special_dish_for_the_kitchen_is_sent_without_choosing_a_course() {
+    let house = House::new();
+    let phone = restaurant(&house);
+    done(
+        &phone,
+        Action::DraftAddSpecial {
+            table: T1,
+            text: "White rice".to_owned(),
+            station: Station::Kitchen,
+            price: None,
+            course: None,
+        },
+    );
+    send(&phone);
+    let now = phone.look(|look| views::table(look, T1)).unwrap().now;
+    assert_eq!(
+        now.iter().filter(|unit| unit.name == "White rice").count(),
+        1
+    );
+}

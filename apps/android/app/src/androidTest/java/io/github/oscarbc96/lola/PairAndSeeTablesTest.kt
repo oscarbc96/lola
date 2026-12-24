@@ -88,6 +88,13 @@ class PairAndSeeTablesTest {
         compose.typeKeys(DemoHouse.ADMIN_PIN)
         compose.tap("pin-enter")
         compose.waitForTag("link-code")
+
+        // Its session ends on its own: the PIN can be given again.
+        compose.tap("open-roles")
+        compose.tap("role-ADMIN")
+        compose.typeKeys(DemoHouse.ADMIN_PIN)
+        compose.tap("pin-enter")
+        compose.waitForTag("link-code")
     }
 
     private fun offer() = DemoHouse.repository.session.value?.pairing

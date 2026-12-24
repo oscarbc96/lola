@@ -14,8 +14,9 @@ internal class RoleController(private val ask: suspend (Action) -> String?) {
 
     suspend fun choose(role: Role, current: Role?): RoleOutcome {
         this.current.value = null
-        if (role == current) return RoleOutcome.CHANGED
+        // Also when it is the role now: its session ends on its own and the PIN opens another.
         if (role == Role.ADMIN) return RoleOutcome.NEEDS_PIN
+        if (role == current) return RoleOutcome.CHANGED
         val refusal = ask(Action.ChangeRole(role, null)) ?: return RoleOutcome.CHANGED
         this.current.value = refusal
         return RoleOutcome.REFUSED

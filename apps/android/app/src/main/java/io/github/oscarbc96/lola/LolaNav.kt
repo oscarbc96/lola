@@ -43,6 +43,10 @@ internal fun LolaNav(repository: LolaRepository, gate: LocalNetworkGate, pairing
     val permission by gate.state.collectAsState()
     var over by rememberSaveable { mutableStateOf(Over.NOTHING) }
     var withoutPermission by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(permission) {
+        // Taken away again, it is asked for again.
+        if (permission == LocalNetwork.GRANTED) withoutPermission = false
+    }
     val current = connection ?: return
     val unlinked = current.link == LinkState.UNPAIRED || current.link == LinkState.UNLINKED
     val close = { over = Over.NOTHING }

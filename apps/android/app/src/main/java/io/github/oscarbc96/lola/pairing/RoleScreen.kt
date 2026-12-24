@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.R
 import io.github.oscarbc96.lola.core.ConnectionView
+import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.Role
 import kotlinx.coroutines.launch
 
@@ -64,7 +65,7 @@ internal fun RoleScreen(repository: LolaRepository, connection: ConnectionView, 
     var askingPin by rememberSaveable { mutableStateOf(false) }
     val server by produceState("") { value = repository.server()?.address.orEmpty() }
     if (askingPin) {
-        AdminPinScreen(repository, roles, onBack = { askingPin = false }, onOpen = onDone)
+        AdminPinScreen(repository, roles::openAdministration, onBack = { askingPin = false }, onOpen = onDone)
         return
     }
     BackHandler(onBack = onDone)
@@ -83,7 +84,8 @@ internal fun RoleScreen(repository: LolaRepository, connection: ConnectionView, 
     }
     LinkPage(
         repository.text("role-title"),
-        repository.text("role-help", "address" to server),
+        // Without the server the banner says so.
+        repository.text("role-help", "address" to server).takeIf { connection.link == LinkState.ONLINE },
         banner = connection.banner,
     ) {
         Role.entries.forEach { role ->
@@ -118,9 +120,9 @@ private fun RoleCard(repository: LolaRepository, role: Role, current: Boolean, o
 }
 
 @Composable
-private fun AdminPinScreen(
+internal fun AdminPinScreen(
     repository: LolaRepository,
-    roles: RoleController,
+    open: suspend (String) -> String?,
     onBack: () -> Unit,
     onOpen: () -> Unit,
 ) {
@@ -129,7 +131,7 @@ private fun AdminPinScreen(
         PinPad(
             repository,
             repository.text("admin-pin-title"),
-            remember { PinEntry(roles::openAdministration) },
+            remember { PinEntry(open) },
             onOpen,
             back = BackKey(repository.text("back"), onBack),
         )

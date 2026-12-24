@@ -2,6 +2,7 @@ package io.github.oscarbc96.lola.pairing
 
 import io.github.oscarbc96.lola.Refused
 import io.github.oscarbc96.lola.core.Action
+import io.github.oscarbc96.lola.core.ErrorCode
 import io.github.oscarbc96.lola.core.Role
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,7 +16,8 @@ internal class LinkOfferController(private val ask: suspend (Action) -> Refused?
     val state: StateFlow<LinkOfferState> = current
 
     suspend fun offer(role: Role) {
-        current.value = LinkOfferState(ask(Action.CreatePairing(role))?.message)
+        val refused = ask(Action.CreatePairing(role))
+        current.value = LinkOfferState(refused?.message, refused?.reason == ErrorCode.NO_ADMIN_SESSION)
     }
 
     /** Why not, or `null` when it is open. */

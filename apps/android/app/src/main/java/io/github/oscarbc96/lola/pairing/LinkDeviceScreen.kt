@@ -39,7 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
-import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.ConnectionView
 import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.PairingException
@@ -56,15 +55,37 @@ internal fun LinkDeviceScreen(repository: LolaRepository, connection: Connection
     val session by repository.session.collectAsState()
     var role by rememberSaveable { mutableStateOf(Role.WAITER) }
     var round by rememberSaveable { mutableIntStateOf(0) }
-    var problem by remember { mutableStateOf<String?>(null) }
+    val offers = remember { LinkOfferController(repository::request) }
+    val offer by offers.state.collectAsState()
+    var askingPin by rememberSaveable { mutableStateOf(false) }
     val online = connection.link == LinkState.ONLINE
     LaunchedEffect(role, round, online) {
-        if (online) problem = repository.ask(Action.CreatePairing(role))
+        if (online) offers.offer(role)
+    }
+    if (askingPin) {
+        AdminPinScreen(
+            repository,
+            offers::openAdministration,
+            onBack = { askingPin = false },
+            onOpen = {
+                askingPin = false
+                round++
+            },
+        )
+        return
     }
     LinkPage(repository.text("link-title"), help = null, banner = connection.banner) {
         SmallButton(repository.text("who-change-role"), onRoles, Modifier.testTag("open-roles"))
         RolePicker(repository, role) { role = it }
-        problem?.let { Problem(it) }
+        offer.problem?.let { Problem(it) }
+        if (offer.needsPin) {
+            BigButton(
+                repository.text("admin-pin-title"),
+                { askingPin = true },
+                Modifier.testTag("link-pin"),
+                enabled = online,
+            )
+        }
         session?.pairing?.takeIf { online && it.role == role }?.let { Offer(repository, it) }
         BigButton(repository.text("link-new"), { round++ }, enabled = online, quiet = true)
     }

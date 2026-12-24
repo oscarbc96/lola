@@ -5,8 +5,13 @@ import io.github.oscarbc96.lola.core.PairingException
 import io.github.oscarbc96.lola.network.LocalNetwork
 import io.github.oscarbc96.lola.network.LocalNetworkGate
 import io.github.oscarbc96.lola.network.WifiAnswer
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A wifi that was just saved may take this many tries to reach the server. */
 private const val TRIES = 5
@@ -65,6 +70,10 @@ internal class PairingController(
     private val current = MutableStateFlow(PairingState(PairingStep.SCAN))
     val state: StateFlow<PairingState> = current
     private var plan: Plan? = null
+    private var attempt: Job? = null
+
+    /** A call to the server cannot be cut: the next attempt waits for the last one. */
+    private val calling = Mutex()
 
     /** The wifi that has to be joined now. */
     val wifi: WifiOffer? get() = plan?.wifi
@@ -100,8 +109,10 @@ internal class PairingController(
             WifiAnswer.JOINED -> {
                 plan?.wifi = null
                 at(PairingStep.LINKING)
-                wifiReady()
-                advance()
+                untilLeft {
+                    wifiReady()
+                    advance()
+                }
             }
 
             WifiAnswer.REFUSED -> at(PairingStep.WIFI, "wifi-refused")
@@ -114,6 +125,7 @@ internal class PairingController(
 
     private fun leave(step: PairingStep) {
         plan = null
+        attempt?.cancel()
         at(step)
     }
 
@@ -133,18 +145,27 @@ internal class PairingController(
             }
 
             plan.wifi != null -> at(PairingStep.WIFI)
-            else -> pair(plan)
+            else -> {
+                at(PairingStep.LINKING)
+                untilLeft { pair(plan) }
+            }
         }
     }
 
+    /** Leaving the screen stops the work, not who asked for it. */
+    private suspend fun untilLeft(work: suspend () -> Unit) = coroutineScope {
+        attempt = launch { work() }
+    }
+
     private suspend fun pair(plan: Plan) {
-        at(PairingStep.LINKING)
         repeat(plan.tries) { attempt ->
             try {
-                plan.pair()
+                calling.withLock { plan.pair() }
+                if (this.plan !== plan) return
                 this.plan = null
                 return at(PairingStep.LINKED)
             } catch (e: PairingException) {
+                if (this.plan !== plan) return
                 if (e !is PairingException.Unreachable || attempt == plan.tries - 1) {
                     this.plan = null
                     return at(plan.from, message(e))

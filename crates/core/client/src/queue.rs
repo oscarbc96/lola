@@ -88,12 +88,6 @@ impl Queue {
         dropped
     }
 
-    /// Drops what the server had taken, when its history is gone: its numbers
-    /// mean nothing in the new one. Returns the ids dropped.
-    pub(crate) fn forget_accepted(&mut self) -> Vec<CommandId> {
-        self.caught_up(u64::MAX)
-    }
-
     /// Unanswered commands now belong to `device`: the old one was unlinked.
     pub(crate) fn adopt(&mut self, device: DeviceId) -> Vec<Entry> {
         let mut changed = Vec::new();

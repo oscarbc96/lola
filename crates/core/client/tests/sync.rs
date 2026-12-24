@@ -250,7 +250,10 @@ fn a_restore_drops_what_was_accepted_and_is_not_in_it() {
     let waiter = Phone::waiter(&admin, ANNA);
     let backups = Backups::new(&house.database(), None);
     backups.run(crate::support::now()).unwrap();
-    let file = backups.newest().unwrap();
+    // Put aside: the backup of the next stop could write over it.
+    let kept = tempfile::tempdir().unwrap();
+    let file = kept.path().join("backup.db");
+    std::fs::copy(backups.newest().unwrap(), &file).unwrap();
 
     waiter.gate.swallow_events(true);
     waiter.order(T1, &[STEAK]);

@@ -574,13 +574,6 @@ fn handle(shared: &Shared, message: ServerMessage, asked: &mut usize) -> Next {
             }
         }
         ServerMessage::Snapshot { seq, epoch, state } => {
-            // Another history, as after a restore: what the old one had taken
-            // is in the snapshot or nowhere. Before the epoch is saved.
-            if inner.epoch.as_ref().is_some_and(|have| *have != epoch) {
-                for id in inner.queue.forget_accepted() {
-                    let _ = inner.store.remove(id);
-                }
-            }
             inner.confirmed = *state;
             inner.session.seq = Some(seq);
             caught_up(&mut inner, seq);

@@ -403,6 +403,20 @@ fn a_station_is_missing_after_15_seconds() {
     assert!(presence(&mut admin, Station::Kitchen));
 }
 
+/// Out of the wifi or without battery: nobody closes the connection. It takes
+/// the 15 seconds of the real clock.
+#[test]
+fn a_station_that_does_not_answer_is_missing() {
+    let house = House::new();
+    let mut admin = house.admin();
+    let mut kitchen = house.link(&admin.create_pairing(Role::Kitchen));
+    // It does not read, so it does not answer the pings either.
+    house.wait(20 * SECOND);
+    assert!(presence(&mut admin, Station::Kitchen));
+    assert!(!presence(&mut admin, Station::Kitchen));
+    while kitchen.client.next().is_some() {}
+}
+
 #[test]
 fn a_wrong_clock_is_shown_to_administration() {
     let house = House::new();

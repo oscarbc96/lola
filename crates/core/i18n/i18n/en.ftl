@@ -31,6 +31,30 @@ time-days-ago =
 # unused-ok: error-invalid-pin error-too-many-attempts error-no-shift
 # unused-ok: error-no-admin-session error-forbidden error-storage-full
 # unused-ok: error-internal
+# unused-ok: station-kitchen station-bar station-summary
+# unused-ok: station-minutes station-who-terrace station-taken-at
+# unused-ok: station-now station-later station-later-mixed
+# unused-ok: station-preparing station-ready station-finish
+# unused-ok: station-ready-title station-waiting-title
+# unused-ok: station-not-yet station-just-now station-seen
+# unused-ok: station-contains station-traces station-unreviewed
+# unused-ok: station-removed station-moved station-changed
+# unused-ok: station-cancelled station-undone station-allergies
+# unused-ok: station-merged station-skipped allergies-bar
+# unused-ok: allergen-gluten allergen-crustaceans allergen-eggs
+# unused-ok: allergen-fish allergen-peanuts allergen-soybeans
+# unused-ok: allergen-milk allergen-nuts allergen-celery
+# unused-ok: allergen-mustard allergen-sesame allergen-sulphites
+# unused-ok: allergen-lupin allergen-molluscs pending-title
+# unused-ok: pending-preparing pending-serve pending-part
+# unused-ok: pending-served pending-bill pending-charge
+# unused-ok: pending-unserved pending-unpriced pending-offline
+# unused-ok: pending-undo bar-order bar-send sold-out sold-out-add
+# unused-ok: sold-out-title sold-out-ask sold-out-stops
+# unused-ok: sold-out-still sold-out-now sold-out-some
+# unused-ok: sold-out-how-many sold-out-save sold-out-none
+# unused-ok: sold-out-restock sold-out-gone sold-out-left close
+# unused-ok: done search
 # (the app and the bridge choose these at run time)
 money = €{ $amount }
 table-free = Free

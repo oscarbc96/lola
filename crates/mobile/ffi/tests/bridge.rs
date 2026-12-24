@@ -379,6 +379,12 @@ fn a_pairing_asked_for_can_be_read_and_used_and_refusals_say_why() {
     answer_to(&core, Action::SetAdminPin { pin: "2222".into() });
     assert_eq!(server_error(&core), None);
 
+    assert!(core.session().backup.is_none());
+    answer_to(&core, Action::BackupStatus);
+    assert_eq!(server_error(&core), None);
+    let backup = core.session().backup.expect("the state of the backups");
+    assert_eq!(backup.failed_at, None);
+
     answer_to(
         &core,
         Action::ChangeRole {

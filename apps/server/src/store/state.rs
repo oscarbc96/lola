@@ -10,14 +10,14 @@ use serde_json::Value;
 use super::Error;
 
 /// An identifier as text.
-pub(super) fn key<K: Serialize>(id: &K) -> Result<String, Error> {
+pub(crate) fn key<K: Serialize>(id: &K) -> Result<String, Error> {
     Ok(match serde_json::to_value(id)? {
         Value::String(text) => text,
         other => other.to_string(),
     })
 }
 
-pub(super) fn from_key<K: DeserializeOwned>(text: String) -> Result<K, Error> {
+pub(crate) fn from_key<K: DeserializeOwned>(text: String) -> Result<K, Error> {
     Ok(serde_json::from_value(Value::String(text))?)
 }
 

@@ -105,6 +105,10 @@ pub struct Client {
 
 impl Client {
     /// Opens the connection and says nothing yet.
+    #[expect(
+        deprecated,
+        reason = "it only lacks the key exchange that resists quantum computers"
+    )]
     pub fn open(addr: SocketAddr, fingerprint: &str) -> Self {
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let verifier = OnlyThis {

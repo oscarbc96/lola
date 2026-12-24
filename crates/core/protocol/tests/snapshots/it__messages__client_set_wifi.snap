@@ -1,0 +1,9 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "client_set_wifi"
+---
+{
+  "type": "set_wifi",
+  "name": "Demo",
+  "password": "invented-password"
+}

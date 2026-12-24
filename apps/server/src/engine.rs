@@ -12,6 +12,7 @@ use protocol::{CommandOutcome, ErrorCode, NumberedEvent};
 use rusqlite::Connection;
 use tokio::sync::broadcast;
 
+use crate::auth::allows;
 use crate::store::{Decided, Error, Store, events_after};
 
 const HOUR: i64 = 60 * 60 * 1_000;
@@ -22,6 +23,19 @@ const KEEP: i64 = 7 * 24 * HOUR;
 
 /// Commands a subscriber can fall behind before it has to catch up again.
 const FEED: usize = 1_024;
+
+/// A server that cannot write any more must not look alive: ending it makes the
+/// system start it again.
+struct ExitOnPanic;
+
+impl Drop for ExitOnPanic {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            tracing::error!("the writer broke, ending the program");
+            std::process::exit(101);
+        }
+    }
+}
 
 /// What the device is told about its command.
 pub type CommandResult = CommandOutcome;
@@ -107,6 +121,7 @@ impl Engine {
         let writer = std::thread::Builder::new()
             .name("writer".to_owned())
             .spawn(move || {
+                let _guard = ExitOnPanic;
                 for job in queue {
                     // Whoever asked may be gone; the command counts all the same.
                     let _ = job.reply.send(writer.process(job.actor, job.cmd));
@@ -145,7 +160,7 @@ impl Engine {
             Ok(Some(events)) => Catchup::Events(events),
             Ok(None) => self.snapshot(),
             Err(error) => {
-                eprintln!("cannot read the events, sending a snapshot: {error}");
+                tracing::error!("cannot read the events, sending a snapshot: {error}");
                 self.snapshot()
             }
         }
@@ -155,6 +170,10 @@ impl Engine {
     pub fn snapshot(&self) -> Catchup {
         let Live { seq, state } = current(&self.live);
         Catchup::Snapshot { seq, state }
+    }
+
+    pub(crate) fn state(&self) -> Arc<State> {
+        current(&self.live).state
     }
 
     /// The events of every command from now on, once they are on the disk.
@@ -198,7 +217,7 @@ struct Writer {
 impl Writer {
     fn process(&mut self, actor: Actor, cmd: CommandEnvelope) -> CommandResult {
         self.try_process(actor, cmd).unwrap_or_else(|error| {
-            eprintln!("command refused, it could not be saved: {error}");
+            tracing::error!("command refused, it could not be saved: {error}");
             CommandOutcome::Failed {
                 error: error.code(),
             }
@@ -222,6 +241,15 @@ impl Writer {
             } else {
                 FORBIDDEN
             });
+        }
+
+        // After the answers already given: the device may have changed since.
+        let role = match actor.access {
+            Ok(role) => role,
+            Err(error) => return Ok(CommandOutcome::Failed { error }),
+        };
+        if !allows(role, actor.device, &cmd.command, &current(&self.live).state) {
+            return Ok(FORBIDDEN);
         }
 
         let now = (self.clock)();
@@ -303,7 +331,7 @@ impl Writer {
         self.pruned_at = now;
         let since = Timestamp(now.0.saturating_sub(KEEP));
         if let Err(error) = self.store.prune(since) {
-            eprintln!("cannot delete the old events: {error}");
+            tracing::warn!("cannot delete the old events: {error}");
         }
         let mut live = current(&self.live);
         let is_old = |closed_at: Option<Timestamp>| closed_at.is_some_and(|at| at < since);

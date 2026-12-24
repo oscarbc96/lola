@@ -76,6 +76,15 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# Checking a PIN is slow on purpose, and far slower without optimizations.
+[profile.dev.package.argon2]
+debug = false
+opt-level = 3
+
+[profile.dev.package.blake2]
+debug = false
+opt-level = 3
+
 # Release builds: fat LTO, one codegen unit, strip debuginfo.
 [profile.release]
 lto = "fat"

@@ -9,8 +9,11 @@ bad_credentials
 bad_pairing_code
 unlinked
 wrong_pin
+no_pin
+invalid_pin
 too_many_attempts
 no_shift
+no_admin_session
 forbidden
 storage_full
 internal

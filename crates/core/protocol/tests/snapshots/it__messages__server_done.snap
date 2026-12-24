@@ -1,0 +1,7 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "server_done"
+---
+{
+  "type": "done"
+}

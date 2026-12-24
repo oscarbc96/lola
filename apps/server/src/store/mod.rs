@@ -2,21 +2,28 @@
 
 mod error;
 mod events;
-mod state;
+pub(crate) mod state;
 
 use std::path::Path;
 
 use domain::{CommandEnvelope, DeviceId, SittingId, State, Timestamp};
 use protocol::{CommandOutcome, NumberedEvent};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 pub use error::Error;
 pub use events::MAX_CATCHUP;
 pub(crate) use events::events_after;
 
-const MIGRATIONS: &[&str] = &[include_str!("migrations/0001_init.sql")];
+/// Its name in the data directory.
+pub(crate) const DATABASE: &str = "lola.db";
 
-/// The only connection that writes.
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001_init.sql"),
+    include_str!("migrations/0002_access.sql"),
+];
+
+/// A connection that writes: one for the commands and one for the devices, each
+/// with its own tables. They wait for each other.
 pub(crate) struct Store {
     pub(crate) conn: Connection,
 }
@@ -78,7 +85,10 @@ impl Store {
     /// Saves the command, its events and the new state, or nothing at all. When
     /// it returns, it is on the disk.
     pub fn save(&mut self, decided: &Decided<'_>) -> Result<(), Error> {
-        let tx = self.conn.transaction()?;
+        // Immediate: it waits for the other connection instead of failing.
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         events::append(&tx, decided.at, decided.events)?;
         state::save(&tx, decided.before, decided.after)?;
         tx.prepare_cached(

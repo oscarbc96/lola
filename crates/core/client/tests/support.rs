@@ -7,7 +7,7 @@ use std::{
     net::SocketAddr,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::SeqCst},
+        atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering::SeqCst},
     },
     thread::JoinHandle,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -21,7 +21,7 @@ use domain::{
     Article, ArticleId, Cents, Command, CommandId, Course, Release, Role, Staff, StaffId, State,
     Station, Table, TableId, TableKind, Timestamp,
 };
-use protocol::{ClientMessage, PairingCode, Secret, ServerMessage};
+use protocol::{ClientMessage, CommandOutcome, ErrorCode, PairingCode, Secret, ServerMessage};
 use server::{Clocks, Config, Server, link_admin};
 use tempfile::TempDir;
 use tokio::sync::oneshot;
@@ -207,6 +207,10 @@ struct GateInner {
     repeat_answers: AtomicBool,
     /// The connection breaks right after the next command goes out.
     cut_after_command: AtomicBool,
+    /// Every command result says the server could not save it.
+    storage_full: AtomicBool,
+    /// Connections tried, refused ones included.
+    connects: AtomicUsize,
     /// The ids of every command written, repeats included.
     sent: Mutex<Vec<CommandId>>,
     chaos: Mutex<Option<Rng>>,
@@ -241,6 +245,14 @@ impl Gate {
         self.0.cut_after_command.store(true, SeqCst);
     }
 
+    pub fn storage_full(&self, on: bool) {
+        self.0.storage_full.store(on, SeqCst);
+    }
+
+    pub fn connects(&self) -> usize {
+        self.0.connects.load(SeqCst)
+    }
+
     pub fn sent(&self) -> Vec<CommandId> {
         self.0.sent.lock().unwrap().clone()
     }
@@ -267,6 +279,7 @@ impl Transport for Gate {
         server: &str,
         fingerprint: &str,
     ) -> Result<Box<dyn Connection>, ConnectError> {
+        self.0.connects.fetch_add(1, SeqCst);
         if self.0.closed.load(SeqCst) {
             return Err(ConnectError::Io(io::ErrorKind::ConnectionRefused.into()));
         }
@@ -331,9 +344,17 @@ impl Connection for GateConnection {
             return Ok(Some(early));
         }
         let message = self.inner.recv(wait)?;
-        if let Some(answer @ ServerMessage::CommandResult { .. }) = &message {
+        if let Some(answer @ ServerMessage::CommandResult { id, .. }) = &message {
             if self.gate.0.swallow_answers.load(SeqCst) {
                 return Ok(None);
+            }
+            if self.gate.0.storage_full.load(SeqCst) {
+                return Ok(Some(ServerMessage::CommandResult {
+                    id: *id,
+                    outcome: CommandOutcome::Failed {
+                        error: ErrorCode::StorageFull,
+                    },
+                }));
             }
             if self.gate.0.repeat_answers.load(SeqCst) || self.gate.roll(5) == Some(0) {
                 self.early.push_back(answer.clone());
@@ -375,10 +396,14 @@ pub struct Phone {
 
 impl Phone {
     pub fn new() -> Self {
+        Self::with_backoff(FAST)
+    }
+
+    pub fn with_backoff(backoff: Backoff) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let gate = Gate::default();
         let skew = Arc::new(AtomicI64::new(0));
-        let client = Client::open(dir.path(), options(&gate, &skew)).unwrap();
+        let client = Client::open(dir.path(), options(&gate, &skew, backoff)).unwrap();
         Self {
             client,
             gate,
@@ -396,7 +421,7 @@ impl Phone {
             dir,
         } = self;
         drop(client);
-        let client = Client::open(dir.path(), options(&gate, &skew)).unwrap();
+        let client = Client::open(dir.path(), options(&gate, &skew, FAST)).unwrap();
         Self {
             client,
             gate,
@@ -482,8 +507,12 @@ impl Phone {
 
     /// A waiter, linked by administration, with the shift of `staff` started.
     pub fn waiter(admin: &Phone, staff: StaffId) -> Self {
+        Self::waiter_with(admin, staff, FAST)
+    }
+
+    pub fn waiter_with(admin: &Phone, staff: StaffId, backoff: Backoff) -> Self {
         let pairing = admin.pairing(Role::Waiter);
-        let phone = Self::new();
+        let phone = Self::with_backoff(backoff);
         phone.client.pair_with(&pairing, "Phone").unwrap();
         phone.idle();
         phone.request(Action::StartShift {
@@ -499,15 +528,18 @@ impl Phone {
     }
 }
 
-fn options(gate: &Gate, skew: &Arc<AtomicI64>) -> Options {
+/// Short waits, so tests reconnect at once.
+const FAST: Backoff = Backoff {
+    first: Duration::from_millis(10),
+    max: Duration::from_millis(100),
+};
+
+fn options(gate: &Gate, skew: &Arc<AtomicI64>, backoff: Backoff) -> Options {
     let skew = Arc::clone(skew);
     Options {
         clock: Arc::new(move || Timestamp(now().0 + skew.load(SeqCst))),
         transport: Arc::new(gate.clone()),
-        backoff: Backoff {
-            first: Duration::from_millis(10),
-            max: Duration::from_millis(100),
-        },
+        backoff,
         app_version: "0.0.1".to_owned(),
     }
 }

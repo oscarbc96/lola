@@ -271,3 +271,41 @@ fn station_taps_and_sees_the_queue() {
         waiter.look(|look| units_at(look, T1)[0].state) == UnitState::Preparing
     });
 }
+
+#[test]
+fn reopened_after_the_march_went_out_counts_once() {
+    let house = House::new();
+    let admin = house.admin();
+    let waiter = Phone::waiter(&admin, ANNA);
+    waiter.send(T1, &[STEAK], Release::Hold);
+    waiter.idle();
+    let (sitting, section) = waiter.look(|look| {
+        let view = views::table(look, T1).unwrap();
+        (view.sitting.unwrap(), view.sections[0].id)
+    });
+
+    // The march goes out, and the app is closed before the answer.
+    waiter.gate.swallow_answers(true);
+    let march = waiter.ok(Action::March { sitting, section });
+    eventually("the march out", || waiter.gate.sent().contains(&march));
+    let waiter = waiter.reopen();
+    assert_eq!(waiter.client.queued(), 1);
+    waiter.gate.swallow_answers(false);
+    waiter.idle();
+
+    eventually("the same state", || waiter.state() == admin.state());
+    assert!(waiter.gate.sent().iter().filter(|id| **id == march).count() >= 2);
+    let state = admin.state();
+    let found = &state.sittings[&sitting];
+    let marched = found.section(section).and_then(|found| found.march.clone());
+    assert_eq!(
+        marched.map(|found| (found.command, found.units.len())),
+        Some((march, 1))
+    );
+    let out = found
+        .units
+        .values()
+        .filter(|unit| unit.state == UnitState::ToPrepare)
+        .count();
+    assert_eq!(out, 1);
+}

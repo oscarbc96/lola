@@ -172,6 +172,8 @@ shift-channel = Shift on
 shift-on = Shift of { $name }
 ready-title = Ready to serve
 ready-line = { $name }, table { $table }
+# unused-ok: update-notice update-install update-downloading update-failed
+# unused-ok: update-storage update-permission update-permission-open update-later
 update-notice = A new version is available
 update-install = Update
 update-downloading = Downloading…

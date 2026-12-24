@@ -11,7 +11,8 @@ use domain::{
 use protocol::ClientMessage;
 
 use crate::{
-    ActResult, Action, Draft, DraftItem, DraftLine, Entry, Inner, Refusal, Topic, ids::new_uuid,
+    ActResult, Action, Draft, DraftItem, DraftLine, Entry, Inner, Look, Refusal, Topic,
+    ids::new_uuid, views::last_round,
 };
 
 pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResult {
@@ -114,8 +115,66 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
         Action::DraftRemove { table, unit } => edit_draft(inner, table, |draft| {
             let before = draft.lines.len();
             draft.lines.retain(|line| line.unit != unit);
+            pass_on_group(draft, unit);
             draft.lines.len() != before
         }),
+        Action::DraftDuplicate { table, unit } => {
+            let copy = UnitId(new_uuid(now));
+            edit_draft(inner, table, |draft| {
+                let found = draft.lines.iter().find(|line| {
+                    line.unit == unit && !matches!(line.item, DraftItem::MenuDish { .. })
+                });
+                let Some(mut line) = found.cloned() else {
+                    return false;
+                };
+                line.unit = copy;
+                draft.lines.push(line);
+                true
+            })
+        }
+        Action::DraftCopyPerson { table, person } => edit_draft(inner, table, |draft| {
+            let mut copies: Vec<DraftLine> = draft
+                .lines
+                .iter()
+                .filter(
+                    |line| matches!(line.item, DraftItem::MenuDish { group, .. } if group == person),
+                )
+                .cloned()
+                .collect();
+            let mut head = None;
+            for line in &mut copies {
+                line.unit = UnitId(new_uuid(now));
+                line.note = String::new();
+                let first = *head.get_or_insert(line.unit);
+                if let DraftItem::MenuDish { group, .. } = &mut line.item {
+                    *group = first;
+                }
+            }
+            let any = !copies.is_empty();
+            draft.lines.append(&mut copies);
+            any
+        }),
+        Action::DraftRepeat { table } => {
+            let lines = round(inner, table, now);
+            edit_draft(inner, table, |draft| {
+                let any = !lines.is_empty();
+                draft.lines.extend(lines);
+                any
+            })
+        }
+        Action::RepeatRound { table } => {
+            let draft = Draft {
+                lines: round(inner, table, now),
+                allergies: None,
+            };
+            if draft.lines.is_empty() {
+                return refused(Refusal::EmptyDraft);
+            }
+            match order(&inner.state, table, &draft, domain::Release::First, now) {
+                Some(command) => queue(inner, command, now),
+                None => refused(Refusal::Unknown),
+            }
+        }
         Action::DraftClear { table } => {
             inner.drafts.remove(&table);
             if inner.store.delete_draft(table).is_err() {
@@ -209,7 +268,12 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
             now,
         ),
         Action::MoveSitting { sitting, table } => {
-            queue(inner, Command::MoveSitting { sitting, table }, now)
+            let from = inner.state.sitting(sitting).map(|found| found.table);
+            let result = queue(inner, Command::MoveSitting { sitting, table }, now);
+            if let (ActResult::Queued(_), Some(from)) = (&result, from) {
+                move_draft(inner, from, table);
+            }
+            result
         }
         Action::SetSoldOut {
             article,
@@ -319,6 +383,18 @@ fn refused(refusal: Refusal) -> ActResult {
     ActResult::Refused(refusal)
 }
 
+/// What is half written goes with the people.
+fn move_draft(inner: &mut Inner, from: TableId, to: TableId) {
+    let Some(draft) = inner.drafts.remove(&from) else {
+        return;
+    };
+    // The order is in memory either way; a disk that fails only loses it on restart.
+    let _ = inner.store.save_draft(to, &draft);
+    let _ = inner.store.delete_draft(from);
+    inner.drafts.insert(to, draft);
+    inner.touch(&[Topic::Drafts]);
+}
+
 fn edit_draft(
     inner: &mut Inner,
     table: TableId,
@@ -417,6 +493,55 @@ fn request(inner: &mut Inner, message: ClientMessage) -> ActResult {
     }
     inner.requests.push_back(message);
     ActResult::Requested
+}
+
+/// The other dishes of a person whose first one is gone stay together.
+fn pass_on_group(draft: &mut Draft, gone: UnitId) {
+    let mut head = None;
+    for line in &mut draft.lines {
+        if let DraftItem::MenuDish { group, .. } = &mut line.item
+            && *group == gone
+        {
+            *group = *head.get_or_insert(line.unit);
+        }
+    }
+}
+
+/// The last drinks of a table as lines of a new order.
+fn round(inner: &Inner, table: TableId, now: Timestamp) -> Vec<DraftLine> {
+    let pending = inner.queue.pending(&inner.state);
+    let look = Look {
+        state: &inner.state,
+        session: &inner.session,
+        queue: &inner.queue,
+        drafts: &inner.drafts,
+        problems: &inner.problems,
+        pending: &pending,
+        now,
+    };
+    let open = inner
+        .state
+        .occupied
+        .get(&table)
+        .and_then(|sitting| inner.state.sitting(*sitting));
+    let Some(sitting) = open else {
+        return Vec::new();
+    };
+    last_round(&look, sitting)
+        .into_iter()
+        .filter_map(|unit| {
+            Some(DraftLine {
+                unit: UnitId(new_uuid(now)),
+                item: DraftItem::Article {
+                    article: unit.article?,
+                    choices: unit.choices.clone(),
+                    removed: unit.removed.iter().map(|part| part.id).collect(),
+                },
+                course: None,
+                note: unit.note.clone(),
+            })
+        })
+        .collect()
 }
 
 fn send_draft(

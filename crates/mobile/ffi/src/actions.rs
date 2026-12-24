@@ -70,6 +70,22 @@ pub enum Action {
         table: String,
         unit: String,
     },
+    /// One more like this line.
+    DraftDuplicate {
+        table: String,
+        unit: String,
+    },
+    /// The same menu dishes for one more person, named by their first dish.
+    DraftCopyPerson {
+        table: String,
+        person: String,
+    },
+    DraftRepeat {
+        table: String,
+    },
+    RepeatRound {
+        table: String,
+    },
     DraftClear {
         table: String,
     },
@@ -306,6 +322,20 @@ impl TryFrom<Action> for client::Action {
             Action::DraftRemove { table, unit } => Self::DraftRemove {
                 table: id!(TableId, table),
                 unit: id!(UnitId, unit),
+            },
+            Action::DraftDuplicate { table, unit } => Self::DraftDuplicate {
+                table: id!(TableId, table),
+                unit: id!(UnitId, unit),
+            },
+            Action::DraftCopyPerson { table, person } => Self::DraftCopyPerson {
+                table: id!(TableId, table),
+                person: id!(UnitId, person),
+            },
+            Action::DraftRepeat { table } => Self::DraftRepeat {
+                table: id!(TableId, table),
+            },
+            Action::RepeatRound { table } => Self::RepeatRound {
+                table: id!(TableId, table),
             },
             Action::DraftClear { table } => Self::DraftClear {
                 table: id!(TableId, table),

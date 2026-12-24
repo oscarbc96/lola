@@ -134,6 +134,33 @@ impl From<protocol::DeviceStatus> for Device {
     }
 }
 
+impl From<domain::Variation> for Variation {
+    fn from(value: domain::Variation) -> Self {
+        Self {
+            name: value.name,
+            required: value.required,
+            options: value
+                .options
+                .into_iter()
+                .map(|option| VariationOption {
+                    name: option.name,
+                    supplement: option.supplement.0,
+                })
+                .collect(),
+        }
+    }
+}
+
+impl From<domain::Component> for Component {
+    fn from(value: domain::Component) -> Self {
+        Self {
+            id: text(value.id.0),
+            name: value.name,
+            allergens: levels(&value.allergens),
+        }
+    }
+}
+
 impl From<domain::Article> for Article {
     fn from(value: domain::Article) -> Self {
         Self {
@@ -144,31 +171,8 @@ impl From<domain::Article> for Article {
             price: value.price.0,
             station: value.station.into(),
             course: value.course.map(Into::into),
-            variations: value
-                .variations
-                .into_iter()
-                .map(|variation| Variation {
-                    name: variation.name,
-                    required: variation.required,
-                    options: variation
-                        .options
-                        .into_iter()
-                        .map(|option| VariationOption {
-                            name: option.name,
-                            supplement: option.supplement.0,
-                        })
-                        .collect(),
-                })
-                .collect(),
-            components: value
-                .components
-                .into_iter()
-                .map(|component| Component {
-                    id: text(component.id.0),
-                    name: component.name,
-                    allergens: levels(&component.allergens),
-                })
-                .collect(),
+            variations: value.variations.into_iter().map(Into::into).collect(),
+            components: value.components.into_iter().map(Into::into).collect(),
             reviewed: value.reviewed,
             added_allergens: levels(&value.added_allergens),
         }

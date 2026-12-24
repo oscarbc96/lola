@@ -7,6 +7,7 @@
 mod admin;
 mod kitchen;
 mod order;
+pub(crate) use order::last_round;
 
 use std::collections::BTreeMap;
 
@@ -25,8 +26,8 @@ pub use kitchen::{
 };
 pub use order::{
     ArticleTile, BillLineView, BillView, DailyMenuTile, DraftLineView, DraftView, MenuCategory,
-    MenuDishTile, MenuView, PaymentView, ReviewSection, ReviewView, SectionView, TableView,
-    UnitView, bill, draft, menu, review, table,
+    MenuDishTile, MenuView, PaymentView, ReviewSection, ReviewView, RoundLine, SectionView,
+    TableView, UnitView, bill, draft, menu, review, search, table,
 };
 
 /// Everything the views read, borrowed from the client for one call.

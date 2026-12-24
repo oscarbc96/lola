@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use domain::{
-    Allergen, ArticleId, Availability, Cents, Clash, Command, Course, MenuCourse, MenuId, MenuPick,
-    PaymentId, SectionId, Sitting, SittingId, Split, StaffId, Station, TableId, Timestamp,
-    UNDO_MARCH_MILLIS, Unit, UnitId, UnitState, menu_price,
+    Allergen, ArticleId, Availability, Cents, Clash, Command, Component, Course, MenuCourse,
+    MenuId, MenuPick, PaymentId, SectionId, Sitting, SittingId, Split, StaffId, Station, TableId,
+    Timestamp, UNDO_MARCH_MILLIS, Unit, UnitId, UnitState, Variation, menu_price,
 };
 
 use super::{Look, NoticeView, SendState};
@@ -27,6 +27,14 @@ pub struct TableView {
     pub due: Cents,
     pub send: SendState,
     pub can_close: bool,
+    /// The drinks last sent, to ask for them again.
+    pub last_round: Vec<RoundLine>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoundLine {
+    pub name: String,
+    pub count: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,6 +91,7 @@ pub fn table(look: &Look, table: TableId) -> Option<TableView> {
         due: Cents(0),
         send: SendState::Sent,
         can_close: false,
+        last_round: Vec::new(),
     };
     let Some(sitting) = sitting else {
         return Some(view);
@@ -132,6 +141,19 @@ pub fn table(look: &Look, table: TableId) -> Option<TableView> {
             units,
         });
     }
+    for unit in last_round(look, sitting) {
+        match view
+            .last_round
+            .iter_mut()
+            .find(|line| line.name == unit.name)
+        {
+            Some(line) => line.count += 1,
+            None => view.last_round.push(RoundLine {
+                name: unit.name.clone(),
+                count: 1,
+            }),
+        }
+    }
     view.send = view
         .sections
         .iter()
@@ -152,6 +174,27 @@ pub fn table(look: &Look, table: TableId) -> Option<TableView> {
         sitting: sitting.id,
     });
     Some(view)
+}
+
+/// The drinks of the last order that had any and can be had again. Menu drinks
+/// are part of their menu.
+pub(crate) fn last_round<'a>(look: &Look, sitting: &'a Sitting) -> Vec<&'a Unit> {
+    let mut drinks: Vec<&Unit> = sitting
+        .units
+        .values()
+        .filter(|unit| {
+            unit.station == Station::Bar
+                && unit.menu.is_none()
+                && unit.state != UnitState::Cancelled
+                && unit.article.is_some_and(|id| {
+                    look.state.articles.contains_key(&id) && !look.state.is_sold_out(id)
+                })
+        })
+        .collect();
+    let latest = drinks.iter().map(|unit| unit.taken_at).max();
+    drinks.retain(|unit| Some(unit.taken_at) == latest);
+    drinks.sort_by_key(|unit| unit.id);
+    drinks
 }
 
 fn worst(units: &[UnitView]) -> SendState {
@@ -222,6 +265,10 @@ pub struct DraftLineView {
     pub menu: Option<UnitId>,
     pub clash: Clash,
     pub sold_out: bool,
+    /// `None` for a special order.
+    pub article: Option<ArticleId>,
+    /// On the line that carries the price of a menu: whether it is half a menu.
+    pub half: Option<bool>,
 }
 
 pub fn draft(look: &Look, table: TableId) -> DraftView {
@@ -267,7 +314,7 @@ fn draft_allergies(look: &Look, table: TableId, draft: &Draft) -> Vec<Allergen> 
 
 /// The price of every menu in a draft, under its first dish. The supplements
 /// of the options chosen count as the server counts them.
-fn menu_groups(look: &Look, draft: &Draft) -> BTreeMap<UnitId, Cents> {
+fn menu_groups(look: &Look, draft: &Draft) -> BTreeMap<UnitId, (Cents, bool)> {
     let mut picks: BTreeMap<UnitId, (MenuId, Vec<MenuPick>, i64)> = BTreeMap::new();
     for line in &draft.lines {
         if let DraftItem::MenuDish {
@@ -292,10 +339,17 @@ fn menu_groups(look: &Look, draft: &Draft) -> BTreeMap<UnitId, Cents> {
         .into_iter()
         .filter_map(|(group, (menu, picks, options))| {
             let menu = look.state.menus.get(&menu)?;
-            Some((
-                group,
-                Cents(menu_price(menu, &picks).0.saturating_add(options)),
-            ))
+            let mains = picks
+                .iter()
+                .filter(|pick| {
+                    menu.dishes.iter().any(|dish| {
+                        dish.article == pick.article
+                            && matches!(dish.course, MenuCourse::Starter | MenuCourse::Main)
+                    })
+                })
+                .count();
+            let price = Cents(menu_price(menu, &picks).0.saturating_add(options));
+            Some((group, (price, mains < 2)))
         })
         .collect()
 }
@@ -304,7 +358,7 @@ fn line_view(
     look: &Look,
     line: &DraftLine,
     allergies: &[Allergen],
-    groups: &BTreeMap<UnitId, Cents>,
+    groups: &BTreeMap<UnitId, (Cents, bool)>,
 ) -> DraftLineView {
     let (article, choices, removed) = match &line.item {
         DraftItem::Article {
@@ -331,7 +385,7 @@ fn line_view(
         DraftItem::MenuDish { group, .. } => (
             found.map(|a| a.name.clone()).unwrap_or_default(),
             if *group == line.unit {
-                groups.get(group).copied()
+                groups.get(group).map(|(price, _)| *price)
             } else {
                 None
             },
@@ -355,6 +409,8 @@ fn line_view(
         menu,
         clash: look.clash(article, &removed, allergies),
         sold_out: article.is_some_and(|id| look.state.is_sold_out(id) || found.is_none()),
+        article,
+        half: groups.get(&line.unit).map(|(_, half)| *half),
     }
 }
 
@@ -419,6 +475,8 @@ pub struct ArticleTile {
     pub clash: Clash,
     /// Some option has to be chosen before ordering it.
     pub needs_choice: bool,
+    pub variations: Vec<Variation>,
+    pub components: Vec<Component>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -438,6 +496,8 @@ pub struct MenuDishTile {
     pub supplement: Cents,
     pub availability: Availability,
     pub clash: Clash,
+    pub variations: Vec<Variation>,
+    pub components: Vec<Component>,
 }
 
 pub(crate) fn availability(look: &Look, article: ArticleId) -> Availability {
@@ -448,37 +508,89 @@ pub(crate) fn availability(look: &Look, article: ArticleId) -> Availability {
     }
 }
 
-/// The menu for a table, with what clashes with its allergies.
-pub fn menu(look: &Look, table: TableId) -> MenuView {
-    let empty = Draft::default();
-    let allergies = draft_allergies(look, table, look.drafts.get(&table).unwrap_or(&empty));
-    let mut categories: BTreeMap<&str, Vec<&domain::Article>> = BTreeMap::new();
+/// The articles by category, the categories in the order of their first article.
+fn categories<'a>(look: &Look<'a>) -> Vec<(&'a str, Vec<&'a domain::Article>)> {
+    let mut grouped: BTreeMap<&str, Vec<&domain::Article>> = BTreeMap::new();
     for article in look.state.articles.values() {
-        categories
+        grouped
             .entry(article.category.as_str())
             .or_default()
             .push(article);
     }
-    let categories = categories
+    let mut categories: Vec<_> = grouped.into_iter().collect();
+    for (_, articles) in &mut categories {
+        articles.sort_by_key(|article| (article.position, article.id));
+    }
+    categories.sort_by_key(|(name, articles)| (articles.first().map(|a| a.position), *name));
+    categories
+}
+
+fn article_tile(look: &Look, article: &domain::Article, allergies: &[Allergen]) -> ArticleTile {
+    ArticleTile {
+        id: article.id,
+        name: article.name.clone(),
+        price: article.price,
+        station: article.station,
+        course: article.course,
+        availability: availability(look, article.id),
+        clash: look.clash(Some(article.id), &[], allergies),
+        needs_choice: article.variations.iter().any(|v| v.required),
+        variations: article.variations.clone(),
+        components: article.components.clone(),
+    }
+}
+
+/// The articles whose name, or a word of it, starts with what was typed. Case
+/// and accents do not count.
+pub fn search(look: &Look, table: TableId, query: &str) -> Vec<ArticleTile> {
+    let query = fold(query.trim());
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let empty = Draft::default();
+    let allergies = draft_allergies(look, table, look.drafts.get(&table).unwrap_or(&empty));
+    let word = format!(" {query}");
+    categories(look)
         .into_iter()
-        .map(|(name, mut articles)| {
-            articles.sort_by_key(|article| (article.position, article.id));
-            MenuCategory {
-                name: name.to_owned(),
-                articles: articles
-                    .into_iter()
-                    .map(|article| ArticleTile {
-                        id: article.id,
-                        name: article.name.clone(),
-                        price: article.price,
-                        station: article.station,
-                        course: article.course,
-                        availability: availability(look, article.id),
-                        clash: look.clash(Some(article.id), &[], &allergies),
-                        needs_choice: article.variations.iter().any(|v| v.required),
-                    })
-                    .collect(),
-            }
+        .flat_map(|(_, articles)| articles)
+        .filter(|article| {
+            let name = fold(&article.name);
+            name.starts_with(&query) || name.contains(&word)
+        })
+        .map(|article| article_tile(look, article, &allergies))
+        .collect()
+}
+
+/// Lower case without the marks of Catalan and Spanish; "l·l" reads "ll".
+fn fold(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .filter(|c| *c != '·')
+        .map(|c| match c {
+            'à' | 'á' | 'â' | 'ä' => 'a',
+            'è' | 'é' | 'ê' | 'ë' => 'e',
+            'ì' | 'í' | 'î' | 'ï' => 'i',
+            'ò' | 'ó' | 'ô' | 'ö' => 'o',
+            'ù' | 'ú' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            'ñ' => 'n',
+            other => other,
+        })
+        .collect()
+}
+
+/// The menu for a table, with what clashes with its allergies.
+pub fn menu(look: &Look, table: TableId) -> MenuView {
+    let empty = Draft::default();
+    let allergies = draft_allergies(look, table, look.drafts.get(&table).unwrap_or(&empty));
+    let categories = categories(look)
+        .into_iter()
+        .map(|(name, articles)| MenuCategory {
+            name: name.to_owned(),
+            articles: articles
+                .into_iter()
+                .map(|article| article_tile(look, article, &allergies))
+                .collect(),
         })
         .collect();
     let menus = look
@@ -493,18 +605,18 @@ pub fn menu(look: &Look, table: TableId) -> MenuView {
             dishes: menu
                 .dishes
                 .iter()
-                .map(|dish| MenuDishTile {
-                    article: dish.article,
-                    name: look
-                        .state
-                        .articles
-                        .get(&dish.article)
-                        .map(|article| article.name.clone())
-                        .unwrap_or_default(),
-                    course: dish.course,
-                    supplement: dish.supplement,
-                    availability: availability(look, dish.article),
-                    clash: look.clash(Some(dish.article), &[], &allergies),
+                .map(|dish| {
+                    let found = look.state.articles.get(&dish.article);
+                    MenuDishTile {
+                        article: dish.article,
+                        name: found.map(|a| a.name.clone()).unwrap_or_default(),
+                        course: dish.course,
+                        supplement: dish.supplement,
+                        availability: availability(look, dish.article),
+                        clash: look.clash(Some(dish.article), &[], &allergies),
+                        variations: found.map(|a| a.variations.clone()).unwrap_or_default(),
+                        components: found.map(|a| a.components.clone()).unwrap_or_default(),
+                    }
                 })
                 .collect(),
         })

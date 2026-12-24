@@ -41,8 +41,8 @@ pub use sync::{ConnectError, Connection, Tls, Transport};
 pub use views::{
     ArticleTile, BillLineView, BillView, ConnectionView, DailyMenuTile, DraftLineView, DraftView,
     Look, MenuCategory, MenuDishTile, MenuView, NoticeView, PaymentView, ProblemView,
-    ReviewSection, ReviewView, SectionView, SendState, ServeItem, ServeView, SoldOutItem,
-    SoldOutView, StationItem, StationView, TableTile, TableView, TablesView, UnitView,
+    ReviewSection, ReviewView, RoundLine, SectionView, SendState, ServeItem, ServeView,
+    SoldOutItem, SoldOutView, StationItem, StationView, TableTile, TableView, TablesView, UnitView,
 };
 
 /// The clock of the device.
@@ -247,6 +247,24 @@ pub enum Action {
     DraftRemove {
         table: TableId,
         unit: UnitId,
+    },
+    /// One more like this line.
+    DraftDuplicate {
+        table: TableId,
+        unit: UnitId,
+    },
+    /// The same menu dishes for one more person. `person` is the first of them.
+    DraftCopyPerson {
+        table: TableId,
+        person: UnitId,
+    },
+    /// Writes the last drinks of the table again, to change them before sending.
+    DraftRepeat {
+        table: TableId,
+    },
+    /// Sends the last drinks of the table again; the draft stays.
+    RepeatRound {
+        table: TableId,
     },
     DraftClear {
         table: TableId,

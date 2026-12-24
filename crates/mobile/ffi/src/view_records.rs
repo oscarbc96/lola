@@ -4,8 +4,8 @@ use client::views as source;
 
 use crate::records::{count, text};
 use crate::{
-    Allergen, Availability, Clash, Course, LinkState, MenuCourse, NoticeId, Role, SendState,
-    SkipReason, Station, TableKind, UnitState, Why,
+    Allergen, Availability, Clash, Component, Course, LinkState, MenuCourse, NoticeId, Role,
+    SendState, SkipReason, Station, TableKind, UnitState, Variation, Why,
 };
 
 fn allergies(list: Vec<domain::Allergen>) -> Vec<Allergen> {
@@ -218,6 +218,10 @@ pub struct UnitView {
     pub send_label: Option<String>,
     pub staff: Option<String>,
     pub menu: Option<String>,
+    /// `None` for a special order.
+    pub article: Option<String>,
+    /// For a menu line, whether the person has the half menu.
+    pub half: Option<bool>,
     pub clash: Clash,
     pub can_cancel: bool,
     pub can_serve: bool,
@@ -266,6 +270,8 @@ pub struct TableView {
     pub sitting: Option<String>,
     pub allergies: Vec<Allergen>,
     pub now: Vec<UnitView>,
+    /// The last drinks of the table, to repeat them.
+    pub last_round: Vec<RoundLine>,
     pub sections: Vec<SectionView>,
     pub notices: Vec<NoticeView>,
     pub total: i64,
@@ -274,6 +280,12 @@ pub struct TableView {
     /// The send state in words, unless the server has it.
     pub send_label: Option<String>,
     pub can_close: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RoundLine {
+    pub name: String,
+    pub count: u32,
 }
 
 fn units(list: Vec<source::UnitView>) -> Vec<UnitView> {
@@ -292,6 +304,14 @@ impl From<source::TableView> for TableView {
             sitting: value.sitting.map(|sitting| text(sitting.0)),
             allergies: allergies(value.allergies),
             now: units(value.now),
+            last_round: value
+                .last_round
+                .into_iter()
+                .map(|line| RoundLine {
+                    name: line.name,
+                    count: count(line.count),
+                })
+                .collect(),
             sections: value
                 .sections
                 .into_iter()
@@ -340,6 +360,8 @@ fn draft_lines(list: Vec<source::DraftLineView>) -> Vec<DraftLineView> {
             choices: line.choices,
             removed: line.removed,
             menu: line.menu.map(|unit| text(unit.0)),
+            article: line.article.map(|article| text(article.0)),
+            half: line.half,
             clash: line.clash.into(),
             sold_out: line.sold_out,
         })
@@ -415,6 +437,25 @@ pub struct ArticleTile {
     pub availability: Availability,
     pub clash: Clash,
     pub needs_choice: bool,
+    pub variations: Vec<Variation>,
+    pub components: Vec<Component>,
+}
+
+impl From<source::ArticleTile> for ArticleTile {
+    fn from(value: source::ArticleTile) -> Self {
+        Self {
+            id: text(value.id.0),
+            name: value.name,
+            price: value.price.0,
+            station: value.station.into(),
+            course: value.course.map(Into::into),
+            availability: value.availability.into(),
+            clash: value.clash.into(),
+            needs_choice: value.needs_choice,
+            variations: value.variations.into_iter().map(Into::into).collect(),
+            components: value.components.into_iter().map(Into::into).collect(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -431,6 +472,8 @@ pub struct MenuDishTile {
     pub supplement: i64,
     pub availability: Availability,
     pub clash: Clash,
+    pub variations: Vec<Variation>,
+    pub components: Vec<Component>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -456,20 +499,7 @@ impl From<source::MenuView> for MenuView {
                 .into_iter()
                 .map(|category| MenuCategory {
                     name: category.name,
-                    articles: category
-                        .articles
-                        .into_iter()
-                        .map(|article| ArticleTile {
-                            id: text(article.id.0),
-                            name: article.name,
-                            price: article.price.0,
-                            station: article.station.into(),
-                            course: article.course.map(Into::into),
-                            availability: article.availability.into(),
-                            clash: article.clash.into(),
-                            needs_choice: article.needs_choice,
-                        })
-                        .collect(),
+                    articles: category.articles.into_iter().map(Into::into).collect(),
                 })
                 .collect(),
             menus: value
@@ -490,6 +520,8 @@ impl From<source::MenuView> for MenuView {
                             supplement: dish.supplement.0,
                             availability: dish.availability.into(),
                             clash: dish.clash.into(),
+                            variations: dish.variations.into_iter().map(Into::into).collect(),
+                            components: dish.components.into_iter().map(Into::into).collect(),
                         })
                         .collect(),
                 })

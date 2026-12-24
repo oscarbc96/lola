@@ -250,6 +250,23 @@ impl LolaCore {
         format!("{sign}{money}")
     }
 
+    /// The cents of a typed price, with a comma or a point; `None` if it is
+    /// not a price.
+    pub fn parse_money(&self, text: String) -> Option<i64> {
+        let text = text.trim().replace(',', ".");
+        let (euros, cents) = text.split_once('.').unwrap_or((&text, ""));
+        let digits = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
+        if euros.is_empty() || cents.len() > 2 || !digits(euros) || !digits(cents) {
+            return None;
+        }
+        let cents: i64 = format!("{cents:0<2}").parse().ok()?;
+        euros
+            .parse::<i64>()
+            .ok()?
+            .checked_mul(100)?
+            .checked_add(cents)
+    }
+
     /// Links the device with the text of a pairing QR. Waits for the server.
     pub fn pair(&self, qr: String, name: String) -> Result<(), PairingError> {
         Ok(self.client.pair(&qr, &name)?)
@@ -342,6 +359,15 @@ impl LolaCore {
     pub fn menu(&self, table: String) -> Option<MenuView> {
         let table = domain::TableId(uuid(&table).ok()?);
         Some(self.client.look(|look| views::menu(look, table)).into())
+    }
+
+    /// The articles found by what was typed.
+    pub fn search(&self, table: String, query: String) -> Vec<ArticleTile> {
+        let Ok(table) = uuid(&table).map(domain::TableId) else {
+            return Vec::new();
+        };
+        let list = self.client.look(|look| views::search(look, table, &query));
+        list.into_iter().map(Into::into).collect()
     }
 
     /// The order being written on this device.

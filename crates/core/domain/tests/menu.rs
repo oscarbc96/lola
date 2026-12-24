@@ -3,7 +3,7 @@
 use domain::{
     ArticleId, Audience, Cents, Command, DailyMenu, ItemShare, LineItem, MenuCourse, MenuDish,
     MenuId, MenuPick, NoticeKind, OrderLine, PaymentId, Rejection, Release, SectionId, SkipReason,
-    Split, Station, UnitId, UnitState, bill, menu_price,
+    Split, Station, UnitId, UnitState, Variation, VariationOption, bill, menu_price,
 };
 use uuid::Uuid;
 
@@ -346,4 +346,71 @@ fn a_second_dish_never_lowers_the_price() {
     };
     let picks = [SOUP, OLIVES].map(|article| MenuPick { article });
     assert_eq!(menu_price(&cheap, &picks), Cents(1000));
+}
+
+/// Two sizes and two sauces; the plain ones cost nothing.
+fn with_variations(large: i64, sauce: i64) -> House {
+    let option = |name: &str, supplement| VariationOption {
+        name: name.to_owned(),
+        supplement: Cents(supplement),
+    };
+    let variation = |name: &str, options| Variation {
+        name: name.to_owned(),
+        required: false,
+        options,
+    };
+    let mut steak = article(STEAK, "Steak", Station::Kitchen, None);
+    steak.variations = vec![
+        variation("Size", vec![option("Normal", 0), option("Large", large)]),
+        variation("Sauce", vec![option("None", 0), option("Pepper", sauce)]),
+    ];
+    let mut house = House::new();
+    house.ok(Command::UpsertDailyMenu(menu()));
+    house.ok(Command::UpsertArticle(steak));
+    house
+}
+
+fn chosen(n: u128, options: &[&str]) -> OrderLine {
+    let mut line = dish(n, STEAK, Some(MAINS));
+    if let LineItem::MenuDish { choices, .. } = &mut line.item {
+        *choices = options.iter().map(|&option| option.to_owned()).collect();
+    }
+    line
+}
+
+#[test]
+fn a_variation_is_charged_on_top_of_the_menu() {
+    for (options, extra) in [
+        (vec!["Normal"], 0),
+        (vec!["Large"], 300),
+        (vec!["Large", "Pepper", "Not in the catalog"], 350),
+    ] {
+        let mut house = with_variations(300, 50);
+        house.send(vec![dish(1, SOUP, Some(STARTERS)), chosen(2, &options)]);
+        assert_eq!(bill(&house.state, S1).total, Cents(1750 + extra));
+    }
+}
+
+#[test]
+fn a_variation_price_is_copied_when_sent() {
+    let mut house = with_variations(300, 50);
+    house.send(vec![chosen(1, &["Large"])]);
+    house.ok(Command::UpsertArticle(article(
+        STEAK,
+        "Steak",
+        Station::Kitchen,
+        None,
+    )));
+    assert_eq!(bill(&house.state, S1).total, Cents(1000 + 250 + 300));
+}
+
+#[test]
+fn a_cheaper_variation_never_leaves_a_negative_bill() {
+    let mut house = with_variations(-5000, 0);
+    house.send(vec![dish(1, SOUP, Some(STARTERS))]);
+    house.pay(1);
+    house.send(vec![chosen(2, &["Large"])]);
+    let bill = bill(&house.state, S1);
+    assert_eq!(bill.total, Cents(1500));
+    assert_eq!(bill.due, Cents(500));
 }

@@ -51,6 +51,9 @@ pub struct Sitting {
     pub device: DeviceId,
     pub opened_at: Timestamp,
     pub closed_at: Option<Timestamp>,
+    /// The mark of the table in [`State::freed_at`] before this sitting was
+    /// closed: reopening it puts the mark back.
+    pub freed_before: Option<Timestamp>,
     pub allergies: BTreeSet<Allergen>,
     /// In the order they go out.
     pub sections: Vec<Section>,
@@ -116,6 +119,7 @@ pub struct InMenu {
     /// The unit of the first dish of the same person.
     pub group: UnitId,
     pub course: MenuCourse,
+    /// The one of the dish and those of the options chosen.
     pub supplement: Cents,
     pub prices: MenuPrices,
 }
@@ -228,7 +232,7 @@ impl State {
             Event::SittingClosed { sitting, at } => {
                 if let Some(found) = self.sittings.get_mut(sitting) {
                     self.occupied.remove(&found.table);
-                    self.freed_at.insert(found.table, *at);
+                    found.freed_before = self.freed_at.insert(found.table, *at);
                     found.closed_at = Some(*at);
                 }
             }
@@ -236,6 +240,12 @@ impl State {
                 if let Some(found) = self.sittings.get_mut(sitting) {
                     self.occupied.insert(found.table, *sitting);
                     found.closed_at = None;
+                    // They never left: an order taken before the close is
+                    // still for them.
+                    match found.freed_before.take() {
+                        Some(before) => self.freed_at.insert(found.table, before),
+                        None => self.freed_at.remove(&found.table),
+                    };
                 }
             }
             Event::StockSet { article, left } => {
@@ -335,6 +345,7 @@ impl Sitting {
             device,
             opened_at: at,
             closed_at: None,
+            freed_before: None,
             allergies: BTreeSet::new(),
             sections: Vec::new(),
             merged_sections: BTreeMap::new(),

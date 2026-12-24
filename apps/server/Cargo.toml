@@ -1,0 +1,33 @@
+[package]
+name = "server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "lola-server"
+path = "src/main.rs"
+
+# One integration test binary per crate keeps link time down; add new test files to tests/it.rs.
+[[test]]
+name = "it"
+path = "tests/it.rs"
+
+[dependencies]
+domain = { path = "../../crates/core/domain" }
+protocol = { path = "../../crates/core/protocol" }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlite = { path = "../../crates/core/sqlite" }
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+uuid.workspace = true

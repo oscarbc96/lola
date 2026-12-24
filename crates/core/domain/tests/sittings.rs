@@ -197,3 +197,37 @@ fn events_for_unknown_things_are_ignored() {
     });
     assert_eq!(house.state, before);
 }
+
+#[test]
+fn after_reopening_an_order_from_before_the_close_joins_the_same_people() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    house.now += 10_000;
+    let before = house.now;
+    house.now += 10_000;
+    house.close(S1);
+    house.taken_at = Some(before);
+    assert_eq!(house.refused(soup(T1, S2, 2)), Rejection::SittingClosed);
+
+    house.taken_at = None;
+    house.ok(Command::ReopenSitting { sitting: S1 });
+    house.taken_at = Some(before);
+    house.ok(soup(T1, S2, 2));
+    assert_eq!(house.sitting().units.len(), 2);
+}
+
+#[test]
+fn after_reopening_an_order_for_the_people_before_is_still_refused() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    let before = house.now;
+    house.now += 10_000;
+    house.close(S1);
+    house.now += 10_000;
+    house.ok(soup(T1, S2, 2));
+    house.close(S2);
+    house.ok(Command::ReopenSitting { sitting: S2 });
+    house.taken_at = Some(before);
+    let late = SittingId(uuid::Uuid::from_u128(3));
+    assert_eq!(house.refused(soup(T1, late, 3)), Rejection::SittingClosed);
+}

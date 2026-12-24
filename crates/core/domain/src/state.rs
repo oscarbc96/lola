@@ -101,6 +101,14 @@ pub struct Unit {
     pub sent_at: Timestamp,
     /// When it went out to its station: stations sort by it.
     pub out_at: Option<Timestamp>,
+    /// Set when it was taken off the bill after being served.
+    pub taken_off: Option<TakenOff>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TakenOff {
+    pub staff: Option<StaffId>,
+    pub at: Timestamp,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +116,8 @@ pub struct Payment {
     pub id: PaymentId,
     pub split: Split,
     pub amount: Cents,
+    /// What it charged for each unit, when paying by items.
+    pub units: Vec<(UnitId, Cents)>,
     pub staff: Option<StaffId>,
     pub at: Timestamp,
 }
@@ -202,6 +212,12 @@ impl State {
                     found.closed_at = Some(*at);
                 }
             }
+            Event::SittingReopened { sitting } => {
+                if let Some(found) = self.sittings.get_mut(sitting) {
+                    self.occupied.insert(found.table, *sitting);
+                    found.closed_at = None;
+                }
+            }
             Event::StockSet { article, left } => {
                 match left {
                     Some(left) => self.stock.insert(*article, *left),
@@ -238,7 +254,10 @@ impl State {
             | Event::UnitMoved { sitting, .. }
             | Event::UnitCancelled { sitting, .. }
             | Event::UnitStateSet { sitting, .. }
-            | Event::PaymentRecorded { sitting, .. } => {
+            | Event::PaymentRecorded { sitting, .. }
+            | Event::PaymentUndone { sitting, .. }
+            | Event::PriceSet { sitting, .. }
+            | Event::ServedRemoved { sitting, .. } => {
                 if let Some(sitting) = self.sittings.get_mut(sitting) {
                     sitting.evolve(event);
                 }
@@ -375,6 +394,20 @@ impl Sitting {
             Event::PaymentRecorded { payment, .. } => {
                 self.payments.insert(payment.id, payment.clone());
             }
+            Event::PaymentUndone { payment, .. } => {
+                self.payments.remove(payment);
+            }
+            Event::PriceSet { unit, price, .. } => {
+                if let Some(unit) = self.units.get_mut(unit) {
+                    unit.price = Some(*price);
+                }
+            }
+            Event::ServedRemoved { unit, by, .. } => {
+                if let Some(unit) = self.units.get_mut(unit) {
+                    unit.state = UnitState::Cancelled;
+                    unit.taken_off = Some(*by);
+                }
+            }
             _ => {}
         }
     }
@@ -420,7 +453,8 @@ impl Sitting {
         units
     }
 
-    /// Whether somebody paid the unit, even a share of it.
+    /// Whether somebody paid the unit, even a share of it. Equal parts pay no
+    /// unit in particular.
     pub fn is_paid(&self, unit: UnitId) -> bool {
         self.payments.values().any(|payment| match &payment.split {
             Split::Items(items) => items.iter().any(|item| item.unit == unit),

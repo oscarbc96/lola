@@ -3,10 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    Allergen, Article, ArticleId, Audience, Availability, Command, CommandEnvelope, CommandId,
-    Course, DeviceId, Event, LineItem, March, NewSection, Notice, NoticeId, NoticeKind, OrderLine,
-    Rejection, Release, SectionId, Sitting, SittingId, SkipReason, SkippedLine, State, Station,
-    TableId, Timestamp, Unit, UnitId, UnitState,
+    Allergen, Article, ArticleId, Audience, Availability, Cents, Command, CommandEnvelope,
+    CommandId, Course, DeviceId, Event, LineItem, March, NewSection, Notice, NoticeId, NoticeKind,
+    OrderLine, Payment, PaymentId, Rejection, Release, SectionId, Sitting, SittingId, SkipReason,
+    SkippedLine, Split, State, Station, TableId, TakenOff, Timestamp, Unit, UnitId, UnitState,
+    bill,
 };
 
 /// How long a march can be undone.
@@ -109,14 +110,41 @@ pub fn decide(
         }
         Command::UpsertStaff(staff) => Ok(vec![Event::StaffUpserted(staff.clone())]),
         Command::RemoveStaff(staff) => Ok(vec![Event::StaffRemoved(*staff)]),
-        Command::SetTableAllergies { .. }
-        | Command::SetSpecialPrice { .. }
-        | Command::RemoveServed { .. }
-        | Command::Pay { .. }
-        | Command::UndoPayment { .. }
-        | Command::CloseSitting { .. }
-        | Command::ReopenSitting { .. }
-        | Command::UpsertDailyMenu(_) => Err(Rejection::Unsupported),
+        Command::SetSpecialPrice {
+            sitting,
+            unit,
+            price,
+        } => set_price(state, *sitting, *unit, *price),
+        Command::RemoveServed { sitting, unit } => remove_served(state, cmd, now, *sitting, *unit),
+        Command::Pay {
+            sitting,
+            payment,
+            split,
+            amount,
+            due,
+        } => {
+            let shown = Shown {
+                amount: *amount,
+                due: *due,
+            };
+            pay(state, cmd, now, *sitting, *payment, split, shown)
+        }
+        Command::UndoPayment { sitting, payment } => {
+            let sitting = open_sitting(state, *sitting)?;
+            let found = sitting.payments.contains_key(payment);
+            Ok(found
+                .then_some(Event::PaymentUndone {
+                    sitting: sitting.id,
+                    payment: *payment,
+                })
+                .into_iter()
+                .collect())
+        }
+        Command::CloseSitting { sitting } => close(state, now, *sitting),
+        Command::ReopenSitting { sitting } => reopen(state, *sitting),
+        Command::SetTableAllergies { .. } | Command::UpsertDailyMenu(_) => {
+            Err(Rejection::Unsupported)
+        }
     }
 }
 
@@ -355,6 +383,7 @@ fn cancel_unit(
         return Ok(Vec::new());
     }
     check_changeable(sitting, unit)?;
+    check_covered(state, sitting, unit, Cents(0))?;
     Ok(vec![
         Event::UnitCancelled {
             sitting: sitting.id,
@@ -365,6 +394,166 @@ fn cancel_unit(
             NoticeKind::UnitCancelled { unit: unit.id },
         ),
     ])
+}
+
+/// What is left of the bill has to cover what was charged when a unit starts
+/// to cost `price`: no negative balances.
+fn check_covered(
+    state: &State,
+    sitting: &Sitting,
+    unit: &Unit,
+    price: Cents,
+) -> Result<(), Rejection> {
+    let less = unit.price.map_or(0, |old| old.0.saturating_sub(price.0));
+    if less > bill(state, sitting.id).due.0 {
+        return Err(Rejection::UnitPaid);
+    }
+    Ok(())
+}
+
+fn set_price(
+    state: &State,
+    sitting: SittingId,
+    unit: UnitId,
+    price: Cents,
+) -> Result<Vec<Event>, Rejection> {
+    let (sitting, unit) = find_unit(state, sitting, unit)?;
+    if unit.article.is_some() {
+        return Err(Rejection::NotSpecial(unit.id));
+    }
+    if unit.state == UnitState::Cancelled {
+        return Err(Rejection::UnitCancelled);
+    }
+    if price.0 < 0 {
+        return Err(Rejection::NegativePrice(unit.id));
+    }
+    if unit.price == Some(price) {
+        return Ok(Vec::new());
+    }
+    if sitting.is_paid(unit.id) {
+        return Err(Rejection::UnitPaid);
+    }
+    check_covered(state, sitting, unit, price)?;
+    Ok(vec![Event::PriceSet {
+        sitting: sitting.id,
+        unit: unit.id,
+        price,
+    }])
+}
+
+/// Only for what is already on the table: the rest is cancelled.
+fn remove_served(
+    state: &State,
+    cmd: &CommandEnvelope,
+    now: Timestamp,
+    sitting: SittingId,
+    unit: UnitId,
+) -> Result<Vec<Event>, Rejection> {
+    let (sitting, unit) = find_unit(state, sitting, unit)?;
+    match unit.state {
+        UnitState::Served => {}
+        UnitState::Cancelled => return Ok(Vec::new()),
+        from => {
+            return Err(Rejection::InvalidTransition {
+                from,
+                to: UnitState::Cancelled,
+            });
+        }
+    }
+    if sitting.is_paid(unit.id) {
+        return Err(Rejection::UnitPaid);
+    }
+    check_covered(state, sitting, unit, Cents(0))?;
+    Ok(vec![Event::ServedRemoved {
+        sitting: sitting.id,
+        unit: unit.id,
+        by: TakenOff {
+            staff: cmd.staff,
+            at: now,
+        },
+    }])
+}
+
+/// The figures on the screen of whoever charges.
+struct Shown {
+    amount: Cents,
+    due: Cents,
+}
+
+fn pay(
+    state: &State,
+    cmd: &CommandEnvelope,
+    now: Timestamp,
+    sitting: SittingId,
+    payment: PaymentId,
+    split: &Split,
+    shown: Shown,
+) -> Result<Vec<Event>, Rejection> {
+    let sitting = open_sitting(state, sitting)?;
+    let bill = bill(state, sitting.id);
+    // Less to pay than shown is somebody else charging first, unless nobody has
+    // paid: then a unit was cancelled, removed or repriced.
+    let charged_since = bill.due < shown.due && bill.paid.0 > 0;
+    if sitting.payments.contains_key(&payment) || charged_since {
+        return Err(Rejection::AlreadyPaid);
+    }
+    if bill.due != shown.due {
+        return Err(Rejection::BillChanged);
+    }
+    let charge = bill.charge(split)?;
+    if charge.amount != shown.amount {
+        return Err(Rejection::BillChanged);
+    }
+    Ok(vec![Event::PaymentRecorded {
+        sitting: sitting.id,
+        payment: Payment {
+            id: payment,
+            split: split.clone(),
+            amount: charge.amount,
+            units: charge.units,
+            staff: cmd.staff,
+            at: now,
+        },
+    }])
+}
+
+fn close(state: &State, now: Timestamp, sitting: SittingId) -> Result<Vec<Event>, Rejection> {
+    let sitting = state.sitting(sitting).ok_or(Rejection::UnknownSitting)?;
+    if sitting.closed_at.is_some() {
+        return Ok(Vec::new());
+    }
+    let bill = bill(state, sitting.id);
+    if let Some(unit) = bill.unpriced() {
+        return Err(Rejection::MissingPrice(unit));
+    }
+    if bill.due.0 != 0 {
+        return Err(Rejection::NotSettled);
+    }
+    Ok(vec![Event::SittingClosed {
+        sitting: sitting.id,
+        at: now,
+    }])
+}
+
+/// Only while nobody else has used the table.
+fn reopen(state: &State, sitting: SittingId) -> Result<Vec<Event>, Rejection> {
+    let sitting = state.sitting(sitting).ok_or(Rejection::UnknownSitting)?;
+    let Some(closed_at) = sitting.closed_at else {
+        return Ok(Vec::new());
+    };
+    if !state.tables.contains_key(&sitting.table) {
+        return Err(Rejection::UnknownTable);
+    }
+    if state.occupied.contains_key(&sitting.table) {
+        return Err(Rejection::TableOccupied);
+    }
+    // Somebody who sat there after, and left, moved this mark.
+    if state.freed_at.get(&sitting.table) != Some(&closed_at) {
+        return Err(Rejection::TableReused);
+    }
+    Ok(vec![Event::SittingReopened {
+        sitting: sitting.id,
+    }])
 }
 
 /// Sets the state when it is the `next` one; nothing to do when it is already
@@ -667,6 +856,7 @@ impl Order<'_> {
             taken_at: Timestamp::default(),
             sent_at: Timestamp::default(),
             out_at: None,
+            taken_off: None,
         };
         Ok(match &line.item {
             LineItem::Article {

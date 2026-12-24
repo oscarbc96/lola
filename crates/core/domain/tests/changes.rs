@@ -1,6 +1,6 @@
 //! Spec section 7, "Canvis després d'enviar".
 
-use domain::{Audience, Cents, Command, NoticeKind, Rejection, Station, UnitState, UnitState::*};
+use domain::{Audience, Command, NoticeKind, Rejection, Station, UnitState, UnitState::*};
 
 use crate::support::*;
 
@@ -197,25 +197,11 @@ fn unknown_units_are_refused() {
 }
 
 #[test]
-fn bill_menu_and_allergen_commands_are_not_supported_yet() {
+fn allergen_commands_are_not_supported_yet() {
     let mut house = two_courses();
-    for command in [
-        Command::SetTableAllergies {
-            sitting: S1,
-            allergies: Vec::new(),
-        },
-        Command::SetSpecialPrice {
-            sitting: S1,
-            unit: unit(1),
-            price: Cents(0),
-        },
-        Command::RemoveServed {
-            sitting: S1,
-            unit: unit(1),
-        },
-        Command::CloseSitting { sitting: S1 },
-        Command::ReopenSitting { sitting: S1 },
-    ] {
-        assert_eq!(house.refused(command), Rejection::Unsupported);
-    }
+    let command = Command::SetTableAllergies {
+        sitting: S1,
+        allergies: Vec::new(),
+    };
+    assert_eq!(house.refused(command), Rejection::Unsupported);
 }

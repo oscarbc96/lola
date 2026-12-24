@@ -43,4 +43,23 @@ pub enum Rejection {
     InvalidTransition { from: UnitState, to: UnitState },
     #[error("too late to undo")]
     UndoExpired,
+    /// Somebody else charged it in the meantime.
+    #[error("already paid")]
+    AlreadyPaid,
+    /// What the device showed is no longer what there is.
+    #[error("the bill has changed")]
+    BillChanged,
+    #[error("there is nothing left to pay")]
+    NothingDue,
+    #[error("that share of the bill does not exist")]
+    BadShare,
+    #[error("the special order {0:?} has no price yet")]
+    MissingPrice(UnitId),
+    #[error("unit {0:?} is not a special order")]
+    NotSpecial(UnitId),
+    #[error("there is still something to pay")]
+    NotSettled,
+    /// Somebody sat at the table after the sitting was closed.
+    #[error("the table has been used since")]
+    TableReused,
 }

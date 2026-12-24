@@ -5,6 +5,7 @@
 //! same code. There is no network, disk or clock here: the time is an argument
 //! and the identifiers come from the devices.
 
+mod bill;
 mod catalog;
 mod command;
 mod event;
@@ -14,6 +15,7 @@ mod order;
 mod reject;
 mod state;
 
+pub use bill::{Bill, BillLine, Charge, bill};
 pub use catalog::{
     Allergen, Article, Availability, Component, Course, DailyMenu, MenuCourse, MenuDish, Role,
     Staff, Station, Table, TableKind, Variation, VariationOption,
@@ -32,5 +34,5 @@ pub use order::{UNDO_MARCH_MILLIS, decide};
 pub use reject::Rejection;
 pub use state::{
     Audience, March, Notice, NoticeId, NoticeKind, Payment, Section, Sitting, SkipReason,
-    SkippedLine, State, Unit, UnitState,
+    SkippedLine, State, TakenOff, Unit, UnitState,
 };

@@ -460,8 +460,7 @@ fn connect(shared: &Shared, pairing: &Pairing, generation: u64) -> End {
     };
     let (seq, epoch) = {
         let mut inner = shared.lock();
-        if inner.session.role != Some(role) {
-            inner.session.role = Some(role);
+        if take_role(&mut inner, role) {
             inner.save_session();
         }
         let from = (inner.session.seq, inner.epoch.clone());
@@ -580,6 +579,18 @@ fn serve(shared: &Shared, conn: &mut dyn Connection, generation: u64) -> End {
     ended
 }
 
+/// The role the server gives. With another role it ends the shift, so the phone
+/// does too: orders of a shift that is over would be refused. `false` if it is
+/// the same one.
+fn take_role(inner: &mut Inner, role: Role) -> bool {
+    if inner.session.role == Some(role) {
+        return false;
+    }
+    inner.session.role = Some(role);
+    inner.session.staff = None;
+    true
+}
+
 /// Counts the answer to the oldest request. `false` if none was asked.
 fn answered(inner: &mut Inner, asked: &mut usize) -> bool {
     if *asked == 0 {
@@ -634,7 +645,7 @@ fn handle(shared: &Shared, message: ServerMessage, asked: &mut usize) -> Next {
         }
         ServerMessage::RoleChanged { role } => {
             if answered(&mut inner, asked) {
-                inner.session.role = Some(role);
+                take_role(&mut inner, role);
                 inner.save_session();
             }
         }

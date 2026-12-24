@@ -1,6 +1,7 @@
 //! A server with an invented restaurant, for the emulator tests of CI:
 //! `demo_house <data dir> <port> <code file>`. It serves until it is killed and
-//! writes, once everything is set up, one code to link a device by hand.
+//! writes, once everything is set up, one code to link a device by hand, and
+//! beside it the same code as a QR: its text in `.qr`, drawn in `.terminal`.
 //! Every name, PIN and code here is made up.
 
 use std::{
@@ -16,11 +17,12 @@ use domain::{
     TableId, TableKind,
 };
 use protocol::{PairingCode, Secret};
-use server::{Clocks, Config, Server, link_admin};
+use server::{Clocks, Config, Server, link_admin, terminal_qr};
 use uuid::Uuid;
 
 /// Invented for the tests.
 const PIN: &str = "111213";
+const ADMIN_PIN: &str = "141516";
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
@@ -101,6 +103,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         },
     )?;
 
+    request(
+        &admin,
+        Action::SetAdminPin {
+            pin: Secret::new(ADMIN_PIN),
+        },
+    )?;
+
     // A waiter leaves an order on table 3, so the screens have something.
     request(&admin, Action::CreatePairing { role: Role::Waiter })?;
     let code = admin
@@ -142,7 +151,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     wait("the order to be saved", || waiter.queued() == 0)?;
     drop((waiter, admin));
 
-    std::fs::write(out, link()?.0.code.expose())?;
+    // The QR as text and as the server draws it, for the scanner of the app.
+    let code = link()?.0;
+    let qr = PairingCode {
+        wifi_name: "Demo".to_owned(),
+        wifi_password: Secret::new("invented"),
+        ..code.clone()
+    }
+    .to_qr();
+    std::fs::write(format!("{out}.qr"), &qr)?;
+    std::fs::write(format!("{out}.terminal"), terminal_qr(&qr)?)?;
+    std::fs::write(out, code.code.expose())?;
     serving.join().map_err(|_| "the server stopped")??;
     Ok(())
 }

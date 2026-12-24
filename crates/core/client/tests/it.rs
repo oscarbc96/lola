@@ -2,6 +2,7 @@
 
 mod backoff;
 mod chaos;
+mod moving;
 mod send_state;
 mod speed;
 mod support;

@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -233,11 +232,11 @@ internal fun ArticleEditor(
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     articles.orEmpty().map { it.category }.distinct().forEach {
-                        FilterChip(
-                            selected = draft.category == it,
-                            onClick = { onChange(draft.copy(category = it)) },
-                            label = { Text(it, fontSize = 16.sp) },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("family-$it"),
+                        Choice(
+                            draft.category == it,
+                            it,
+                            { onChange(draft.copy(category = it)) },
+                            Modifier.testTag("family-$it"),
                         )
                     }
                 }

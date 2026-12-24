@@ -13,8 +13,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -55,6 +60,27 @@ internal fun Pill(
     ) {
         Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
+}
+
+/** A chip that is on reads as on by colour and by the mark. */
+@Composable
+internal fun Choice(selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, fontSize = 16.sp) },
+        modifier = modifier.heightIn(min = 48.dp),
+        leadingIcon = if (selected) {
+            { Icon(Icons.Filled.Check, contentDescription = null) }
+        } else {
+            null
+        },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = LolaThemeTokens.colors.primary,
+            selectedLabelColor = LolaThemeTokens.colors.onPrimary,
+            selectedLeadingIconColor = LolaThemeTokens.colors.onPrimary,
+        ),
+    )
 }
 
 /** A field with its name on it. */

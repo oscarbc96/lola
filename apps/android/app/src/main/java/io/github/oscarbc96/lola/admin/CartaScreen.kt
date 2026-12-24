@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -113,12 +112,7 @@ internal fun CartaScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(listOf<String?>(null) + families) { name ->
-                    FilterChip(
-                        selected = family == name,
-                        onClick = { family = name },
-                        label = { Text(name ?: repository.text("article-all"), fontSize = 16.sp) },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    )
+                    Choice(family == name, name ?: repository.text("article-all"), { family = name })
                 }
             }
             problem?.let { ConnectionBanner(it, Modifier.padding(horizontal = 16.dp)) }

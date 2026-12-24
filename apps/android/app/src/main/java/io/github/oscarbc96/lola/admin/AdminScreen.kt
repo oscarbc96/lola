@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +44,7 @@ import io.github.oscarbc96.lola.core.ConnectionView
 import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.pairing.AdminPinScreen
 import io.github.oscarbc96.lola.pairing.LinkDeviceScreen
+import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.ui.ConnectionBanner
 
 /** The sections of the bottom bar, with the ids of their words. */
@@ -60,6 +62,7 @@ private enum class AdminSection(val label: String, val title: String, val icon: 
  */
 @Composable
 internal fun AdminScreen(repository: LolaRepository, connection: ConnectionView, onRoles: () -> Unit) {
+    val colors = LolaThemeTokens.colors
     val writes = remember { AdminWrites(repository::request, repository::act, repository::refusal) }
     var section by rememberSaveable { mutableStateOf(AdminSection.ARTICLES) }
     var editing by rememberSaveable { mutableStateOf<Editing?>(null) }
@@ -100,6 +103,11 @@ internal fun AdminScreen(repository: LolaRepository, connection: ConnectionView,
                                 icon = { Icon(it.icon, contentDescription = null) },
                                 label = { Text(repository.text(it.label), maxLines = 1) },
                                 modifier = Modifier.testTag("admin-nav-${it.name}"),
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = colors.onPrimary,
+                                    selectedTextColor = colors.ink,
+                                    indicatorColor = colors.primary,
+                                ),
                             )
                         }
                     }

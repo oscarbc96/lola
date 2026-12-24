@@ -7,6 +7,7 @@
 - `crates/core/i18n`: locales and Fluent catalogs (`i18n/locales.toml`).
 - `crates/core/sqlite`: private files, connection settings, migrations.
 - `crates/mobile/ffi`: UniFFI bridge (`lola_ffi`).
+- `apps/server`: the `lola-server` program: storage and command processing.
 - `apps/android`: Jetpack Compose app.
 - `mise-tasks/mobile`: Android build and binding tasks.
 - `scripts`: git hook helpers.

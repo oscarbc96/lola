@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-# Crates are grouped by role: `crates/core` (platform-neutral logic) and
-# `crates/mobile` (UniFFI bindings).
-members = ["crates/core/*", "crates/mobile/*"]
+# Crates are grouped by role: `crates/core` (platform-neutral logic),
+# `crates/mobile` (UniFFI bindings) and `apps/server` (the program of the mini PC).
+members = ["crates/core/*", "crates/mobile/*", "apps/server"]
 
 [workspace.package]
 version = "0.0.1"
@@ -42,6 +42,9 @@ jiff-icu = "1.0.0"
 
 # Local database (crates/core/sqlite): SQLite compiled in, the same everywhere.
 rusqlite = { version = "0.44.0", features = ["bundled"] }
+
+# Server (apps/server). Only the channels until it has a network.
+tokio = { version = "1.54.2", default-features = false, features = ["sync"] }
 
 # Mobile bridge (crates/mobile/ffi): Kotlin and Swift bindings for the native apps.
 uniffi = "0.33.0"

@@ -37,6 +37,7 @@ class PairAndSeeTablesTest {
         compose.tap("pair-start")
 
         // The code of the demo house is one of administration.
+        compose.tap("admin-nav-DEVICES")
         compose.waitForTag("link-code")
         compose.tap("link-role")
         compose.tap("link-role-BAR")
@@ -87,6 +88,7 @@ class PairAndSeeTablesTest {
 
         compose.typeKeys(DemoHouse.ADMIN_PIN)
         compose.tap("pin-enter")
+        compose.tap("admin-nav-DEVICES")
         compose.waitForTag("link-code")
 
         // Its session ends on its own: the PIN can be given again.
@@ -94,6 +96,7 @@ class PairAndSeeTablesTest {
         compose.tap("role-ADMIN")
         compose.typeKeys(DemoHouse.ADMIN_PIN)
         compose.tap("pin-enter")
+        compose.tap("admin-nav-DEVICES")
         compose.waitForTag("link-code")
     }
 

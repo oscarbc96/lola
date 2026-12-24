@@ -60,6 +60,7 @@ encoded() { base64 <"$1" | tr -d '\n'; }
 instrument -e class "$package.ServerQrTest" \
   -e lolaQr "$(encoded "$work/code.qr")" -e lolaTerminal "$(encoded "$work/code.terminal")"
 instrument -e class "$package.PairAndSeeTablesTest" -e lolaCode "$(cat "$work/code")"
+instrument -e class "$package.AdminCartaTest"
 instrument -e class "$package.ReadyInBackgroundTest"
 stop_server
 adb shell am force-stop "$package"

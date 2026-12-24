@@ -1,7 +1,11 @@
 package io.github.oscarbc96.lola.station
 
+import android.graphics.Color
 import android.media.AudioManager
 import android.media.ToneGenerator
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +54,7 @@ private const val CHIME_MILLIS = 600
 @Composable
 internal fun StationScreen(repository: LolaRepository, station: Station, banner: String?) {
     KeepScreenOn()
+    DarkSystemBars()
     LaunchedEffect(repository) {
         while (true) {
             delay(MINUTES_TICK)
@@ -165,6 +171,17 @@ private fun KeepScreenOn() {
     DisposableEffect(view) {
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
+    }
+}
+
+/** The system bars go dark with the screen, and back when it is left. */
+@Composable
+private fun DarkSystemBars() {
+    val activity = LocalContext.current as? ComponentActivity ?: return
+    DisposableEffect(activity) {
+        val dark = SystemBarStyle.dark(Color.TRANSPARENT)
+        activity.enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
+        onDispose { activity.enableEdgeToEdge() }
     }
 }
 

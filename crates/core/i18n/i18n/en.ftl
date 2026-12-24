@@ -40,6 +40,8 @@ time-days-ago =
 # unused-ok: station-contains station-traces station-unreviewed
 # unused-ok: station-removed station-moved station-changed
 # unused-ok: station-cancelled station-undone station-allergies
+# unused-ok: station-marched station-cancelled-banner station-seen-cancelled
+# unused-ok: bar-no-table
 # unused-ok: station-merged station-skipped allergies-bar
 # unused-ok: allergen-gluten allergen-crustaceans allergen-eggs
 # unused-ok: allergen-fish allergen-peanuts allergen-soybeans
@@ -137,6 +139,17 @@ station-waiting-title = Waiting for the waiter to march
 station-not-yet = Not ready yet
 station-just-now = Now
 station-seen = Seen
+station-marched =
+    { $course ->
+        [first] First course marched
+        [starters] Starters marched
+        [mains] Mains marched
+        [desserts] Desserts marched
+       *[extra] Extra marched
+    }
+station-cancelled-banner = Dish cancelled
+station-seen-cancelled = Seen, cancelled
+bar-no-table = There is no bar table. Administration has to add it.
 station-contains = Contains { $names }
 station-traces = Traces of { $names }
 station-unreviewed = Allergens not reviewed

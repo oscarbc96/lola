@@ -95,6 +95,17 @@ station-waiting-title = Esperen el Marxa del cambrer
 station-not-yet = Encara no està
 station-just-now = Ara
 station-seen = Vist
+station-marched =
+    { $course ->
+        [first] Marxa el primer
+        [starters] Marxen els entrants
+        [mains] Marxen els segons
+        [desserts] Marxen les postres
+       *[extra] Marxa l'extra
+    }
+station-cancelled-banner = Plat anul·lat
+station-seen-cancelled = Vist, anul·lat
+bar-no-table = Falta la taula de la barra. L'ha d'afegir l'administració.
 station-contains = Conté { $names }
 station-traces = Traces de { $names }
 station-unreviewed = Al·lèrgens sense revisar
@@ -158,4 +169,4 @@ sold-out-left =
     }
 close = Tancar
 done = Fet
-search = Cercar
+search = Buscar

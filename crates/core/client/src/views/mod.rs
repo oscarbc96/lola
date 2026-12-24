@@ -40,6 +40,8 @@ pub struct Look<'a> {
     pub problems: &'a [Problem],
     /// What commands without an answer touch.
     pub pending: &'a Pending,
+    /// Since when this device has seen each ready unit ready.
+    pub ready_since: &'a BTreeMap<UnitId, Timestamp>,
     pub now: Timestamp,
 }
 

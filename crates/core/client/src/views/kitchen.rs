@@ -11,6 +11,8 @@ use crate::LinkState;
 
 /// Spec section 6: an order this late shows when it was taken.
 const LATE_MILLIS: i64 = 2 * 60 * 1_000;
+/// Ready for this long, a ticket stands out.
+const STALE_MINUTES: u32 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StationView {
@@ -47,6 +49,12 @@ pub struct StationTicket {
     pub later: Vec<StationLine>,
     /// What "all prepared" marks as ready.
     pub finish: Vec<UnitId>,
+    /// The course that was marched and nobody has started yet.
+    pub marched: Option<Course>,
+    /// The notices of cancelled lines nobody has seen yet.
+    pub cancelled: Vec<NoticeId>,
+    /// Ready for so long that it has to go out.
+    pub stale: bool,
 }
 
 /// Equal units of one table, in the same state.
@@ -211,6 +219,13 @@ fn course_of(sitting: &Sitting, unit: &Unit) -> Option<Course> {
         .map(|found| found.course)
 }
 
+fn marched(sitting: &Sitting, unit: &Unit) -> bool {
+    sitting
+        .sections
+        .iter()
+        .any(|section| unit.section == Some(section.id) && section.march.is_some())
+}
+
 fn tickets(look: &Look, station: Station) -> Tickets {
     let (mut tickets, mut ready, mut upcoming) = (Vec::new(), Vec::new(), Vec::new());
     for sitting in occupied(look) {
@@ -226,17 +241,65 @@ fn tickets(look: &Look, station: Station) -> Tickets {
         let doing = in_state(to_do);
         let done = in_state(|unit| unit.state == UnitState::Ready);
         let waiting = in_state(|unit| unit.state == UnitState::Waiting);
-        if let Some(since) = doing.iter().filter_map(|unit| unit.out_at).min() {
-            let lines = in_state(|unit| to_do(unit) || unit.state == UnitState::Ready);
+        // Cancelled units stay on the ticket until somebody has seen it.
+        let unseen: Vec<(NoticeId, UnitId)> = look
+            .state
+            .notices
+            .iter()
+            .filter(|notice| {
+                notice.audience == domain::Audience::Station(station)
+                    && notice.sitting == sitting.id
+            })
+            .filter_map(|notice| match notice.kind {
+                NoticeKind::UnitCancelled { unit } => Some((notice.id, unit)),
+                _ => None,
+            })
+            .collect();
+        let cancelled: Vec<&Unit> = units
+            .iter()
+            .copied()
+            .filter(|unit| {
+                unit.state == UnitState::Cancelled && unseen.iter().any(|(_, id)| *id == unit.id)
+            })
+            .collect();
+        let since = doing.iter().filter_map(|unit| unit.out_at).min();
+        let since = since.or_else(|| {
+            cancelled
+                .iter()
+                .map(|unit| unit.out_at.unwrap_or(unit.sent_at))
+                .min()
+        });
+        if let Some(since) = since {
+            let lines: Vec<&Unit> = units
+                .iter()
+                .copied()
+                .filter(|unit| {
+                    to_do(unit)
+                        || unit.state == UnitState::Ready
+                        || cancelled.iter().any(|gone| gone.id == unit.id)
+                })
+                .collect();
             let finish = doing.iter().map(|unit| unit.id).collect();
-            let ticket = ticket(look, sitting, &doing, Some(since), &lines, &waiting, finish);
+            let about = if doing.is_empty() { &cancelled } else { &doing };
+            let mut ticket = ticket(look, sitting, about, Some(since), &lines, &waiting, finish);
+            ticket.marched = doing
+                .iter()
+                .find(|unit| unit.state == UnitState::ToPrepare && marched(sitting, unit))
+                .and_then(|unit| course_of(sitting, unit));
+            ticket.cancelled = unseen.iter().map(|(id, _)| *id).collect();
             tickets.push((since, sitting.id, ticket));
         } else if let Some(since) = waiting.iter().map(|unit| unit.sent_at).min() {
             let ticket = ticket(look, sitting, &waiting, None, &[], &waiting, Vec::new());
             upcoming.push((since, sitting.id, ticket));
         }
         if let Some(since) = done.iter().filter_map(|unit| unit.out_at).min() {
-            let ticket = ticket(look, sitting, &done, Some(since), &done, &[], Vec::new());
+            let seen = done
+                .iter()
+                .filter_map(|unit| look.ready_since.get(&unit.id).copied())
+                .min()
+                .unwrap_or(look.now);
+            let mut ticket = ticket(look, sitting, &done, Some(seen), &done, &[], Vec::new());
+            ticket.stale = ticket.minutes >= STALE_MINUTES;
             ready.push((since, sitting.id, ticket));
         }
     }
@@ -283,6 +346,9 @@ fn ticket(
         lines: merged(look, sitting, lines),
         later: merged(look, sitting, later),
         finish,
+        marched: None,
+        cancelled: Vec::new(),
+        stale: false,
     }
 }
 

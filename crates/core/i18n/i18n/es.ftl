@@ -95,6 +95,17 @@ station-waiting-title = Esperan el Marcha del camarero
 station-not-yet = Todavía no está
 station-just-now = Ahora
 station-seen = Visto
+station-marched =
+    { $course ->
+        [first] Marcha el primero
+        [starters] Marchan los entrantes
+        [mains] Marchan los segundos
+        [desserts] Marchan los postres
+       *[extra] Marcha el extra
+    }
+station-cancelled-banner = Plato anulado
+station-seen-cancelled = Visto, anulado
+bar-no-table = Falta la mesa de la barra. La tiene que añadir administración.
 station-contains = Contiene { $names }
 station-traces = Trazas de { $names }
 station-unreviewed = Alérgenos sin revisar

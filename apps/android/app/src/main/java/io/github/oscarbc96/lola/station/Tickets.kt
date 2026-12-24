@@ -92,11 +92,12 @@ internal fun NoticeRow(text: String, seen: String, onSeen: () -> Unit) {
 }
 
 @Composable
-private fun Card(tag: String, content: @Composable () -> Unit) {
+private fun Card(tag: String, stale: Boolean = false, content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.width(CARD_WIDTH).testTag(tag),
         shape = RoundedCornerShape(14.dp),
-        color = LolaThemeTokens.colors.surface,
+        color = if (stale) LolaThemeTokens.colors.amber else LolaThemeTokens.colors.surface,
+        contentColor = if (stale) LolaLight.ink else LolaThemeTokens.colors.ink,
     ) {
         Column { content() }
     }
@@ -108,26 +109,45 @@ internal fun TicketCard(
     ticket: StationTicket,
     onLine: (StationLine) -> Unit,
     onFinish: () -> Unit,
+    onSeen: () -> Unit,
 ) {
     Card("ticket-${ticket.tableName}") {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(LolaThemeTokens.colors.outline)
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(ticket.title, Modifier.weight(1f), fontSize = 34.sp, fontWeight = FontWeight.Bold)
-            Column(horizontalAlignment = Alignment.End) {
-                Text(ticket.minutesLabel, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                ticket.who?.let { Text(it, fontSize = 14.sp) }
+        // Amber when something happened to the ticket.
+        val changed = ticket.banner != null
+        val colors = LolaThemeTokens.colors
+        val head = if (changed) LolaLight.ink else Color.Unspecified
+        Column(Modifier.background(if (changed) colors.amber else colors.outline)) {
+            Row(
+                Modifier.fillMaxWidth().padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    ticket.title,
+                    Modifier.weight(1f),
+                    color = head,
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(ticket.minutesLabel, color = head, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    ticket.who?.let { Text(it, color = head, fontSize = 14.sp) }
+                }
+            }
+            ticket.banner?.let {
+                Row(
+                    Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp).testTag("ticket-banner"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = head)
+                    Text(it, color = head, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
         ticket.lateTakenAt?.let {
             val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))
             Text(
                 repository.text("station-taken-at", "time" to time),
-                Modifier.padding(start = 12.dp, top = 8.dp),
+                Modifier.padding(start = 12.dp, top = 8.dp).testTag("late"),
                 color = LolaThemeTokens.colors.amber,
                 fontWeight = FontWeight.Bold,
             )
@@ -136,21 +156,38 @@ internal fun TicketCard(
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(ticket.linesTitle, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             ticket.lines.forEach { line ->
-                Line(
-                    line,
+                val tap = if (line.state == UnitState.CANCELLED) {
                     Modifier
-                        .clickable(role = Role.Button) { onLine(line) }
-                        .testTag("line"),
-                )
+                } else {
+                    Modifier.clickable(role = Role.Button) { onLine(line) }
+                }
+                val cooking = if (line.state == UnitState.PREPARING) {
+                    Modifier.background(colors.outline, RoundedCornerShape(8.dp))
+                } else {
+                    Modifier
+                }
+                Line(line, tap.then(cooking).testTag("line"))
             }
             Later(ticket)
-            Button(
-                onClick = onFinish,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
-                shape = RoundedCornerShape(10.dp),
-            ) {
-                Icon(Icons.Filled.Check, contentDescription = null)
-                Text(repository.text("station-finish"), Modifier.padding(start = 8.dp), fontSize = 18.sp)
+            if (ticket.cancelled.isNotEmpty()) {
+                Button(
+                    onClick = onSeen,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.amber,
+                        contentColor = LolaLight.ink,
+                    ),
+                ) { Text(repository.text("station-seen-cancelled"), fontSize = 18.sp) }
+            } else {
+                Button(
+                    onClick = onFinish,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Icon(Icons.Filled.Check, contentDescription = null)
+                    Text(repository.text("station-finish"), Modifier.padding(start = 8.dp), fontSize = 18.sp)
+                }
             }
         }
     }
@@ -194,7 +231,8 @@ private fun Allergy(label: String) {
 
 @Composable
 private fun Line(line: StationLine, modifier: Modifier, color: Color = Color.Unspecified) {
-    val done = line.state == UnitState.READY
+    val cancelled = line.state == UnitState.CANCELLED
+    val done = line.state == UnitState.READY || cancelled
     Row(
         modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -227,8 +265,9 @@ private fun Line(line: StationLine, modifier: Modifier, color: Color = Color.Uns
 /** Prepared and not taken yet. */
 @Composable
 internal fun ReadyCard(repository: LolaRepository, ticket: StationTicket, onUndo: () -> Unit) {
-    Card("ready-${ticket.tableName}") {
-        Column(Modifier.padding(12.dp)) {
+    Card("ready-${ticket.tableName}", ticket.stale) {
+        val stale = if (ticket.stale) Modifier.testTag("stale-${ticket.tableName}") else Modifier
+        Column(stale.padding(12.dp)) {
             Row(Modifier.fillMaxWidth()) {
                 Text(ticket.title, Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text(ticket.agoLabel, fontSize = 15.sp)
@@ -237,6 +276,9 @@ internal fun ReadyCard(repository: LolaRepository, ticket: StationTicket, onUndo
             TextButton(
                 onClick = onUndo,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("ready-undo-${ticket.tableName}"),
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = if (ticket.stale) LolaLight.ink else LolaThemeTokens.colors.amber,
+                ),
             ) {
                 Text(repository.text("station-not-yet"), textDecoration = TextDecoration.Underline)
             }

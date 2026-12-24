@@ -31,6 +31,12 @@ pub struct StationTicket {
     pub later_title: Option<String>,
     pub later: Vec<StationLine>,
     pub finish: Vec<String>,
+    /// What happened to the ticket, for its head.
+    pub banner: Option<String>,
+    /// The notices "seen, cancelled" answers.
+    pub cancelled: Vec<NoticeId>,
+    /// Ready for so long that it has to go out.
+    pub stale: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -70,6 +76,13 @@ pub struct PendingTable {
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct PendingView {
     pub tables: Vec<PendingTable>,
+}
+
+fn notice_id(id: domain::NoticeId) -> NoticeId {
+    NoticeId {
+        command: text(id.command.0),
+        index: id.index,
+    }
 }
 
 impl LolaCore {
@@ -190,7 +203,18 @@ impl LolaCore {
                 Some(course) => self.say("station-later", &[("course", &course)]),
                 None => self.message("station-later-mixed"),
             });
+        let banner = if ticket.cancelled.is_empty() {
+            ticket.marched.map(|course| {
+                let course = format!("{course:?}").to_lowercase();
+                self.say("station-marched", &[("course", &course)])
+            })
+        } else {
+            Some(self.message("station-cancelled-banner"))
+        };
         StationTicket {
+            banner,
+            cancelled: ticket.cancelled.into_iter().map(notice_id).collect(),
+            stale: ticket.stale,
             sitting: text(ticket.sitting.0),
             table: text(ticket.table.0),
             title: self.table_title(ticket.table_kind, &ticket.table_name),
@@ -235,10 +259,7 @@ impl LolaCore {
             client::AlertKind::Skipped => self.say("station-skipped", &base),
         };
         StationAlert {
-            notice: NoticeId {
-                command: text(alert.id.command.0),
-                index: alert.id.index,
-            },
+            notice: notice_id(alert.id),
             label,
         }
     }

@@ -37,13 +37,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.ActResult
+import io.github.oscarbc96.lola.core.Refusal
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.ArticleTile
 import io.github.oscarbc96.lola.core.Availability
 import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.PendingTable
 import io.github.oscarbc96.lola.core.Release
-import io.github.oscarbc96.lola.core.Split
 import io.github.oscarbc96.lola.core.TableKind
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import kotlinx.coroutines.launch
@@ -65,11 +65,7 @@ internal fun PendingSection(repository: LolaRepository, modifier: Modifier, onBa
         asking = false
         chosen = null
         scope.launch {
-            if (table.due > 0) {
-                val paid = repository.act(Action.Pay(table.sitting, Split.Equal(1u)))
-                if (paid is ActResult.Refused) return@launch
-            }
-            if (repository.act(Action.CloseSitting(table.sitting)) !is ActResult.Refused) {
+            if (repository.act(Action.Charge(table.sitting)) !is ActResult.Refused) {
                 closed = table.sitting
                 closedTitle = table.title
             }
@@ -149,11 +145,31 @@ internal fun PendingSection(repository: LolaRepository, modifier: Modifier, onBa
         closed?.let { sitting ->
             TextButton(
                 onClick = {
-                    closed = null
-                    scope.launch { repository.act(Action.ReopenSitting(sitting)) }
+                    scope.launch {
+                        val undone = repository.act(Action.UndoCharge(sitting))
+                        // Offline it can be tried again.
+                        if ((undone as? ActResult.Refused)?.refusal != Refusal.Offline) closed = null
+                    }
                 },
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pending-undo"),
             ) { Text(repository.text("pending-undo", "table" to closedTitle)) }
+        }
+    }
+}
+
+/** The bar order when administration has not added the bar table. */
+@Composable
+private fun NoBarTable(repository: LolaRepository, modifier: Modifier, onDone: () -> Unit) {
+    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(repository.text("bar-order"), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text(
+            repository.text("bar-no-table"),
+            Modifier.testTag("bar-no-table"),
+            fontSize = 20.sp,
+        )
+        Button(onClick = onDone, modifier = Modifier.heightIn(min = 56.dp).testTag("bar-close")) {
+            Icon(Icons.Filled.Close, contentDescription = null)
+            Text(repository.text("close"))
         }
     }
 }
@@ -164,7 +180,12 @@ internal fun PendingSection(repository: LolaRepository, modifier: Modifier, onBa
 internal fun BarOrder(repository: LolaRepository, modifier: Modifier, onDone: () -> Unit) {
     BackHandler(onBack = onDone)
     val tables by repository.tables.collectAsState()
-    val table = tables?.tables?.firstOrNull { it.kind == TableKind.BAR }?.id ?: return
+    val loaded = tables ?: return
+    val table = loaded.tables.firstOrNull { it.kind == TableKind.BAR }?.id
+    if (table == null) {
+        NoBarTable(repository, modifier, onDone)
+        return
+    }
     val menu by remember(table) { repository.menu(table) }.collectAsState()
     val draft by remember(table) { repository.draft(table) }.collectAsState()
     val articles by repository.adminArticles.collectAsState()

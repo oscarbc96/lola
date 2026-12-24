@@ -6,7 +6,7 @@ internal class Arrivals {
 
     fun arrived(units: Set<String>): Boolean {
         val before = seen
-        seen = before.orEmpty() + units
+        seen = units
         return before != null && !before.containsAll(units)
     }
 }

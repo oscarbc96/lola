@@ -38,9 +38,7 @@ import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.Station
-import io.github.oscarbc96.lola.core.StationLine
 import io.github.oscarbc96.lola.core.StationView
-import io.github.oscarbc96.lola.core.UnitState
 import io.github.oscarbc96.lola.theme.LolaTheme
 import io.github.oscarbc96.lola.ui.ConnectionBanner
 import kotlinx.coroutines.delay
@@ -107,10 +105,8 @@ private fun Board(
     onBarOrder: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    fun tap(sitting: String, units: List<String>, times: Int = 1) {
-        scope.launch {
-            repeat(times) { units.forEach { repository.act(Action.Tap(sitting, it)) } }
-        }
+    fun tap(sitting: String, units: List<String>) {
+        scope.launch { units.forEach { repository.act(Action.Tap(sitting, it)) } }
     }
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -135,8 +131,11 @@ private fun Board(
             ticket,
             onLine = { line -> tap(ticket.sitting, line.units) },
             onFinish = {
-                ticket.lines.forEach { line ->
-                    tap(ticket.sitting, line.units, tapsToReady(station, line))
+                scope.launch { repository.act(Action.Ready(ticket.sitting, ticket.finish)) }
+            },
+            onSeen = {
+                scope.launch {
+                    ticket.cancelled.forEach { repository.act(Action.AcknowledgeNotice(it)) }
                 }
             },
         )
@@ -157,12 +156,6 @@ private fun Board(
     if (station == Station.BAR) {
         PendingSection(repository, Modifier.fillMaxWidth().heightIn(min = 48.dp), onBarOrder)
     }
-}
-
-private fun tapsToReady(station: Station, line: StationLine): Int = when (line.state) {
-    UnitState.TO_PREPARE -> if (station == Station.KITCHEN) 2 else 1
-    UnitState.PREPARING -> 1
-    else -> 0
 }
 
 @Composable

@@ -107,8 +107,16 @@ internal fun SoldOutList(
                 onClick = { set(it.article, Availability.Available) },
                 modifier = Modifier.fillMaxWidth().testTag("restock-${it.article}"),
                 shape = RoundedCornerShape(10.dp),
-                color = LolaLight.surface,
-                contentColor = LolaLight.onDangerContainer,
+                color = if (it.availability is Availability.Left) {
+                    LolaThemeTokens.colors.surface
+                } else {
+                    LolaLight.surface
+                },
+                contentColor = if (it.availability is Availability.Left) {
+                    LolaThemeTokens.colors.amber
+                } else {
+                    LolaLight.onDangerContainer
+                },
             ) {
                 Column(Modifier.padding(10.dp)) {
                     Text(it.name, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -170,6 +178,7 @@ internal fun SoldOutScreen(
             ) {
                 list.forEach { item ->
                     val available = item.availability == Availability.Available
+                    val few = item.availability is Availability.Left
                     Surface(
                         onClick = {
                             if (item.availability == Availability.SoldOut) {
@@ -183,12 +192,16 @@ internal fun SoldOutScreen(
                             .heightIn(min = 80.dp)
                             .testTag("article-${item.article}"),
                         shape = RoundedCornerShape(10.dp),
-                        color = if (available) {
+                        color = if (available || few) {
                             LolaThemeTokens.colors.surface
                         } else {
                             LolaLight.dangerContainer
                         },
-                        contentColor = if (available) LolaDark.ink else LolaLight.onDangerContainer,
+                        contentColor = when {
+                            few -> LolaThemeTokens.colors.amber
+                            available -> LolaDark.ink
+                            else -> LolaLight.onDangerContainer
+                        },
                     ) {
                         Column(Modifier.padding(12.dp)) {
                             Text(item.name, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)

@@ -4,7 +4,7 @@
 
 use std::{
     collections::BTreeSet,
-    io::{self, ErrorKind},
+    io::{self, ErrorKind, Read},
     net::{TcpStream, ToSocketAddrs},
     sync::{
         Arc,
@@ -42,6 +42,20 @@ const CLOCK_JUMP_MILLIS: i64 = 30_000;
 pub trait Transport: Send + Sync {
     fn connect(&self, server: &str, fingerprint: &str)
     -> Result<Box<dyn Connection>, ConnectError>;
+
+    /// Starts to read the file at `path`, only from the linked server.
+    fn download(
+        &self,
+        server: &str,
+        fingerprint: &str,
+        path: &str,
+    ) -> Result<Download, ConnectError>;
+}
+
+/// A file on its way: the size the server announced and the bytes.
+pub struct Download {
+    pub length: u64,
+    pub body: Box<dyn Read + Send>,
 }
 
 /// One open connection, one message per frame.
@@ -80,6 +94,15 @@ impl Transport for Tls {
             Err(HandshakeError::Failure(error)) => Err(io::Error::other(error).into()),
             Err(HandshakeError::Interrupted(_)) => Err(io::Error::from(ErrorKind::TimedOut).into()),
         }
+    }
+
+    fn download(
+        &self,
+        _server: &str,
+        _fingerprint: &str,
+        _path: &str,
+    ) -> Result<Download, ConnectError> {
+        Err(io::Error::from(ErrorKind::Unsupported).into())
     }
 }
 

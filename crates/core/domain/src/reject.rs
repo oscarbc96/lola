@@ -27,7 +27,10 @@ pub enum Rejection {
     #[error("unit {0:?} is already ordered")]
     DuplicateUnit(UnitId),
     #[error("the price of unit {0:?} is negative")]
-    NegativePrice(UnitId),
+    NegativePrice(Option<UnitId>),
+    /// The group of a menu dish is taken by another unit or another menu.
+    #[error("the dishes of group {0:?} do not make one menu")]
+    BadGroup(UnitId),
     #[error("the special order {0:?} has no text")]
     EmptySpecial(UnitId),
     /// Only drinks can go without a section.

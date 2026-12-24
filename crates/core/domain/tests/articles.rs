@@ -144,5 +144,8 @@ fn a_negative_price_is_refused() {
         vec![special(1, Station::Kitchen, Some(Cents(-1)))],
         Release::First,
     );
-    assert_eq!(house.refused(command), Rejection::NegativePrice(unit(1)));
+    assert_eq!(
+        house.refused(command),
+        Rejection::NegativePrice(Some(unit(1)))
+    );
 }

@@ -228,7 +228,7 @@ fn only_special_orders_get_a_price() {
     assert_eq!(house.refused(price(1, 100)), Rejection::NotSpecial(unit(1)));
     assert_eq!(
         house.refused(price(2, -1)),
-        Rejection::NegativePrice(unit(2))
+        Rejection::NegativePrice(Some(unit(2)))
     );
     house.cancel(2);
     assert_eq!(house.refused(price(2, 100)), Rejection::UnitCancelled);

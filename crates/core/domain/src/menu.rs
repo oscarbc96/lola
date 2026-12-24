@@ -19,7 +19,7 @@ pub fn menu_price(menu: &DailyMenu, picks: &[MenuPick]) -> Cents {
 
 /// Starters and mains set the price: one is half a menu, two the whole one and
 /// each one more adds the extra dish. Desserts and drinks are included.
-/// Supplements always count.
+/// Supplements always count. Two dishes never cost less than one.
 pub(crate) fn price(
     prices: MenuPrices,
     dishes: impl Iterator<Item = (MenuCourse, Cents)>,
@@ -35,6 +35,7 @@ pub(crate) fn price(
         (_, 0 | 1) => prices.half.0,
         _ => prices
             .full
+            .max(prices.half)
             .0
             .saturating_add(prices.extra_dish.0.saturating_mul(counted - 2)),
     };

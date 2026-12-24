@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use domain::{
-    ArticleId, Availability, Cents, Command, CommandId, Course, Event, ItemShare, NewSection,
-    NoticeId, NoticeKind, OrderLine, PaymentId, Release, SectionId, SittingId, Split, State,
-    Station, TableId, UnitId, UnitState, bill,
+    ArticleId, Availability, Cents, Command, CommandId, Course, DailyMenu, Event, ItemShare,
+    LineItem, MenuCourse, MenuDish, MenuId, NewSection, NoticeId, NoticeKind, OrderLine, PaymentId,
+    Release, SectionId, SittingId, Split, State, Station, TableId, UnitId, UnitState, bill,
 };
 use proptest::collection::vec;
 use proptest::prelude::*;
@@ -43,6 +43,55 @@ fn article_id() -> impl Strategy<Value = ArticleId> {
 fn unit_id() -> impl Strategy<Value = UnitId> {
     (1..=30u128).prop_map(unit)
 }
+// Mostly identifiers no ordinary unit has, so menus get several dishes.
+fn group() -> impl Strategy<Value = UnitId> {
+    prop_oneof![9 => (31..=34u128).prop_map(unit), 1 => unit_id()]
+}
+fn menu_id() -> impl Strategy<Value = MenuId> {
+    (1..=2u128).prop_map(|n| MenuId(Uuid::from_u128(n)))
+}
+fn daily_menu() -> impl Strategy<Value = DailyMenu> {
+    let course = prop_oneof![
+        3 => Just(MenuCourse::Starter),
+        3 => Just(MenuCourse::Main),
+        1 => Just(MenuCourse::Dessert),
+        1 => Just(MenuCourse::Drink),
+    ];
+    let dish =
+        (article_id(), course, -20..300i64).prop_map(|(article, course, supplement)| MenuDish {
+            article,
+            course,
+            supplement: Cents(supplement),
+        });
+    let price = || -20..900i64;
+    (menu_id(), price(), price(), price(), vec(dish, 2..6)).prop_map(
+        |(id, full, half, extra_dish, dishes)| DailyMenu {
+            id,
+            name: "Demo menu".to_owned(),
+            full: Cents(full),
+            half: Cents(half),
+            extra_dish: Cents(extra_dish),
+            dishes,
+        },
+    )
+}
+fn menu_line() -> impl Strategy<Value = OrderLine> {
+    let place = prop::option::weighted(0.9, section());
+    (1..=30u128, menu_id(), group(), article_id(), place).prop_map(
+        |(n, menu, group, article, section)| OrderLine {
+            unit: unit(n),
+            item: LineItem::MenuDish {
+                menu,
+                group,
+                article,
+                choices: Vec::new(),
+                removed: Vec::new(),
+            },
+            section,
+            note: String::new(),
+        },
+    )
+}
 fn station() -> impl Strategy<Value = Station> {
     prop_oneof![Just(Station::Kitchen), Just(Station::Bar)]
 }
@@ -68,6 +117,7 @@ fn order_line() -> impl Strategy<Value = OrderLine> {
     let place = prop::option::weighted(0.9, section());
     prop_oneof![
         5 => (1..=30u128, article_id(), place).prop_map(|(n, article, section)| line(n, article, section)),
+        4 => menu_line(),
         1 => (1..=30u128, station(), prop::option::of(0..900i64))
             .prop_map(|(n, station, price)| special(n, station, price.map(Cents))),
     ]
@@ -98,6 +148,7 @@ fn send_order() -> impl Strategy<Value = Command> {
 fn command() -> impl Strategy<Value = Command> {
     prop_oneof![
         6 => send_order(),
+        2 => daily_menu().prop_map(Command::UpsertDailyMenu),
         3 => (sitting(), section()).prop_map(|(sitting, section)| Command::March { sitting, section }),
         3 => (sitting(), section(), 1..60u128).prop_map(|(sitting, section, n)| Command::UndoMarch {
             sitting,
@@ -139,8 +190,8 @@ fn command() -> impl Strategy<Value = Command> {
 }
 
 fn split() -> impl Strategy<Value = Split> {
-    let item =
-        (unit_id(), 1..3u32, 1..4u32).prop_map(|(unit, shares, of)| ItemShare { unit, shares, of });
+    let item = (prop_oneof![unit_id(), group()], 1..3u32, 1..4u32)
+        .prop_map(|(unit, shares, of)| ItemShare { unit, shares, of });
     prop_oneof![
         vec(item, 1..3).prop_map(Split::Items),
         (1..4u32).prop_map(|parts| Split::Equal { parts }),
@@ -209,10 +260,37 @@ fn play(house: &mut House, step: Step) -> Vec<OrderLine> {
     }
 }
 
+/// Every article on both menus.
+fn with_menus() -> House {
+    let mut house = House::new();
+    for id in 1..=2u128 {
+        let dishes = (1..=5u128)
+            .map(|n| MenuDish {
+                article: ArticleId(Uuid::from_u128(n)),
+                course: match n {
+                    1..=3 => MenuCourse::Starter,
+                    4 => MenuCourse::Dessert,
+                    _ => MenuCourse::Drink,
+                },
+                supplement: Cents(50),
+            })
+            .collect();
+        house.ok(Command::UpsertDailyMenu(DailyMenu {
+            id: MenuId(Uuid::from_u128(id)),
+            name: "Demo menu".to_owned(),
+            full: Cents(900),
+            half: Cents(600),
+            extra_dish: Cents(300),
+            dishes,
+        }));
+    }
+    house
+}
+
 proptest! {
     #[test]
     fn no_unit_lost_or_duplicated(steps in steps()) {
-        let mut house = House::new();
+        let mut house = with_menus();
         let mut sent = BTreeMap::new();
         for step in steps {
             for line in play(&mut house, step) {
@@ -257,7 +335,7 @@ proptest! {
 
     #[test]
     fn replay_equals_state(steps in steps(), cut in any::<prop::sample::Index>()) {
-        let mut house = House::new();
+        let mut house = with_menus();
         for step in steps {
             play(&mut house, step);
         }

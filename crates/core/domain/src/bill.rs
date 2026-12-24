@@ -42,9 +42,10 @@ pub struct Charge {
 
 /// An unknown sitting owes nothing.
 pub fn bill(state: &State, sitting: SittingId) -> Bill {
-    let Some(sitting) = state.sitting(sitting) else {
-        return Bill::default();
-    };
+    state.sitting(sitting).map(of).unwrap_or_default()
+}
+
+pub(crate) fn of(sitting: &Sitting) -> Bill {
     let mut lines = Vec::new();
     let mut menus: BTreeMap<UnitId, Vec<&Unit>> = BTreeMap::new();
     for unit in sitting.units.values() {

@@ -31,6 +31,7 @@ import io.github.oscarbc96.lola.screens.TableScreen
 import io.github.oscarbc96.lola.screens.TablesScreen
 import io.github.oscarbc96.lola.shift.ShiftService
 import io.github.oscarbc96.lola.shift.shiftOn
+import io.github.oscarbc96.lola.update.WithUpdate
 
 /** What is open over the start screen of the role. */
 private enum class Over { NOTHING, ROLES, WAITER }
@@ -81,7 +82,9 @@ private fun StartScreen(
     onWaiter: () -> Unit,
 ) {
     when (connection.role) {
-        Role.ADMIN -> LinkDeviceScreen(repository, connection, onRoles)
+        Role.ADMIN -> WithUpdate(repository, connection) {
+            LinkDeviceScreen(repository, connection, onRoles)
+        }
         Role.WAITER -> Tables(repository, connection, onWaiter)
         // They have no screen of their own yet.
         Role.KITCHEN, Role.BAR, null -> Tables(repository, connection, onRoles)
@@ -92,15 +95,28 @@ private fun StartScreen(
 private fun Tables(repository: LolaRepository, connection: ConnectionView, onWho: () -> Unit) {
     var openTable by rememberSaveable { mutableStateOf<String?>(null) }
     val table = openTable
+    WithUpdate(repository, connection, shown = table == null) {
+        TablesOrTable(repository, connection, table, onWho) { openTable = it }
+    }
+}
+
+@Composable
+private fun TablesOrTable(
+    repository: LolaRepository,
+    connection: ConnectionView,
+    table: String?,
+    onWho: () -> Unit,
+    open: (String?) -> Unit,
+) {
     if (table != null) {
-        BackHandler { openTable = null }
-        TableScreen(repository, table, connection.banner, onBack = { openTable = null })
+        BackHandler { open(null) }
+        TableScreen(repository, table, connection.banner, onBack = { open(null) })
     } else {
         val name = connection.staffName ?: repository.text("role-title")
         TablesScreen(
             repository,
             connection.banner,
-            onOpen = { openTable = it },
+            onOpen = open,
             who = { WhoButton(repository, name, onWho) },
         )
     }

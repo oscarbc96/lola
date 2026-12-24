@@ -3,8 +3,9 @@
 
 use std::{
     collections::{BTreeMap, VecDeque},
-    io,
+    io::{self, Read},
     net::SocketAddr,
+    path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering::SeqCst},
@@ -14,8 +15,8 @@ use std::{
 };
 
 use client::{
-    ActResult, Action, Backoff, Client, ConnectError, Connection, LinkState, Look, Options, Tls,
-    Transport, UnitView, views,
+    ActResult, Action, Backoff, Client, ConnectError, Connection, Download, LinkState, Look,
+    Options, Tls, Transport, UnitView, views,
 };
 use domain::{
     Article, ArticleId, Cents, Command, CommandId, Course, Release, Role, Staff, StaffId, State,
@@ -72,6 +73,8 @@ pub struct House {
     addr: SocketAddr,
     clocks: Clocks,
     dir: TempDir,
+    /// Where the apps to offer are, from the next start on.
+    pub apk: Option<PathBuf>,
 }
 
 impl House {
@@ -81,6 +84,7 @@ impl House {
             addr: "127.0.0.1:0".parse().unwrap(),
             clocks: clocks(),
             dir: tempfile::tempdir().unwrap(),
+            apk: None,
         };
         house.restart();
         house
@@ -101,7 +105,7 @@ impl House {
             address: None,
             clocks: self.clocks.clone(),
             backup_usb: None,
-            apk_dir: None,
+            apk_dir: self.apk.clone(),
         })
         .unwrap();
         self.addr = server.addr();
@@ -114,6 +118,13 @@ impl House {
             runtime.block_on(server.run(stopped)).unwrap();
         });
         self.running = Some(Running { stop, thread });
+    }
+
+    /// Starts again at the same address with new data: another certificate.
+    pub fn replace(&mut self) {
+        self.stop();
+        self.dir = tempfile::tempdir().unwrap();
+        self.restart();
     }
 
     /// The database of the server.
@@ -218,6 +229,7 @@ struct GateInner {
     cut_after_command: AtomicBool,
     /// Every command result says the server could not save it.
     storage_full: AtomicBool,
+    cut_downloads: AtomicBool,
     /// Connections tried, refused ones included.
     connects: AtomicUsize,
     /// The ids of every command written, repeats included.
@@ -262,6 +274,11 @@ impl Gate {
         self.0.storage_full.store(on, SeqCst);
     }
 
+    /// Downloads end halfway.
+    pub fn cut_downloads(&self) {
+        self.0.cut_downloads.store(true, SeqCst);
+    }
+
     pub fn connects(&self) -> usize {
         self.0.connects.load(SeqCst)
     }
@@ -287,6 +304,22 @@ impl Gate {
 }
 
 impl Transport for Gate {
+    fn download(
+        &self,
+        server: &str,
+        fingerprint: &str,
+        path: &str,
+    ) -> Result<Download, ConnectError> {
+        let download = Tls.download(server, fingerprint, path)?;
+        if !self.0.cut_downloads.load(SeqCst) {
+            return Ok(download);
+        }
+        Ok(Download {
+            length: download.length,
+            body: Box::new(download.body.take(download.length / 2)),
+        })
+    }
+
     fn connect(
         &self,
         server: &str,
@@ -428,6 +461,11 @@ impl Phone {
             skew,
             dir,
         }
+    }
+
+    /// Where the device keeps its data.
+    pub fn dir(&self) -> &std::path::Path {
+        self.dir.path()
     }
 
     /// The app is closed and opened again.

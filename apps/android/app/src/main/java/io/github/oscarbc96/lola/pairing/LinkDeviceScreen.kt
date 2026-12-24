@@ -111,7 +111,7 @@ private fun Offer(repository: LolaRepository, offer: PairingOffer) {
             Fact(repository.text("pair-code"), offer.code.chunked(4).joinToString(" "))
         }
     }
-    Text(repository.text("link-warning"), fontSize = 16.sp, lineHeight = 22.sp)
+    Text(repository.text("link-warning"), Modifier.testTag("link-warning"), fontSize = 16.sp, lineHeight = 22.sp)
 }
 
 /** Black on white in both themes, with the margin a camera needs. */

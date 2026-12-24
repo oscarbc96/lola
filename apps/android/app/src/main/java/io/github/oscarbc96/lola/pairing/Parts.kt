@@ -49,6 +49,7 @@ internal fun LinkPage(
     help: String?,
     modifier: Modifier = Modifier,
     banner: String? = null,
+    action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold(modifier) { padding ->
@@ -62,13 +63,19 @@ internal fun LinkPage(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             banner?.let { ConnectionBanner(it) }
-            Text(
-                title,
-                Modifier.semantics { heading() },
-                fontSize = 32.sp,
-                lineHeight = 36.sp,
-                fontWeight = FontWeight.Bold,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title,
+                    Modifier.weight(1f).semantics { heading() },
+                    fontSize = 32.sp,
+                    lineHeight = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                action?.invoke()
+            }
             help?.let { Text(it, fontSize = 17.sp, lineHeight = 23.sp) }
             content()
         }
@@ -174,9 +181,18 @@ internal fun PinDots(length: Int, label: String) {
     }
 }
 
+/** The key that leaves a screen of digits. */
+internal class BackKey(val text: String, val onClick: () -> Unit)
+
 /** Big keys for a code or a PIN: no system keyboard covers the screen. */
 @Composable
-internal fun Keypad(erase: String, enabled: Boolean, onDigit: (Char) -> Unit, onErase: () -> Unit) {
+internal fun Keypad(
+    erase: String,
+    enabled: Boolean,
+    onDigit: (Char) -> Unit,
+    onErase: () -> Unit,
+    back: BackKey? = null,
+) {
     val focus = LocalFocusManager.current
     val press = { digit: Char ->
         focus.clearFocus()
@@ -189,7 +205,11 @@ internal fun Keypad(erase: String, enabled: Boolean, onDigit: (Char) -> Unit, on
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f))
+            if (back == null) {
+                Box(Modifier.weight(1f))
+            } else {
+                Key(back.text, 18, enabled = true, back.onClick, Modifier.weight(1f).testTag("back"))
+            }
             DigitKey('0', enabled, press, Modifier.weight(1f))
             Key(erase, 18, enabled, onErase, Modifier.weight(1f).testTag("key-erase"))
         }

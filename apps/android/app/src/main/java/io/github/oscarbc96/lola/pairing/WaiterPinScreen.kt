@@ -51,8 +51,12 @@ internal fun WaiterPinScreen(
     val chosen = people.singleOrNull()?.id ?: picked
     // Changing the waiter can be left; without a shift there is nowhere to go back to.
     BackHandler(enabled = connection.staff != null, onBack = onDone)
-    LinkPage(repository.text("who-title"), help = null, banner = connection.banner) {
-        SmallButton(repository.text("who-change-role"), onRoles, Modifier.testTag("open-roles"))
+    LinkPage(
+        repository.text("who-title"),
+        help = null,
+        banner = connection.banner,
+        action = { SmallButton(repository.text("who-change-role"), onRoles, Modifier.testTag("open-roles")) },
+    ) {
         if (staff?.isEmpty() == true) Text(repository.text("who-empty"), fontSize = 17.sp)
         people.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

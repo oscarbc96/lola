@@ -2,6 +2,7 @@ package io.github.oscarbc96.lola
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -41,6 +42,8 @@ class PairAndSeeTablesTest {
         compose.waitUntil(60_000) { offer()?.role == Role.BAR }
         compose.waitForIdle()
         compose.screenshot("04-link-a-device")
+        compose.onNodeWithTag("link-warning").performScrollTo()
+        compose.screenshot("04-link-without-camera")
         val code = requireNotNull(offer()).code
         DemoHouse.bar().use { it.pairTyped(DemoHouse.ADDRESS, code, "Demo bar") }
 
@@ -71,6 +74,8 @@ class PairAndSeeTablesTest {
     private fun administrationAsksForItsPin() {
         compose.tap("who")
         compose.tap("open-roles")
+        compose.waitForTag("role-ADMIN")
+        compose.screenshot("09-roles-of-a-waiter")
         compose.tap("role-ADMIN")
         compose.waitForTag("key-1")
         compose.typeKeys("9999")

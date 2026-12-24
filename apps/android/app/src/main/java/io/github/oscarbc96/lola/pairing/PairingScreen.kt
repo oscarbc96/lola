@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -173,8 +174,8 @@ private fun CodeScreen(repository: LolaRepository, pairing: PairViewModel, probl
                 }
             },
             onErase = { code = code.dropLast(1) },
+            back = BackKey(repository.text("back"), pairing::scanInstead),
         )
-        BigButton(repository.text("back"), pairing::scanInstead, Modifier.testTag("back"), quiet = true)
     }
 }
 
@@ -188,6 +189,7 @@ private fun SetupScreen(
 ) {
     val linked = step == PairingStep.LINKED
     val ready = linked && connection.link == LinkState.ONLINE
+    val server by produceState<String?>(null, linked) { value = repository.server()?.address }
     BackHandler(enabled = !linked, onBack = pairing::scanInstead)
     LinkPage(
         repository.text(if (ready) "setup-ready" else "setup-title"),
@@ -200,7 +202,11 @@ private fun SetupScreen(
             pairing.wifi?.name ?: repository.text("setup-own-wifi"),
             done = step == PairingStep.LINKING || linked,
         )
-        SetupRow(repository.text("setup-server"), repository.text("setup-server-detail"), done = linked)
+        SetupRow(
+            repository.text("setup-server"),
+            server?.takeIf { linked } ?: repository.text("setup-server-detail"),
+            done = linked,
+        )
         SetupRow(repository.text("setup-data"), repository.text("setup-data-detail"), done = ready)
         SetupRow(
             repository.text("setup-role"),
@@ -247,8 +253,8 @@ private fun SetupRow(name: String, detail: String, done: Boolean) {
                 )
             }
             Column {
-                Text(name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                if (detail.isNotEmpty()) Text(detail, fontSize = 16.sp)
+                Text(name, fontSize = 16.sp)
+                if (detail.isNotEmpty()) Text(detail, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

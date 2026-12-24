@@ -124,8 +124,13 @@ private fun AdminPinScreen(
 ) {
     BackHandler(onBack = onBack)
     LinkPage(repository.text("admin-pin-title"), repository.text("admin-pin-help")) {
-        PinPad(repository, repository.text("admin-pin-title"), remember { PinEntry(roles::openAdministration) }, onOpen)
-        BigButton(repository.text("back"), onBack, Modifier.testTag("back"), quiet = true)
+        PinPad(
+            repository,
+            repository.text("admin-pin-title"),
+            remember { PinEntry(roles::openAdministration) },
+            onOpen,
+            back = BackKey(repository.text("back"), onBack),
+        )
     }
 }
 
@@ -137,12 +142,13 @@ internal fun PinPad(
     entry: PinEntry,
     onRight: () -> Unit,
     enabled: Boolean = true,
+    back: BackKey? = null,
 ) {
     val scope = rememberCoroutineScope()
     val state by entry.state.collectAsState()
     PinDots(state.length, label)
     state.error?.let { Problem(it, Modifier.testTag("pin-error")) }
-    Keypad(repository.text("key-erase"), enabled && !state.busy, entry::press, entry::erase)
+    Keypad(repository.text("key-erase"), enabled && !state.busy, entry::press, entry::erase, back)
     BigButton(
         repository.text("pin-enter"),
         { scope.launch { if (entry.enter()) onRight() } },

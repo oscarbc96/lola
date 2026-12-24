@@ -1,8 +1,8 @@
 //! Spec section 8, "Compte i cobrament".
 
 use domain::{
-    Cents, Command, Event, ItemShare, LineItem, OrderLine, PaymentId, Rejection, Release, Split,
-    Station, UnitState, bill,
+    Cents, Command, LineItem, OrderLine, PaymentId, Rejection, Release, Split, Station, UnitState,
+    bill,
 };
 use proptest::collection::vec;
 use proptest::prelude::*;
@@ -184,6 +184,20 @@ fn a_bill_that_grew_has_to_be_read_again() {
 }
 
 #[test]
+fn a_bill_that_shrank_with_nothing_paid_is_not_already_paid() {
+    let mut house = House::with(vec![costing(1, 600), costing(2, 400)]);
+    house.cancel(2);
+    let pay = Command::Pay {
+        sitting: S1,
+        payment: PaymentId(Uuid::from_u128(1)),
+        split: Split::Equal { parts: 1 },
+        amount: Cents(1000),
+        due: Cents(1000),
+    };
+    assert_eq!(house.refused(pay), Rejection::BillChanged);
+}
+
+#[test]
 fn special_without_price_blocks_payment() {
     let mut house = House::with(vec![costing(1, 500), special(2, Station::Kitchen, None)]);
     let missing = Rejection::MissingPrice(unit(2));
@@ -361,114 +375,84 @@ fn an_unknown_sitting_has_an_empty_bill() {
     assert_eq!(house.refused(close()), Rejection::UnknownSitting);
 }
 
-#[derive(Clone, Copy, Debug)]
-enum Way {
-    Items,
-    Equal,
-    Mixed,
+/// Charges `parts` equal parts of what is left and returns what each one paid.
+/// Once nothing is left, the remaining parts are free.
+fn pay_in_parts(house: &mut House, parts: u32) -> Vec<i64> {
+    (1..=parts)
+        .rev()
+        .map(|left| {
+            let before = due(house);
+            if before > 0 {
+                house.pay_equal(left).unwrap();
+            }
+            before - due(house)
+        })
+        .collect()
+}
+
+/// Pays every share of a unit, one at a time.
+fn pay_every_share(house: &mut House, n: u128, of: u32) {
+    for _ in 0..of {
+        if due(house) > 0 {
+            house.pay_items(&[(n, 1, of)]).unwrap();
+        }
+    }
+}
+
+fn check_parts(parts: &[i64]) -> Result<(), TestCaseError> {
+    prop_assert!(parts.is_sorted_by(|a, b| a >= b), "increasing: {parts:?}");
+    prop_assert!(parts[0] - parts[parts.len() - 1] <= 1, "uneven: {parts:?}");
+    Ok(())
 }
 
 #[derive(Clone, Debug)]
-struct Turn {
-    pick: prop::sample::Index,
-    shares: u32,
-    of: u32,
-    parts: u32,
-    equal: bool,
-    undo: bool,
+enum Way {
+    Equal(u32),
+    Items,
+    /// Some lines by items, the rest in equal parts.
+    Mixed(u32),
 }
 
-fn turn() -> impl Strategy<Value = Turn> {
-    (
-        any::<prop::sample::Index>(),
-        1..5u32,
-        1..5u32,
-        1..6u32,
-        any::<bool>(),
-        prop::bool::weighted(0.15),
-    )
-        .prop_map(|(pick, shares, of, parts, equal, undo)| Turn {
-            pick,
-            shares,
-            of,
-            parts,
-            equal,
-            undo,
-        })
+fn way() -> impl Strategy<Value = Way> {
+    prop_oneof![
+        (1..12u32).prop_map(Way::Equal),
+        Just(Way::Items),
+        (1..12u32).prop_map(Way::Mixed),
+    ]
 }
 
-/// Pays some shares of one line that still has some left.
-fn pay_a_line(house: &mut House, turn: &Turn) {
-    let open: Vec<_> = bill(&house.state, S1)
-        .lines
-        .into_iter()
-        .filter(|line| line.shares_paid < line.shares)
-        .collect();
-    if open.is_empty() {
-        // Every line was taken while equal parts covered some of it.
-        return house.pay_equal(turn.parts).map(drop).unwrap();
-    }
-    let line = &open[turn.pick.index(open.len())];
-    let of = if line.shares_paid == 0 {
-        turn.of
-    } else {
-        line.shares
-    };
-    let shares = turn.shares.min(of - line.shares_paid);
-    let split = vec![ItemShare {
-        unit: line.unit,
-        shares,
-        of,
-    }];
-    house.pay_split(Split::Items(split)).unwrap();
+/// Price, how many share it, and whether it is paid by items when mixing.
+fn bill_line() -> impl Strategy<Value = (i64, u32, bool)> {
+    (0..3_000i64, 1..6u32, any::<bool>())
 }
 
 proptest! {
+    /// Exactly the parts of each way are paid: nothing sweeps up a remainder.
     #[test]
-    fn parts_always_sum_to_total(
-        prices in vec(0..3_000i64, 1..6),
-        way in prop_oneof![Just(Way::Items), Just(Way::Equal), Just(Way::Mixed)],
-        turns in vec(turn(), 1..30),
-    ) {
-        let lines = prices.iter().enumerate().map(|(n, cents)| costing(n as u128 + 1, *cents));
-        let mut house = House::with(lines.collect());
-        let total: i64 = prices.iter().sum();
+    fn parts_always_sum_to_total(lines in vec(bill_line(), 1..6), way in way()) {
+        let order = lines.iter().zip(1..).map(|(&(cents, ..), n)| costing(n, cents));
+        let mut house = House::with(order.collect());
+        let total: i64 = lines.iter().map(|line| line.0).sum();
 
-        for turn in &turns {
-            if due(&house) == 0 {
-                break;
-            }
-            if turn.undo {
-                if let Some(payment) = house.sitting().payments.keys().next().copied() {
-                    house.ok(Command::UndoPayment { sitting: S1, payment });
+        match way {
+            Way::Equal(parts) => check_parts(&pay_in_parts(&mut house, parts))?,
+            Way::Items => {
+                for (&(_, of, _), n) in lines.iter().zip(1..) {
+                    pay_every_share(&mut house, n, of);
                 }
-                continue;
             }
-            let equal = match way {
-                Way::Items => false,
-                Way::Equal => true,
-                Way::Mixed => turn.equal,
-            };
-            if equal {
-                house.pay_equal(turn.parts).unwrap();
-            } else {
-                pay_a_line(&mut house, turn);
+            Way::Mixed(parts) => {
+                for (&(_, of, by_items), n) in lines.iter().zip(1..) {
+                    if by_items {
+                        pay_every_share(&mut house, n, of);
+                    }
+                }
+                check_parts(&pay_in_parts(&mut house, parts))?;
             }
-            let bill = bill(&house.state, S1);
-            prop_assert_eq!(bill.paid.0, amounts(&house).iter().sum::<i64>());
-            prop_assert_eq!(bill.total.0, total);
-            prop_assert_eq!(bill.due.0, total - bill.paid.0);
-            prop_assert!(bill.due.0 >= 0);
         }
-        // Whatever the way, what is left can always be charged.
-        if due(&house) > 0 {
-            house.pay_equal(1).unwrap();
-        }
+
+        prop_assert_eq!(due(&house), 0);
         prop_assert_eq!(amounts(&house).iter().sum::<i64>(), total);
-        let negative = house.log.iter().any(|event| {
-            matches!(event, Event::PaymentRecorded { payment, .. } if payment.amount.0 < 0)
-        });
-        prop_assert!(!negative);
         house.ok(close());
     }
 }

@@ -491,8 +491,10 @@ fn pay(
 ) -> Result<Vec<Event>, Rejection> {
     let sitting = open_sitting(state, sitting)?;
     let bill = bill(state, sitting.id);
-    // Less to pay than shown is somebody else charging first.
-    if sitting.payments.contains_key(&payment) || bill.due < shown.due {
+    // Less to pay than shown is somebody else charging first, unless nobody has
+    // paid: then a unit was cancelled, removed or repriced.
+    let charged_since = bill.due < shown.due && bill.paid.0 > 0;
+    if sitting.payments.contains_key(&payment) || charged_since {
         return Err(Rejection::AlreadyPaid);
     }
     if bill.due != shown.due {

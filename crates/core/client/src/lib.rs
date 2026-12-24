@@ -1,0 +1,650 @@
+//! The device side: a local copy to paint at once, a queue with what the server
+//! has not confirmed yet, and the link that sends it.
+//!
+//! [`Client::act`] checks an action with the rules of `domain`, keeps it in the
+//! queue on disk and changes the local copy before anything goes out. A thread
+//! connects to the server, sends the queue in order and follows its events.
+//! Screens ask the functions of [`views`] for values ready to paint and are told
+//! what changed through [`Listener::on_changed`].
+
+mod act;
+mod draft;
+mod ids;
+mod queue;
+mod store;
+mod sync;
+pub mod views;
+
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    io,
+    path::Path,
+    sync::{
+        Arc, Condvar, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread::JoinHandle,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use domain::{
+    Allergen, ArticleId, Availability, Cents, Command, CommandEnvelope, CommandId, ComponentId,
+    Course, DeviceId, MenuId, NoticeId, PaymentId, Rejection, Release, Role, SectionId, SittingId,
+    Split, StaffId, State, Station, TableId, Timestamp, UnitId,
+};
+use protocol::{ClientMessage, DeviceStatus, ErrorCode, PairingCode, Secret};
+use serde::{Deserialize, Serialize};
+
+pub use draft::{Draft, DraftItem, DraftLine};
+pub use queue::{Entry, Pending, Queue};
+pub use sync::{ConnectError, Connection, Tls, Transport};
+pub use views::{
+    ArticleTile, BillLineView, BillView, ConnectionView, DailyMenuTile, DraftLineView, DraftView,
+    Look, MenuCategory, MenuDishTile, MenuView, NoticeView, PaymentView, ProblemView,
+    ReviewSection, ReviewView, SectionView, SendState, ServeItem, ServeView, SoldOutItem,
+    SoldOutView, StationItem, StationView, TableTile, TableView, TablesView, UnitView,
+};
+
+/// The clock of the device.
+pub type Clock = Arc<dyn Fn() -> Timestamp + Send + Sync>;
+
+/// How long to wait before connecting again: from `first`, doubling up to `max`.
+/// It starts at `first` again only after a connection caught up and stayed up
+/// for `max`; a server that cannot save keeps doubling it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Backoff {
+    pub first: Duration,
+    pub max: Duration,
+}
+
+impl Default for Backoff {
+    fn default() -> Self {
+        Self {
+            first: Duration::from_millis(250),
+            max: Duration::from_secs(15),
+        }
+    }
+}
+
+pub struct Options {
+    pub clock: Clock,
+    pub transport: Arc<dyn Transport>,
+    pub backoff: Backoff,
+    /// What the hello says.
+    pub app_version: String,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            clock: Arc::new(system_time),
+            transport: Arc::new(Tls),
+            backoff: Backoff::default(),
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+        }
+    }
+}
+
+fn system_time() -> Timestamp {
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    Timestamp(i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Database(#[from] sqlite::Error),
+    #[error(transparent)]
+    Sqlite(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Io(#[from] io::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum PairError {
+    #[error("not a pairing code")]
+    BadCode,
+    /// The certificate is not the one in the code.
+    #[error("another server")]
+    WrongServer,
+    #[error("no server at that address")]
+    Unreachable,
+    #[error("refused: {0:?}")]
+    Refused(ErrorCode),
+    #[error("the server said something unexpected")]
+    Protocol,
+    #[error("could not save it")]
+    Storage,
+}
+
+/// What changed, so the screens that show it ask for their view again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Topic {
+    Tables,
+    /// What is on a table: units, sections, notices, the bill.
+    Orders,
+    Menu,
+    Station,
+    Drafts,
+    Connection,
+    Session,
+    Admin,
+}
+
+pub trait Listener: Send + Sync {
+    fn on_changed(&self, topic: Topic);
+}
+
+/// The link to the server.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LinkState {
+    /// Not linked to any server yet.
+    #[default]
+    Unpaired,
+    Connecting,
+    Online,
+    /// Trying again later.
+    Offline,
+    /// The server has another certificate than the one of the pairing.
+    WrongServer,
+    /// Administration unlinked this device: it needs a new pairing.
+    Unlinked,
+}
+
+/// Why something only the server can answer did not go well.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RequestError {
+    Server(ErrorCode),
+    /// The connection ended before the answer.
+    Offline,
+}
+
+/// Who this device is now and how its link is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Session {
+    pub device: Option<DeviceId>,
+    pub role: Option<Role>,
+    /// The waiter whose shift is started on this device.
+    pub staff: Option<StaffId>,
+    pub link: LinkState,
+    pub kitchen_connected: bool,
+    pub bar_connected: bool,
+    /// The last event of the local copy.
+    pub seq: Option<u64>,
+    /// How many requests have been answered, well or not.
+    pub answers: u64,
+    pub last_error: Option<RequestError>,
+    /// The last pairing code administration asked for.
+    pub pairing: Option<PairingCode>,
+    pub devices: Vec<DeviceStatus>,
+    /// A newer app the server offers: version and address.
+    pub update: Option<(String, String)>,
+}
+
+/// A command the server did not take. It stays visible until it is taken
+/// again or dismissed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Problem {
+    pub envelope: CommandEnvelope,
+    pub why: Why,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Why {
+    Rejected(Rejection),
+    Failed(ErrorCode),
+}
+
+/// A tap on a screen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    DraftAdd {
+        table: TableId,
+        article: ArticleId,
+        choices: Vec<String>,
+        removed: Vec<ComponentId>,
+        note: String,
+    },
+    DraftAddSpecial {
+        table: TableId,
+        text: String,
+        station: Station,
+        price: Option<Cents>,
+        /// `None` is "now".
+        course: Option<Course>,
+    },
+    /// One dish of a daily menu. `person` is the first dish of the same
+    /// person, or `None` for a new menu.
+    DraftAddMenuDish {
+        table: TableId,
+        menu: MenuId,
+        person: Option<UnitId>,
+        article: ArticleId,
+        choices: Vec<String>,
+        removed: Vec<ComponentId>,
+    },
+    DraftSetCourse {
+        table: TableId,
+        unit: UnitId,
+        course: Option<Course>,
+    },
+    DraftSetNote {
+        table: TableId,
+        unit: UnitId,
+        note: String,
+    },
+    DraftRemove {
+        table: TableId,
+        unit: UnitId,
+    },
+    DraftClear {
+        table: TableId,
+    },
+    DraftAllergies {
+        table: TableId,
+        allergies: Vec<Allergen>,
+    },
+    SendDraft {
+        table: TableId,
+        release: Release,
+    },
+    March {
+        sitting: SittingId,
+        section: SectionId,
+    },
+    UndoMarch {
+        sitting: SittingId,
+        section: SectionId,
+    },
+    /// An empty section to move units into.
+    AddSection {
+        sitting: SittingId,
+        course: Course,
+    },
+    MoveUnit {
+        sitting: SittingId,
+        unit: UnitId,
+        section: Option<SectionId>,
+    },
+    CancelUnit {
+        sitting: SittingId,
+        unit: UnitId,
+    },
+    /// The next state of a unit in the kitchen or the bar.
+    Tap {
+        sitting: SittingId,
+        unit: UnitId,
+    },
+    MarkServed {
+        sitting: SittingId,
+        unit: UnitId,
+    },
+    AcknowledgeNotice {
+        notice: NoticeId,
+    },
+    SetTableAllergies {
+        sitting: SittingId,
+        allergies: Vec<Allergen>,
+    },
+    MoveSitting {
+        sitting: SittingId,
+        table: TableId,
+    },
+    SetSoldOut {
+        article: ArticleId,
+        availability: Availability,
+    },
+    SetSpecialPrice {
+        sitting: SittingId,
+        unit: UnitId,
+        price: Cents,
+    },
+    RemoveServed {
+        sitting: SittingId,
+        unit: UnitId,
+    },
+    /// Charges what `split` says of the bill as it is shown now.
+    Pay {
+        sitting: SittingId,
+        split: Split,
+    },
+    UndoPayment {
+        sitting: SittingId,
+        payment: PaymentId,
+    },
+    CloseSitting {
+        sitting: SittingId,
+    },
+    ReopenSitting {
+        sitting: SittingId,
+    },
+    /// `UpsertArticle`, `RemoveArticle`, `UpsertDailyMenu`, `UpsertTable`,
+    /// `RemoveTable`, `UpsertStaff` or `RemoveStaff`.
+    Admin(Command),
+    StartShift {
+        staff: StaffId,
+        pin: Secret,
+    },
+    EndShift,
+    ChangeRole {
+        role: Role,
+        pin: Option<Secret>,
+    },
+    SetAdminPin {
+        pin: Secret,
+    },
+    SetStaffPin {
+        staff: StaffId,
+        pin: Secret,
+    },
+    CreatePairing {
+        role: Role,
+    },
+    ListDevices,
+    UnlinkDevice {
+        device: DeviceId,
+    },
+    SetWifi {
+        name: String,
+        password: Secret,
+    },
+    /// Takes a refused command again: an order for a closed table opens it.
+    Retake {
+        command: CommandId,
+    },
+    Dismiss {
+        command: CommandId,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActResult {
+    /// Done on the device only.
+    Done,
+    /// In the queue, and already in the local copy.
+    Queued(CommandId),
+    /// Sent to the server; the answer comes in the session.
+    Requested,
+    Refused(Refusal),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The rules say no.
+    Rules(Rejection),
+    /// Needs the server.
+    Offline,
+    NotPaired,
+    /// Changing the role waits until everything is sent.
+    QueueNotEmpty,
+    /// A waiter starts a shift first.
+    NoShift,
+    /// Not something this action can do.
+    NotAllowed,
+    /// What it refers to is not there.
+    Unknown,
+    EmptyDraft,
+    /// The device could not save it.
+    Storage,
+}
+
+/// What the device keeps to log in again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Pairing {
+    pub server: String,
+    pub fingerprint: String,
+    pub device: DeviceId,
+    pub key: Secret,
+}
+
+/// Everything behind the lock.
+pub(crate) struct Inner {
+    pub store: store::Store,
+    pub pairing: Option<Pairing>,
+    /// Changes with every new pairing: the link starts again.
+    pub generation: u64,
+    pub confirmed: State,
+    /// `confirmed` with the queue applied on top.
+    pub state: State,
+    pub queue: Queue,
+    pub session: Session,
+    pub drafts: BTreeMap<TableId, Draft>,
+    pub problems: Vec<Problem>,
+    /// Requests waiting to go out.
+    pub requests: VecDeque<ClientMessage>,
+    pub changed: BTreeSet<Topic>,
+}
+
+impl Inner {
+    pub fn touch(&mut self, topics: &[Topic]) {
+        self.changed.extend(topics.iter().copied());
+    }
+
+    pub fn online(&self) -> bool {
+        self.session.link == LinkState::Online
+    }
+
+    /// Applies the queue on top of the confirmed copy again.
+    pub fn rebuild(&mut self) {
+        self.state = self.queue.replay(&self.confirmed);
+        self.touch(&[
+            Topic::Tables,
+            Topic::Orders,
+            Topic::Station,
+            Topic::Connection,
+        ]);
+    }
+
+    pub fn save_session(&mut self) {
+        let saved = store::Saved {
+            role: self.session.role,
+            staff: self.session.staff,
+        };
+        // A lost role or shift is asked for again; nothing else depends on it.
+        let _ = self.store.save_session(&saved);
+        self.touch(&[Topic::Session, Topic::Connection]);
+    }
+}
+
+pub(crate) struct Shared {
+    pub inner: Mutex<Inner>,
+    /// Wakes the link: something to send, a new pairing or the end.
+    pub wake: Condvar,
+    pub listeners: Mutex<Vec<Arc<dyn Listener>>>,
+    pub stop: AtomicBool,
+    pub clock: Clock,
+    pub transport: Arc<dyn Transport>,
+    pub backoff: Backoff,
+    pub app_version: String,
+}
+
+impl Shared {
+    pub fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.stop.load(Ordering::SeqCst)
+    }
+
+    pub fn now(&self) -> Timestamp {
+        (self.clock)()
+    }
+
+    /// Tells the listeners what changed, outside the lock.
+    pub fn notify(&self, mut inner: MutexGuard<'_, Inner>) {
+        let topics = std::mem::take(&mut inner.changed);
+        drop(inner);
+        if topics.is_empty() {
+            return;
+        }
+        let listeners = self
+            .listeners
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        for topic in topics {
+            for listener in &listeners {
+                listener.on_changed(topic);
+            }
+        }
+    }
+}
+
+pub struct Client {
+    shared: Arc<Shared>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Client {
+    /// Opens the data of the device in `dir`, or creates it, and starts the link
+    /// if the device is paired.
+    pub fn open(dir: &Path, options: Options) -> Result<Self, Error> {
+        let store = store::Store::open(dir)?;
+        let loaded = store.load()?;
+        let mut session = Session {
+            device: loaded.pairing.as_ref().map(|pairing| pairing.device),
+            role: loaded.saved.role,
+            staff: loaded.saved.staff,
+            seq: loaded.seq,
+            ..Session::default()
+        };
+        if loaded.pairing.is_some() {
+            session.link = LinkState::Offline;
+        }
+        let mut inner = Inner {
+            store,
+            pairing: loaded.pairing,
+            generation: 0,
+            confirmed: loaded.confirmed,
+            state: State::default(),
+            queue: Queue::new(loaded.queue),
+            session,
+            drafts: loaded.drafts,
+            problems: loaded.problems,
+            requests: VecDeque::new(),
+            changed: BTreeSet::new(),
+        };
+        inner.rebuild();
+        inner.changed.clear();
+        let shared = Arc::new(Shared {
+            inner: Mutex::new(inner),
+            wake: Condvar::new(),
+            listeners: Mutex::default(),
+            stop: AtomicBool::new(false),
+            clock: options.clock,
+            transport: options.transport,
+            backoff: options.backoff,
+            app_version: options.app_version,
+        });
+        let link = Arc::clone(&shared);
+        let thread = std::thread::Builder::new()
+            .name("lola-link".to_owned())
+            .spawn(move || sync::run(&link))?;
+        Ok(Self {
+            shared,
+            thread: Some(thread),
+        })
+    }
+
+    /// Links the device with the text of a pairing QR. Needs the server.
+    pub fn pair(&self, qr: &str, name: &str) -> Result<(), PairError> {
+        let code = PairingCode::from_qr(qr).map_err(|_| PairError::BadCode)?;
+        self.pair_with(&code, name)
+    }
+
+    /// Links the device with a pairing code, read or typed.
+    pub fn pair_with(&self, code: &PairingCode, name: &str) -> Result<(), PairError> {
+        let (device, role, key) = sync::pair(&self.shared, code, name)?;
+        let mut inner = self.shared.lock();
+        let pairing = Pairing {
+            server: code.server.clone(),
+            fingerprint: code.fingerprint.clone(),
+            device,
+            key,
+        };
+        inner
+            .store
+            .save_pairing(&pairing)
+            .map_err(|_| PairError::Storage)?;
+        // What is left from before is taken again by this device.
+        if inner.session.device != Some(device) {
+            inner.session.staff = None;
+            let entries = inner.queue.adopt(device);
+            for entry in entries {
+                let _ = inner.store.replace(&entry);
+            }
+        }
+        inner.pairing = Some(pairing);
+        inner.generation += 1;
+        inner.session.device = Some(device);
+        inner.session.role = Some(role);
+        inner.session.link = LinkState::Connecting;
+        inner.save_session();
+        self.shared.wake.notify_all();
+        self.shared.notify(inner);
+        Ok(())
+    }
+
+    /// Does what a tap asks. Never waits for the network.
+    pub fn act(&self, action: Action) -> ActResult {
+        let now = self.shared.now();
+        let mut inner = self.shared.lock();
+        let result = act::act(&mut inner, action, now);
+        if matches!(result, ActResult::Queued(_) | ActResult::Requested) {
+            self.shared.wake.notify_all();
+        }
+        self.shared.notify(inner);
+        result
+    }
+
+    /// Hands the current values to `f`, for the functions of [`views`].
+    pub fn look<R>(&self, f: impl FnOnce(&Look) -> R) -> R {
+        let now = self.shared.now();
+        let inner = self.shared.lock();
+        let pending = inner.queue.pending(&inner.state);
+        let look = Look {
+            state: &inner.state,
+            session: &inner.session,
+            queue: &inner.queue,
+            drafts: &inner.drafts,
+            problems: &inner.problems,
+            pending: &pending,
+            now,
+        };
+        f(&look)
+    }
+
+    /// Calls `listener` with every change from now on.
+    pub fn subscribe(&self, listener: Arc<dyn Listener>) {
+        self.shared
+            .listeners
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(listener);
+    }
+
+    /// The local copy, as the screens show it.
+    pub fn state(&self) -> State {
+        self.shared.lock().state.clone()
+    }
+
+    /// Commands the server has not answered yet.
+    pub fn queued(&self) -> usize {
+        self.shared.lock().queue.waiting()
+    }
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        self.shared.stop.store(true, Ordering::SeqCst);
+        self.shared.wake.notify_all();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}

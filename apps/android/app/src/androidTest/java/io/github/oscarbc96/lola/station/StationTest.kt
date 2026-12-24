@@ -60,7 +60,6 @@ class StationTest {
     /** Waiting through the rule keeps the screen's coroutines running. */
     private fun eventually(what: String, check: () -> Boolean) =
         compose.waitUntil(what, 60_000, check)
-        compose.waitForIdle()
 
     private fun ticket(table: String) = hasTestTag("ticket-$table")
 

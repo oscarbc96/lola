@@ -573,15 +573,19 @@ fn sold_out_from_anywhere() {
     }
 }
 
+/// Every file under `dir`, the backups included.
 fn files(dir: &Path) -> Vec<(String, Vec<u8>)> {
-    std::fs::read_dir(dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .map(|path| {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(files(&path));
+        } else {
             let bytes = std::fs::read(&path).unwrap();
-            (path.display().to_string(), bytes)
-        })
-        .collect()
+            found.push((path.display().to_string(), bytes));
+        }
+    }
+    found
 }
 
 #[test]

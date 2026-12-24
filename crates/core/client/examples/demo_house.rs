@@ -143,9 +143,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         },
     )?;
     wait("the order to be saved", || waiter.queued() == 0)?;
+    // The phone of the tests is a waiter's: administration takes no orders.
+    request(&admin, Action::CreatePairing { role: Role::Waiter })?;
+    let code = admin
+        .look(|look| look.session.pairing.clone())
+        .ok_or("no pairing code")?;
     drop((waiter, admin));
 
-    std::fs::write(out, link()?.0.code.expose())?;
+    std::fs::write(out, code.code.expose())?;
     serving.join().map_err(|_| "the server stopped")??;
     Ok(())
 }

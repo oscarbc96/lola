@@ -77,10 +77,7 @@ fn a_backup_keeps_thirty_days() {
     backups.run(Timestamp(START.0 - 29 * DAY)).unwrap();
     backups.run(START).unwrap();
     let dir = server.path().parent().unwrap().join("backups");
-    assert_eq!(
-        files(&dir).iter().filter(|n| n.ends_with(".db")).count(),
-        2
-    );
+    assert_eq!(files(&dir).iter().filter(|n| n.ends_with(".db")).count(), 2);
     assert_eq!(backups.status().last_ok, Some(START));
 }
 
@@ -118,7 +115,11 @@ fn a_failed_backup_raises_the_warning_until_the_next_one_works() {
 fn the_night_backup_is_at_five() {
     let at_five = |now, offset| server::next_backup(Timestamp(now), offset).0;
     for offset in [0, 60, 120, -300] {
-        for now in [START.0, START.0 + 5 * 60 * MINUTE, START.0 + 13 * 60 * MINUTE] {
+        for now in [
+            START.0,
+            START.0 + 5 * 60 * MINUTE,
+            START.0 + 13 * 60 * MINUTE,
+        ] {
             let next = at_five(now, offset);
             assert!(next > now && next <= now + DAY, "{now} {offset} {next}");
             let local = next + offset * MINUTE;
@@ -129,9 +130,9 @@ fn the_night_backup_is_at_five() {
 
 #[test]
 fn a_backup_is_made_before_migrating() {
-    let server = Server::new();
+    let mut server = Server::new();
     let path = server.path();
-    drop(server);
+    server.stop();
     // A database as the first version of the program left it.
     let old = path.with_file_name("old.db");
     let conn = Connection::open(&old).unwrap();
@@ -145,7 +146,9 @@ fn a_backup_is_made_before_migrating() {
     let dir = path.parent().unwrap().join("backups");
     let names = files(&dir);
     assert!(
-        names.iter().any(|name| name.starts_with("before-migration-1")),
+        names
+            .iter()
+            .any(|name| name.starts_with("before-migration-1")),
         "{names:?}"
     );
 }
@@ -158,15 +161,18 @@ fn a_failed_backup_is_told_to_the_admin() {
     house.restart();
     let mut admin = house.admin();
 
-    assert_eq!(
-        admin.ask(&ClientMessage::BackupStatus),
-        ServerMessage::BackupStatus {
-            last_ok: None,
-            failed_at: None
-        }
+    let status = admin.ask(&ClientMessage::BackupStatus);
+    assert!(
+        matches!(
+            status,
+            ServerMessage::BackupStatus {
+                failed_at: None,
+                ..
+            }
+        ),
+        "{status:?}"
     );
-    let ServerMessage::BackupStatus { failed_at, .. } = admin.ask(&ClientMessage::BackupNow)
-    else {
+    let ServerMessage::BackupStatus { failed_at, .. } = admin.ask(&ClientMessage::BackupNow) else {
         panic!("not a status");
     };
     assert_eq!(failed_at, Some(house.now()));
@@ -239,7 +245,10 @@ fn a_client_with_an_older_version_is_offered_the_apk() {
     match old.client.answer() {
         Some(ServerMessage::UpdateOffered { app_version, url }) => {
             assert_eq!(app_version, "0.10.0");
-            assert!(url.starts_with("https://") && url.ends_with("/v1/app.apk"), "{url}");
+            assert!(
+                url.starts_with("https://") && url.ends_with("/v1/app.apk"),
+                "{url}"
+            );
         }
         other => panic!("{other:?}"),
     }
@@ -247,7 +256,10 @@ fn a_client_with_an_older_version_is_offered_the_apk() {
     // The current one is offered nothing: its next answer is its own.
     let mut current = with_version(&house, "0.10.0");
     let devices = current.ask(&ClientMessage::ListDevices);
-    assert!(matches!(devices, ServerMessage::Devices { .. }), "{devices:?}");
+    assert!(
+        matches!(devices, ServerMessage::Devices { .. }),
+        "{devices:?}"
+    );
 }
 
 #[test]

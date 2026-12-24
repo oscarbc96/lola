@@ -42,8 +42,13 @@ pub enum ClientMessage {
     },
     /// Everything after `seq`; `None`, or too far behind, gets a snapshot. New
     /// events keep coming afterwards.
+    ///
+    /// `epoch` is the one of the snapshot the device has. Another one means the
+    /// server went back to a backup: the device gets a snapshot whatever `seq`.
     EventsFrom {
         seq: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        epoch: Option<String>,
     },
     /// Uses the device for something else. Only administration asks for its PIN.
     ChangeRole {
@@ -72,6 +77,10 @@ pub enum ClientMessage {
         name: String,
         password: Secret,
     },
+    /// When the last backup worked, and whether the latest one failed.
+    BackupStatus,
+    /// Makes a backup now and answers with [`ServerMessage::BackupStatus`].
+    BackupNow,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,6 +125,8 @@ pub enum ServerMessage {
     /// Everything, as it is after event `seq`.
     Snapshot {
         seq: u64,
+        /// Changes when the server goes back to a backup.
+        epoch: String,
         state: Box<State>,
     },
     StationPresence {
@@ -134,6 +145,12 @@ pub enum ServerMessage {
     },
     RoleChanged {
         role: Role,
+    },
+    /// `failed_at` is set while the latest backup failed: administration shows
+    /// a warning until one works.
+    BackupStatus {
+        last_ok: Option<Timestamp>,
+        failed_at: Option<Timestamp>,
     },
     /// What administration asked for is saved.
     Done,

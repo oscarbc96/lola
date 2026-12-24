@@ -465,12 +465,10 @@ fn events_arrive_in_order_and_without_gaps() {
     let house = House::new();
     let mut admin = house.admin();
     let mut kitchen = house.link(&admin.create_pairing(Role::Kitchen));
-    let ServerMessage::Snapshot { seq, state } =
-        kitchen.ask(&ClientMessage::EventsFrom {
-            seq: None,
-            epoch: None,
-        })
-    else {
+    let ServerMessage::Snapshot { seq, state } = kitchen.ask(&ClientMessage::EventsFrom {
+        seq: None,
+        epoch: None,
+    }) else {
         panic!("not a snapshot");
     };
     set_up(&mut admin);

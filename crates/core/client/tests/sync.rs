@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use client::{ActResult, Action, LinkState, PairError, Refusal, SendState, views};
-use domain::{Release, Role, SittingId, Station, TableId, Timestamp, UnitState};
+use domain::{Release, Role, SittingId, Station, TableId, UnitState};
 use protocol::Secret;
 use server::{Backups, restore};
 
@@ -320,10 +320,13 @@ fn after_a_restore_the_copy_is_taken_again() {
     let berta = Phone::waiter(&admin, BERTA);
     waiter.idle();
     berta.idle();
+    // The server makes a backup as it stops. It is put aside: the next stop
+    // could write over it.
     house.stop();
-    let backups = Backups::new(&house.database(), None);
-    backups.run(Timestamp(0)).unwrap();
-    let file = backups.newest().unwrap();
+    let kept = tempfile::tempdir().unwrap();
+    let file = kept.path().join("backup.db");
+    let newest = Backups::new(&house.database(), None).newest().unwrap();
+    std::fs::copy(newest, &file).unwrap();
     house.restart();
 
     // This order is after the backup: the restore loses it.

@@ -30,9 +30,9 @@ fn linked(house: &House) -> Phone {
         .pair_with(&house.admin_pairing(), "Demo")
         .unwrap();
     eventually("caught up", || {
-        phone.client.look(|look| {
-            look.session.link == LinkState::Online && look.session.seq.is_some()
-        })
+        phone
+            .client
+            .look(|look| look.session.link == LinkState::Online && look.session.seq.is_some())
     });
     phone
 }

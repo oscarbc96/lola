@@ -4,7 +4,7 @@
 
 use std::{
     collections::BTreeSet,
-    io::{self, ErrorKind, Read},
+    io::{self, BufRead, BufReader, ErrorKind, Read, Write},
     net::{TcpStream, ToSocketAddrs},
     sync::{
         Arc,
@@ -33,6 +33,7 @@ use crate::{Inner, LinkState, PairError, Pairing, Problem, RequestError, Shared,
 const GREETING: Duration = Duration::from_secs(10);
 const CONNECT: Duration = Duration::from_secs(5);
 /// How long the link listens before looking at the queue again.
+const MAX_HEAD: u64 = 16 * 1024;
 const POLL: Duration = Duration::from_millis(20);
 /// A jump of the device clock this big makes the link say hello again, so the
 /// server measures the clock again.
@@ -96,13 +97,61 @@ impl Transport for Tls {
         }
     }
 
+    /// A plain `GET` over the same TLS as the link.
     fn download(
         &self,
-        _server: &str,
-        _fingerprint: &str,
-        _path: &str,
+        server: &str,
+        fingerprint: &str,
+        path: &str,
     ) -> Result<Download, ConnectError> {
-        Err(io::Error::from(ErrorKind::Unsupported).into())
+        let mut tcp = dial(server)?;
+        let refused = Arc::new(AtomicBool::new(false));
+        let mut tls = tls_client(Some(fingerprint), Arc::clone(&refused))?;
+        while tls.is_handshaking() {
+            if let Err(error) = tls.complete_io(&mut tcp) {
+                return Err(if refused.load(Ordering::SeqCst) {
+                    ConnectError::WrongServer
+                } else {
+                    error.into()
+                });
+            }
+        }
+        let mut stream = StreamOwned::new(tls, tcp);
+        // HTTP/1.0: the answer is never chunked.
+        write!(stream, "GET {path} HTTP/1.0\r\nHost: lola.local\r\n\r\n")?;
+        stream.flush()?;
+        let mut body = BufReader::new(stream);
+        let length = content_length(&mut body)?;
+        Ok(Download {
+            length,
+            body: Box::new(body.take(length)),
+        })
+    }
+}
+
+/// Reads the head of an HTTP answer: the size of a file that is there.
+fn content_length(answer: &mut impl BufRead) -> io::Result<u64> {
+    let invalid = || io::Error::from(ErrorKind::InvalidData);
+    let mut head = answer.take(MAX_HEAD);
+    let mut line = String::new();
+    head.read_line(&mut line)?;
+    if line.split_whitespace().nth(1) != Some("200") {
+        return Err(invalid());
+    }
+    let mut length = None;
+    loop {
+        line.clear();
+        if head.read_line(&mut line)? == 0 {
+            return Err(invalid());
+        }
+        if line.trim_end().is_empty() {
+            return length.ok_or_else(invalid);
+        }
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse().ok();
+        }
     }
 }
 
@@ -280,7 +329,11 @@ fn hello(shared: &Shared, conn: &mut dyn Connection) -> Result<(), Greeting> {
         device_time: shared.now(),
     })?;
     match expect(conn, GREETING)? {
-        ServerMessage::Hello { .. } => Ok(()),
+        ServerMessage::Hello { .. } => {
+            // Every connection offers again what there is then.
+            shared.lock().session.update = None;
+            Ok(())
+        }
         ServerMessage::Error { code } => Err(Greeting::Refused(code)),
         _ => Err(Greeting::Protocol),
     }
@@ -664,7 +717,7 @@ fn handle(shared: &Shared, message: ServerMessage, asked: &mut usize) -> Next {
         ServerMessage::SoldOut { .. } => inner.touch(&[Topic::Menu]),
         ServerMessage::UpdateOffered { app_version, url } => {
             inner.session.update = Some((app_version, url));
-            inner.touch(&[Topic::Session]);
+            inner.touch(&[Topic::Session, Topic::Connection]);
         }
         ServerMessage::RoleChanged { role } => {
             if answered(&mut inner, asked) {

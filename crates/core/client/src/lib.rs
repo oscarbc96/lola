@@ -19,7 +19,7 @@ pub mod views;
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     io,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -541,6 +541,7 @@ impl Shared {
 pub struct Client {
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
+    dir: PathBuf,
 }
 
 impl Client {
@@ -600,6 +601,7 @@ impl Client {
         Ok(Self {
             shared,
             thread: Some(thread),
+            dir: dir.to_owned(),
         })
     }
 

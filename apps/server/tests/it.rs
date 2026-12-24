@@ -1,5 +1,6 @@
 //! One integration test binary: add new files here as modules.
 
+mod backup;
 mod client;
 mod clocks;
 mod commands;

@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+# Never deletes /var/lib/lola, not even on purge: it is the data of the house.
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+fi
+exit 0

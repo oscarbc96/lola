@@ -32,7 +32,19 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Serve the devices of the house
-    Serveix,
+    Serveix {
+        /// A folder of a USB drive where every backup is also copied
+        #[arg(long)]
+        usb: Option<PathBuf>,
+        /// Where the `lola-<version>.apk` files to offer to the devices are
+        #[arg(long, default_value = "/usr/share/lola/apk")]
+        apk: PathBuf,
+    },
+    /// Put a backup back, with the server stopped
+    Restaura {
+        /// A file of the folder `backups` of the data
+        fitxer: PathBuf,
+    },
     /// Print a QR that links one administration device
     VinculaAdmin {
         /// Name of the wifi to put in the QR; its password is read from the
@@ -52,7 +64,8 @@ fn main() -> ExitCode {
         .init();
     let listen = SocketAddr::from((Ipv4Addr::UNSPECIFIED, cli.port));
     let done = match cli.command {
-        Command::Serveix => serve(cli.dades, listen, cli.adreca),
+        Command::Serveix { usb, apk } => serve(cli.dades, listen, cli.adreca, usb, apk),
+        Command::Restaura { fitxer } => restore_backup(&cli.dades, &fitxer),
         Command::VinculaAdmin { wifi } => {
             let address = cli.adreca.unwrap_or_else(|| local_address(listen));
             print_pairing(&cli.dades, &address, wifi.as_deref())
@@ -67,12 +80,20 @@ fn main() -> ExitCode {
     }
 }
 
-fn serve(data: PathBuf, listen: SocketAddr, address: Option<String>) -> Result<(), Box<dyn Error>> {
+fn serve(
+    data: PathBuf,
+    listen: SocketAddr,
+    address: Option<String>,
+    backup_usb: Option<PathBuf>,
+    apk_dir: PathBuf,
+) -> Result<(), Box<dyn Error>> {
     let server = Server::bind(Config {
         data,
         listen,
         address,
         clocks: Clocks::default(),
+        backup_usb,
+        apk_dir: Some(apk_dir),
     })?;
     // Without it everything works but finding the server at a new address.
     let _announcement = Announcement::start(server.addr().port(), server.fingerprint())
@@ -82,6 +103,12 @@ fn serve(data: PathBuf, listen: SocketAddr, address: Option<String>) -> Result<(
         let shutdown = shutdown()?;
         server.run(shutdown).await
     })?;
+    Ok(())
+}
+
+fn restore_backup(data: &Path, file: &Path) -> Result<(), Box<dyn Error>> {
+    server::restore(&data.join("lola.db"), file)?;
+    println!("Restored. Start the server again.");
     Ok(())
 }
 

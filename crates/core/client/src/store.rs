@@ -43,6 +43,8 @@ pub(crate) struct Loaded {
     pub pairing: Option<Pairing>,
     pub saved: Saved,
     pub seq: Option<u64>,
+    /// The history of the server the confirmed copy belongs to.
+    pub epoch: Option<String>,
     pub confirmed: State,
     pub queue: Vec<Entry>,
     pub problems: Vec<Problem>,
@@ -145,6 +147,7 @@ impl Store {
             pairing: self.get("pairing")?,
             saved: self.get("session")?.unwrap_or_default(),
             seq,
+            epoch: self.get("epoch")?,
             confirmed,
             queue,
             problems,
@@ -167,6 +170,12 @@ impl Store {
             params![i64::try_from(seq).unwrap_or(i64::MAX), json(state)?],
         )?;
         Ok(())
+    }
+
+    /// Written after the copy it names: stopped in between, the device only
+    /// takes one snapshot more.
+    pub fn save_epoch(&self, epoch: &str) -> Result<(), Error> {
+        self.put("epoch", &epoch)
     }
 
     pub fn push(&self, entry: &Entry) -> Result<(), Error> {

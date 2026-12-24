@@ -20,6 +20,7 @@ pub(crate) const DATABASE: &str = "lola.db";
 const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_init.sql"),
     include_str!("migrations/0002_access.sql"),
+    include_str!("migrations/0003_meta.sql"),
 ];
 
 /// A connection that writes: one for the commands and one for the devices, each
@@ -47,8 +48,30 @@ impl Store {
         sqlite::create_private_file(path)?;
         let mut conn = Connection::open(path)?;
         sqlite::apply_writer_pragmas(&conn)?;
+        // A copy first: if the new version cannot start, this is the way back.
+        let found: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        if (1..MIGRATIONS.len() as i64).contains(&found) {
+            crate::backup::before(
+                path,
+                &format!("before-migration-{found}"),
+                crate::engine::system_time(),
+            )?;
+        }
         sqlite::migrate(&mut conn, MIGRATIONS)?;
+        conn.execute(
+            "INSERT OR IGNORE INTO meta (key, value) VALUES ('epoch', ?1)",
+            [crate::secrets::hex(&crate::secrets::random::<16>()?)],
+        )?;
         Ok(Self { conn })
+    }
+
+    /// The id of this history of events: new after a restore.
+    pub fn epoch(&self) -> Result<String, Error> {
+        Ok(self
+            .conn
+            .query_row("SELECT value FROM meta WHERE key = 'epoch'", [], |row| {
+                row.get(0)
+            })?)
     }
 
     /// The last event and the state after it, without the sittings closed

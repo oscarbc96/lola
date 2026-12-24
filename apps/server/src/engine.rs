@@ -84,6 +84,7 @@ pub struct Engine {
     live: Arc<RwLock<Live>>,
     reader: Mutex<Connection>,
     feed: broadcast::Sender<Batch>,
+    epoch: String,
 }
 
 impl Engine {
@@ -103,6 +104,7 @@ impl Engine {
         let now = clock();
         let since = Timestamp(now.0.saturating_sub(KEEP));
         let (seq, state) = store.load(since)?;
+        let epoch = store.epoch()?;
         let live = Arc::new(RwLock::new(Live {
             seq,
             state: Arc::new(state),
@@ -133,6 +135,7 @@ impl Engine {
             live,
             reader: Mutex::new(reader),
             feed,
+            epoch,
         })
     }
 
@@ -164,6 +167,12 @@ impl Engine {
                 self.snapshot()
             }
         }
+    }
+
+    /// The id of the history these events belong to. A restored backup has
+    /// another one: a device that knows events of the old one needs a snapshot.
+    pub fn epoch(&self) -> &str {
+        &self.epoch
     }
 
     /// Everything, for a device that knows nothing yet.

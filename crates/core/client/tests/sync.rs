@@ -5,6 +5,7 @@ use std::time::Duration;
 use client::{ActResult, Action, LinkState, PairError, Refusal, SendState, views};
 use domain::{Release, Role, SittingId, Station, TableId, UnitState};
 use protocol::Secret;
+use server::{Backups, restore};
 
 use crate::support::{ANNA, BEER, BERTA, House, PIN, Phone, STEAK, T1, eventually, units_at};
 
@@ -308,4 +309,46 @@ fn reopened_after_the_march_went_out_counts_once() {
         .filter(|unit| unit.state == UnitState::ToPrepare)
         .count();
     assert_eq!(out, 1);
+}
+
+/// After a restore the events have the same numbers and another history.
+#[test]
+fn after_a_restore_the_copy_is_taken_again() {
+    let mut house = House::new();
+    let admin = house.admin();
+    let waiter = Phone::waiter(&admin, ANNA);
+    let berta = Phone::waiter(&admin, BERTA);
+    waiter.idle();
+    berta.idle();
+    // The server makes a backup as it stops. It is put aside: the next stop
+    // could write over it.
+    house.stop();
+    let kept = tempfile::tempdir().unwrap();
+    let file = kept.path().join("backup.db");
+    let newest = Backups::new(&house.database(), None).newest().unwrap();
+    std::fs::copy(newest, &file).unwrap();
+    house.restart();
+
+    // This order is after the backup: the restore loses it.
+    waiter.order(T1, &[STEAK]);
+    waiter.idle();
+    eventually("the copy has it", || waiter.state() == admin.state());
+    waiter.offline();
+    house.stop();
+    restore(&house.database(), &file).unwrap();
+    house.restart();
+
+    eventually("back without it", || {
+        served_units(&admin, T1) == 0 && served_units(&berta, T1) == 0
+    });
+    // Enough to pass the number the first device has.
+    for _ in 0..5 {
+        berta.order(T1, &[BEER]);
+        berta.idle();
+    }
+    eventually("all five", || served_units(&admin, T1) == 5);
+
+    waiter.gate.open();
+    waiter.idle();
+    eventually("the same state", || waiter.state() == admin.state());
 }

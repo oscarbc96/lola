@@ -1,0 +1,10 @@
+Package: lola-server
+Version: @VERSION@
+Section: misc
+Priority: optional
+Architecture: amd64
+Depends: adduser, util-linux
+Maintainer: Lola <noreply@users.noreply.github.com>
+Description: Server of Lola
+ The server of the restaurant app: keeps the orders, the bills and the
+ backups on the local network. Starts with the machine.

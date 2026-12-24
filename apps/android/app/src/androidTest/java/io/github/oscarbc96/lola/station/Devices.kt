@@ -16,6 +16,7 @@ import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.core.Station
 import io.github.oscarbc96.lola.core.Table
 import io.github.oscarbc96.lola.core.TableKind
+import android.os.ParcelFileDescriptor
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
@@ -55,7 +56,6 @@ internal object Devices {
         core("admin").also { admin ->
             admin.pairTyped(SERVER, code, "Test admin")
             online(admin)
-            admin.ok(Action.UpsertTable(Table(BAR_TABLE, "Barra", TableKind.BAR, 36u)))
             admin.article(CROQUETTES, "Croquetes", Station.KITCHEN, Course.STARTERS)
             admin.article(STEAK, "Entrecot", Station.KITCHEN, Course.MAINS)
             admin.article(CAKE, "Pastís", Station.KITCHEN, Course.DESSERTS, listOf(Allergen.GLUTEN))
@@ -63,6 +63,14 @@ internal object Devices {
             eventually("the menu is saved") { admin.connection().sending == 0u }
         }
     }
+
+    private val bar by lazy {
+        admin.ok(Action.UpsertTable(Table(BAR_TABLE, "Barra", TableKind.BAR, 36u)))
+        eventually("the bar table is saved") { admin.connection().sending == 0u }
+    }
+
+    /** The demo house has no bar table: most bar tests add it. */
+    fun barTable() = bar
 
     val waiter: LolaCore by lazy {
         core("waiter").also { waiter ->
@@ -136,4 +144,14 @@ internal fun LolaCore.order(table: String, vararg articles: String, release: Rel
     for (article in articles) ok(Action.DraftAdd(table, article, emptyList(), emptyList(), ""))
     ok(Action.SendDraft(table, release))
     eventually("the order is saved") { connection().sending == 0u }
+}
+
+/** Cuts or restores the network of the device, the app and the test devices alike. */
+internal fun network(on: Boolean) {
+    val word = if (on) "enable" else "disable"
+    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+    for (radio in listOf("wifi", "data")) {
+        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("svc $radio $word"))
+            .use { it.readBytes() }
+    }
 }

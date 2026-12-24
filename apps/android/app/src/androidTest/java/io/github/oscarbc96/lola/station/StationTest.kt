@@ -1,5 +1,8 @@
 package io.github.oscarbc96.lola.station
 
+import org.junit.Assert.assertEquals
+import io.github.oscarbc96.lola.core.Split
+import io.github.oscarbc96.lola.core.LinkState
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -174,6 +177,7 @@ class StationTest {
 
     @Test
     fun theBarTapsOnceAndChargesWhatIsPending() {
+        Devices.barTable()
         open(Role.BAR)
         Devices.waiter.order(id(11), BEER)
         wait(line("11", "Canya"))
@@ -193,6 +197,7 @@ class StationTest {
 
     @Test
     fun theBarTakesAnOrderForTheBarTable() {
+        Devices.barTable()
         open(Role.BAR)
         tap(hasTestTag("bar-order-open"))
         wait(hasTestTag("bar-order"))
@@ -204,5 +209,122 @@ class StationTest {
         wait(ticket("Barra"))
         compose.onAllNodesWithTag("line")
         assertTrue(Devices.waiter.station(Station.BAR).tickets.any { it.tableName == "Barra" })
+    }
+
+    @Test
+    fun undoingAChargeTakesBackOnlyItsPayment() {
+        open(Role.BAR)
+        Devices.waiter.order(id(12), BEER, BEER)
+        val sitting = Devices.waiter.table(id(12))!!.sitting!!
+        // One part paid before.
+        Devices.waiter.ok(Action.Pay(sitting, Split.Equal(2u)))
+        fun pending() = Devices.waiter.pending().tables.singleOrNull { it.tableName == "12" }
+        eventually("part paid") { pending()?.paid == 500L }
+
+        wait(hasTestTag("pending-12"))
+        tap(hasTestTag("pending-12"))
+        wait(hasTestTag("pending-close"))
+        compose.onNodeWithTag("pending-close").performScrollTo()
+        compose.screenshot("17-bar-pending")
+        tap(hasTestTag("pending-close"))
+        wait(hasTestTag("pending-confirm"))
+        compose.onNodeWithTag("pending-confirm").performClick()
+        eventually("closed") { Devices.waiter.table(id(12))!!.sitting == null }
+        wait(hasTestTag("pending-undo"))
+        compose.onNodeWithTag("pending-undo").performScrollTo()
+        compose.screenshot("18-bar-undo")
+
+        // Without the server nothing is taken back, and it can be tried again.
+        network(false)
+        try {
+            wait(hasTestTag("banner"))
+            tap(hasTestTag("pending-undo"))
+            compose.waitForIdle()
+            compose.onNodeWithTag("pending-undo").assertExists()
+        } finally {
+            network(true)
+        }
+        gone(hasTestTag("banner"))
+        eventually("the waiter is back") { Devices.waiter.connection().link == LinkState.ONLINE }
+        assertEquals(null, Devices.waiter.table(id(12))!!.sitting)
+
+        tap(hasTestTag("pending-undo"))
+        eventually("open with the first part") { pending()?.let { it.paid == 500L && it.due == 500L } == true }
+    }
+
+    @Test
+    fun aCookingLineMarchedMovedAndCancelledTicketsShow() {
+        open(Role.KITCHEN)
+        Devices.waiter.order(id(13), STEAK)
+        wait(line("13", "Entrecot"))
+        tap(line("13", "Entrecot"))
+        wait(line("13", "Entrecot") and hasText("Preparant", substring = true))
+
+        Devices.waiter.order(id(14), STEAK, CAKE, release = Release.ALL)
+        wait(ticket("14"))
+        val table = Devices.waiter.table(id(14))!!
+        val units = table.now + table.sections.flatMap { it.units }
+        Devices.waiter.ok(Action.CancelUnit(table.sitting!!, units.first { it.name == "Pastís" }.unit))
+        wait(hasText("Vist, anul·lat") and hasAnyAncestor(ticket("14")))
+
+        Devices.waiter.order(id(15), CROQUETTES, STEAK)
+        val moving = Devices.waiter.table(id(15))!!
+        val croquettes = (moving.now + moving.sections.flatMap { it.units }).first { it.name == "Croquetes" }
+        Devices.waiter.ok(Action.MoveUnit(moving.sitting!!, croquettes.unit, moving.sections.last().id))
+
+        Devices.waiter.order(id(16), STEAK, release = Release.HOLD)
+        val held = Devices.waiter.table(id(16))!!
+        Devices.waiter.ok(Action.March(held.sitting!!, held.sections.first().id))
+        wait(hasText("Marxen", substring = true) and hasAnyAncestor(ticket("16")))
+        wait(hasText("passa de", substring = true))
+        compose.onNode(ticket("13")).performScrollTo()
+        compose.screenshot("19-kitchen-states")
+        compose.onNode(ticket("16")).performScrollTo()
+        compose.screenshot("20-kitchen-marched")
+
+        tap(hasText("Vist, anul·lat") and hasAnyAncestor(ticket("14")))
+        gone(hasText("Vist, anul·lat"))
+    }
+
+    @Test
+    fun fewLeftDoesNotLookSoldOut() {
+        open(Role.KITCHEN)
+        Devices.waiter.ok(Action.SetSoldOut(CAKE, Availability.Left(3u)))
+        Devices.waiter.ok(Action.SetSoldOut(CROQUETTES, Availability.SoldOut))
+        wait(hasTestTag("restock-$CROQUETTES"))
+        compose.screenshot("21-station-few-left")
+        tap(hasTestTag("sold-out-open"))
+        wait(hasTestTag("sold-out-screen"))
+        compose.screenshot("22-sold-out-states")
+        Devices.waiter.ok(Action.SetSoldOut(CAKE, Availability.Available))
+        Devices.waiter.ok(Action.SetSoldOut(CROQUETTES, Availability.Available))
+        eventually("restocked") { Devices.waiter.connection().sending == 0u }
+    }
+
+    @Test
+    fun lateOrdersSayWhenAndAnOldReadyCardTurnsAmber() {
+        open(Role.KITCHEN)
+        Devices.waiter.order(id(17), CAKE)
+        wait(ticket("17"))
+        tap(hasText("Tot preparat") and hasAnyAncestor(ticket("17")))
+        wait(hasTestTag("ready-17"))
+        val ready = System.currentTimeMillis()
+
+        // An order taken without the server, sent more than two minutes later.
+        network(false)
+        try {
+            eventually("offline") { Devices.waiter.connection().link != LinkState.ONLINE }
+            Devices.waiter.ok(Action.DraftAdd(id(18), STEAK, emptyList(), emptyList(), ""))
+            Devices.waiter.ok(Action.SendDraft(id(18), Release.ALL))
+            Thread.sleep(130_000)
+        } finally {
+            network(true)
+        }
+        wait(hasTestTag("late") and hasAnyAncestor(ticket("18")))
+
+        Thread.sleep((ready + 260_000 - System.currentTimeMillis()).coerceAtLeast(0))
+        compose.waitUntilAtLeastOneExists(hasTestTag("stale-17"), 60_000)
+        compose.onNodeWithTag("stale-17").performScrollTo()
+        compose.screenshot("23-ready-and-late")
     }
 }

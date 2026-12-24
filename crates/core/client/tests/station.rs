@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use client::{Action, AlertKind, PendingState, views};
+use client::{ActResult, Action, AlertKind, LinkState, PendingState, Refusal, views};
 use domain::{
     Allergen, Article, ArticleId, Availability, Cents, Command, Course, Presence, Release, Role,
     Station, UnitState,
@@ -213,4 +213,137 @@ fn the_bar_sees_what_is_left_to_charge() {
     bar.ok(Action::CloseSitting { sitting });
     bar.idle();
     eventually("closed", || pending(&bar).is_empty());
+}
+
+fn bar_phone(admin: &Phone) -> Phone {
+    let bar = Phone::new();
+    bar.client
+        .pair_with(&admin.pairing(Role::Bar), "Bar")
+        .unwrap();
+    bar.idle();
+    bar
+}
+
+#[test]
+fn undoing_a_charge_undoes_only_the_payment_it_made() {
+    let Stations {
+        admin,
+        waiter,
+        _house,
+        ..
+    } = stations();
+    let bar = bar_phone(&admin);
+    waiter.send(T1, &[BEER, BEER], Release::First);
+    waiter.idle();
+    let pending = || bar.look(views::pending).tables;
+    eventually("the bar has it", || pending().len() == 1);
+    let sitting = pending()[0].sitting;
+    bar.ok(Action::Pay {
+        sitting,
+        split: domain::Split::Equal { parts: 2 },
+    });
+    bar.ok(Action::Charge { sitting });
+    bar.idle();
+    eventually("closed", || pending().is_empty());
+
+    // Without the server nothing is taken back.
+    bar.offline();
+    assert_eq!(
+        bar.act(Action::UndoCharge { sitting }),
+        ActResult::Refused(Refusal::Offline)
+    );
+    assert!(pending().is_empty());
+
+    bar.gate.open();
+    eventually("online again", || bar.link() == LinkState::Online);
+    bar.ok(Action::UndoCharge { sitting });
+    bar.idle();
+    eventually("open again", || pending().len() == 1);
+    eventually("the first part stays", || {
+        let table = &pending()[0];
+        (table.paid, table.due) == (Cents(500), Cents(500))
+    });
+}
+
+#[test]
+fn ready_is_absolute_so_a_second_press_does_nothing() {
+    let Stations {
+        waiter,
+        kitchen,
+        _house,
+        ..
+    } = stations();
+    waiter.send(T1, &[STEAK, STEAK], Release::First);
+    waiter.idle();
+    eventually("the kitchen has it", || {
+        kitchen_view(&kitchen).tickets.len() == 1
+    });
+    let ticket = kitchen_view(&kitchen).tickets[0].clone();
+    let ready = Action::Ready {
+        sitting: ticket.sitting,
+        units: ticket.finish.clone(),
+    };
+    kitchen.ok(ready.clone());
+    assert_eq!(kitchen.act(ready), ActResult::Done);
+    kitchen.idle();
+    let view = kitchen_view(&kitchen);
+    assert!(view.tickets.is_empty());
+    assert_eq!(view.ready[0].lines[0].units.len(), 2);
+    assert_eq!(view.ready[0].lines[0].state, UnitState::Ready);
+    assert!(!view.ready[0].stale);
+
+    kitchen
+        .skew
+        .store(300_000, std::sync::atomic::Ordering::SeqCst);
+    let view = kitchen_view(&kitchen);
+    assert_eq!(view.ready[0].minutes, 5);
+    assert!(view.ready[0].stale);
+}
+
+#[test]
+fn a_march_and_a_cancellation_mark_the_ticket() {
+    let Stations {
+        waiter,
+        kitchen,
+        _house,
+        ..
+    } = stations();
+    waiter.send(T1, &[STEAK], Release::Hold);
+    waiter.idle();
+    eventually("waiting", || kitchen_view(&kitchen).upcoming.len() == 1);
+    let (sitting, section, unit) = waiter.look(|look| {
+        let view = views::table(look, T1).unwrap();
+        (
+            view.sitting.unwrap(),
+            view.sections[0].id,
+            view.sections[0].units[0].id,
+        )
+    });
+    waiter.ok(Action::March { sitting, section });
+    waiter.idle();
+    eventually("marched", || kitchen_view(&kitchen).tickets.len() == 1);
+    assert_eq!(
+        kitchen_view(&kitchen).tickets[0].marched,
+        Some(Course::Mains)
+    );
+    assert!(kitchen_view(&kitchen).tickets[0].cancelled.is_empty());
+
+    kitchen.ok(Action::Tap { sitting, unit });
+    kitchen.idle();
+    assert_eq!(kitchen_view(&kitchen).tickets[0].marched, None);
+    waiter.ok(Action::CancelUnit { sitting, unit });
+    waiter.idle();
+    // The ticket stays, struck through, until somebody has seen it.
+    eventually("cancelled", || {
+        let view = kitchen_view(&kitchen);
+        view.tickets.len() == 1 && !view.tickets[0].cancelled.is_empty()
+    });
+    let ticket = kitchen_view(&kitchen).tickets[0].clone();
+    assert_eq!(ticket.lines[0].state, UnitState::Cancelled);
+    assert!(ticket.finish.is_empty());
+    for notice in ticket.cancelled {
+        kitchen.ok(Action::AcknowledgeNotice { notice });
+    }
+    kitchen.idle();
+    eventually("gone", || kitchen_view(&kitchen).tickets.is_empty());
 }

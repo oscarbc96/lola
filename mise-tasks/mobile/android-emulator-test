@@ -88,5 +88,5 @@ while [ ! -s "$work/station-code" ]; do
   sleep 1
   waited=$((waited + 1))
 done
-instrument -e class "$package.station.ArrivalsTest,$package.station.StationTest" \
+instrument -e class "$package.station.ArrivalsTest,$package.station.BarWithoutTableTest,$package.station.StationTest" \
   -e lolaCode "$(cat "$work/station-code")"

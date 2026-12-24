@@ -18,4 +18,14 @@ class ArrivalsTest {
         assertFalse(arrivals.arrived(setOf("b", "c")))
         assertFalse(arrivals.arrived(setOf("b", "c")))
     }
+
+    @Test
+    fun soundsAgainForAnOrderThatCameBack() {
+        val arrivals = Arrivals()
+        arrivals.arrived(emptySet())
+        assertTrue(arrivals.arrived(setOf("a")))
+        // A march undone, and marched again.
+        assertFalse(arrivals.arrived(emptySet()))
+        assertTrue(arrivals.arrived(setOf("a")))
+    }
 }

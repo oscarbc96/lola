@@ -31,6 +31,18 @@ time-days-ago =
 # unused-ok: error-invalid-pin error-too-many-attempts error-no-shift
 # unused-ok: error-no-admin-session error-forbidden error-storage-full
 # unused-ok: error-internal
+# unused-ok: send review review-count review-title review-add add add-priced remove-one add-one
+# unused-ok: close save done next menu-tab note-hint notes required missing-choice without
+# unused-ok: remove-hint hint-choose hint-options sold-out available-again left
+# unused-ok: search search-hint search-empty special special-what special-price
+# unused-ok: special-bad-price station-kitchen station-bar allergies allergies-title
+# unused-ok: allergies-bar allergies-change allergies-none clash-contains clash-traces
+# unused-ok: clash-unknown allergen-gluten allergen-crustaceans allergen-eggs allergen-fish
+# unused-ok: allergen-peanuts allergen-soybeans allergen-milk allergen-nuts allergen-celery
+# unused-ok: allergen-mustard allergen-sesame allergen-sulphites allergen-lupin
+# unused-ok: allergen-molluscs menu-diner menu-diner-add menu-same menu-choose menu-half
+# unused-ok: menu-full menu-starter menu-main menu-dessert menu-drink repeat-round edit-round
+# unused-ok: move-table move-to move-none
 # (the app and the bridge choose these at run time)
 money = €{ $amount }
 table-free = Free
@@ -106,7 +118,6 @@ save = Save
 done = Done
 next = Next
 menu-tab = Menu
-note = Note
 note-hint = Note for the kitchen
 notes = Notes
 required = Required
@@ -118,7 +129,6 @@ hint-options = options
 sold-out = Sold out
 available-again = Available again
 left = { $count } left
-unreviewed = Not reviewed
 search = Search
 search-hint = Two letters are enough
 search-empty = Nothing found
@@ -165,5 +175,3 @@ edit-round = Edit
 move-table = Move table
 move-to = Table { $name }
 move-none = There is no free table.
-unsent-tag = Unsent
-special-tag = Special

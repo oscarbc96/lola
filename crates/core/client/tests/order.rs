@@ -10,7 +10,7 @@ use domain::{
 };
 use uuid::Uuid;
 
-use crate::support::{BEER, House, Phone, STEAK, T1, T2, article, table_named};
+use crate::support::{ANNA, BEER, House, Phone, STEAK, T1, T2, article, table_named};
 
 const BREAD: ArticleId = ArticleId(Uuid::from_u128(20));
 const ONION: ComponentId = ComponentId(Uuid::from_u128(1));
@@ -62,8 +62,12 @@ fn restaurant(house: &House) -> Phone {
             })
             .to_vec(),
     })));
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Inside,
+    ))));
     admin.idle();
-    admin
+    Phone::waiter(&admin, ANNA)
 }
 
 fn done(phone: &Phone, action: Action) {
@@ -106,9 +110,9 @@ fn draft_names(phone: &Phone) -> Vec<String> {
 #[test]
 fn search_needs_no_accents_and_matches_the_start_of_words() {
     let house = House::new();
-    let admin = restaurant(&house);
+    let phone = restaurant(&house);
     let found = |query: &str| {
-        admin
+        phone
             .look(|look| views::search(look, T1, query))
             .into_iter()
             .map(|tile| tile.id)
@@ -123,8 +127,8 @@ fn search_needs_no_accents_and_matches_the_start_of_words() {
 #[test]
 fn tiles_carry_what_their_options_need() {
     let house = House::new();
-    let admin = restaurant(&house);
-    let menu = admin.look(|look| views::menu(look, T1));
+    let phone = restaurant(&house);
+    let menu = phone.look(|look| views::menu(look, T1));
     let bread = menu
         .categories
         .iter()
@@ -139,19 +143,19 @@ fn tiles_carry_what_their_options_need() {
     assert_eq!(bread.components[0].id, ONION);
     let dish = &menu.menus[0].dishes[1];
     assert_eq!(dish.variations[0].name, "Bread");
-    add(&admin, BREAD);
-    let draft = admin.look(|look| views::draft(look, T1));
+    add(&phone, BREAD);
+    let draft = phone.look(|look| views::draft(look, T1));
     assert_eq!(draft.lines[0].article, Some(BREAD));
 }
 
 #[test]
 fn a_round_is_sent_again_or_opened_to_edit() {
     let house = House::new();
-    let admin = restaurant(&house);
-    add(&admin, BEER);
-    add(&admin, BEER);
-    add(&admin, STEAK);
-    send(&admin);
+    let phone = restaurant(&house);
+    add(&phone, BEER);
+    add(&phone, BEER);
+    add(&phone, STEAK);
+    send(&phone);
     let round = |phone: &Phone| {
         phone
             .look(|look| views::table(look, T1))
@@ -161,24 +165,24 @@ fn a_round_is_sent_again_or_opened_to_edit() {
             .map(|line| (line.name, line.count))
             .collect::<Vec<_>>()
     };
-    assert_eq!(round(&admin), [("Beer".to_owned(), 2)]);
+    assert_eq!(round(&phone), [("Beer".to_owned(), 2)]);
 
     // Something half written stays as it is.
-    add(&admin, STEAK);
-    done(&admin, Action::RepeatRound { table: T1 });
-    admin.idle();
-    assert_eq!(draft_names(&admin), ["Steak"]);
-    let now = admin.look(|look| views::table(look, T1)).unwrap().now;
+    add(&phone, STEAK);
+    done(&phone, Action::RepeatRound { table: T1 });
+    phone.idle();
+    assert_eq!(draft_names(&phone), ["Steak"]);
+    let now = phone.look(|look| views::table(look, T1)).unwrap().now;
     assert_eq!(now.iter().filter(|unit| unit.name == "Beer").count(), 4);
 
-    done(&admin, Action::DraftRepeat { table: T1 });
-    assert_eq!(draft_names(&admin), ["Steak", "Beer", "Beer"]);
+    done(&phone, Action::DraftRepeat { table: T1 });
+    assert_eq!(draft_names(&phone), ["Steak", "Beer", "Beer"]);
 }
 
 #[test]
 fn a_menu_keeps_its_price_without_its_first_dish_and_copies_to_the_next() {
     let house = House::new();
-    let admin = restaurant(&house);
+    let phone = restaurant(&house);
     let dish = |person, article| Action::DraftAddMenuDish {
         table: T1,
         menu: MENU,
@@ -187,30 +191,30 @@ fn a_menu_keeps_its_price_without_its_first_dish_and_copies_to_the_next() {
         choices: Vec::new(),
         removed: Vec::new(),
     };
-    done(&admin, dish(None, BREAD));
-    let first = admin.look(|look| views::draft(look, T1)).lines[0].unit;
-    done(&admin, dish(Some(first), STEAK));
-    let draft = admin.look(|look| views::draft(look, T1));
+    done(&phone, dish(None, BREAD));
+    let first = phone.look(|look| views::draft(look, T1)).lines[0].unit;
+    done(&phone, dish(Some(first), STEAK));
+    let draft = phone.look(|look| views::draft(look, T1));
     assert_eq!(draft.total, Cents(1800));
     assert_eq!(draft.lines[0].half, Some(false));
 
     done(
-        &admin,
+        &phone,
         Action::DraftCopyPerson {
             table: T1,
             person: first,
         },
     );
-    assert_eq!(admin.look(|look| views::draft(look, T1)).total, Cents(3600));
+    assert_eq!(phone.look(|look| views::draft(look, T1)).total, Cents(3600));
 
     done(
-        &admin,
+        &phone,
         Action::DraftRemove {
             table: T1,
             unit: first,
         },
     );
-    let draft = admin.look(|look| views::draft(look, T1));
+    let draft = phone.look(|look| views::draft(look, T1));
     assert_eq!(draft.total, Cents(1300 + 1800));
     assert_eq!(
         draft
@@ -225,34 +229,30 @@ fn a_menu_keeps_its_price_without_its_first_dish_and_copies_to_the_next() {
 #[test]
 fn a_line_is_written_once_more() {
     let house = House::new();
-    let admin = restaurant(&house);
-    add(&admin, BEER);
-    let unit = admin.look(|look| views::draft(look, T1)).lines[0].unit;
-    done(&admin, Action::DraftDuplicate { table: T1, unit });
-    assert_eq!(draft_names(&admin), ["Beer", "Beer"]);
+    let phone = restaurant(&house);
+    add(&phone, BEER);
+    let unit = phone.look(|look| views::draft(look, T1)).lines[0].unit;
+    done(&phone, Action::DraftDuplicate { table: T1, unit });
+    assert_eq!(draft_names(&phone), ["Beer", "Beer"]);
 }
 
 #[test]
 fn a_half_written_order_moves_with_its_table() {
     let house = House::new();
-    let admin = restaurant(&house);
-    admin.ok(Action::Admin(Command::UpsertTable(table_named(
-        T2,
-        TableKind::Inside,
-    ))));
-    add(&admin, BEER);
-    send(&admin);
-    add(&admin, STEAK);
-    let sitting = admin
+    let phone = restaurant(&house);
+    add(&phone, BEER);
+    send(&phone);
+    add(&phone, STEAK);
+    let sitting = phone
         .look(|look| views::table(look, T1))
         .unwrap()
         .sitting
         .unwrap();
 
-    done(&admin, Action::MoveSitting { sitting, table: T2 });
-    admin.idle();
+    done(&phone, Action::MoveSitting { sitting, table: T2 });
+    phone.idle();
 
-    assert!(draft_names(&admin).is_empty());
-    let moved = admin.look(|look| views::draft(look, T2));
+    assert!(draft_names(&phone).is_empty());
+    let moved = phone.look(|look| views::draft(look, T2));
     assert_eq!(moved.lines.len(), 1);
 }

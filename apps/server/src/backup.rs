@@ -20,7 +20,8 @@ const DAY: i64 = 24 * 60 * MINUTE;
 /// How long a backup is kept.
 pub const KEEP_DAYS: i64 = 30;
 
-/// How many copies made before a risky step are kept, of each kind.
+/// How many copies made before a risky step are kept, of each name: a migration
+/// of each schema has its own.
 const KEEP_COPIES: usize = 5;
 
 /// The hour of the night backup, local time.
@@ -191,26 +192,20 @@ fn path_text(path: &Path) -> Result<&str, Error> {
 }
 
 /// A copy before a risky step, named after it. Not kept by the 30 days rule:
-/// the newest [`KEEP_COPIES`] of each kind are.
+/// the newest [`KEEP_COPIES`] of each `why` are.
 pub(crate) fn before(database: &Path, why: &str, now: Timestamp) -> Result<(), Error> {
     let parent = database.parent().unwrap_or(Path::new("."));
     let dir = parent.join("backups");
     sqlite::create_private_dir(&dir)?;
     let name = format!("{why}-{}.db", stamp(now));
     online_copy(database, &dir.join(&name))?;
-    forget_copies(&dir, kind_of(why), &name);
+    forget_copies(&dir, why, &name);
     Ok(())
 }
 
-/// `before-migration-3` is of the kind `before-migration`.
-fn kind_of(why: &str) -> &str {
-    why.trim_end_matches(|c: char| c.is_ascii_digit())
-        .trim_end_matches('-')
-}
-
-/// Deletes the older copies of `kind` in `dir`. `made` stays, even if the clock
+/// Deletes the older copies of `why` in `dir`. `made` stays, even if the clock
 /// went back and it looks the oldest.
-fn forget_copies(dir: &Path, kind: &str, made: &str) {
+fn forget_copies(dir: &Path, why: &str, made: &str) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
@@ -218,8 +213,8 @@ fn forget_copies(dir: &Path, kind: &str, made: &str) {
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
-            let (why, stamp) = name.strip_suffix(".db")?.rsplit_once('-')?;
-            (kind_of(why) == kind && name != made).then(|| (stamp.to_owned(), entry.path()))
+            let (of, stamp) = name.strip_suffix(".db")?.rsplit_once('-')?;
+            (of == why && name != made).then(|| (stamp.to_owned(), entry.path()))
         })
         .collect();
     others.sort();
@@ -240,13 +235,18 @@ pub fn restore(database: &Path, file: &Path) -> Result<(), Error> {
 
     // Checked on a copy: a bad file never touches the database.
     let tmp = parent.join("restoring.tmp");
-    fs::copy(file, &tmp)?;
-    let prepared = prepare(&tmp);
-    if let Err(error) = prepared {
+    let done = replace(database, file, &tmp);
+    if done.is_err() {
+        // A whole copy of the data must not stay around.
         let _ = fs::remove_file(&tmp);
-        return Err(error);
     }
+    done
+}
 
+/// Puts `file` in the place of the database, by way of `tmp`.
+fn replace(database: &Path, file: &Path, tmp: &Path) -> Result<(), Error> {
+    fs::copy(file, tmp)?;
+    prepare(tmp)?;
     if database.exists() {
         before(database, "before-restore", crate::engine::system_time())?;
     }
@@ -255,7 +255,7 @@ pub fn restore(database: &Path, file: &Path) -> Result<(), Error> {
         name.push(extra);
         let _ = fs::remove_file(name);
     }
-    fs::rename(&tmp, database)?;
+    fs::rename(tmp, database)?;
     Ok(())
 }
 
@@ -431,18 +431,17 @@ mod tests {
         };
         let name = |why: &str, day: i64| format!("{why}-{}.db", stamp(Timestamp(day * DAY)));
 
-        // The schema version changes: still one kind.
-        for day in 10..17 {
-            let why = format!("before-migration-{}", day / 13);
-            before(&database, &why, Timestamp(day * DAY)).unwrap();
+        // The copy before the first update, then a later migration that fails
+        // and restarts many times: each schema number is its own kind.
+        before(&database, "before-migration-1", Timestamp(10 * DAY)).unwrap();
+        for day in 11..18 {
+            before(&database, "before-migration-2", Timestamp(day * DAY)).unwrap();
         }
         for day in 10..17 {
             before(&database, "before-restore", Timestamp(day * DAY)).unwrap();
         }
-        let mut kept: Vec<String> = (12..17)
-            .map(|day| name("before-migration-0", day))
-            .take(1)
-            .chain((13..17).map(|day| name("before-migration-1", day)))
+        let mut kept: Vec<String> = std::iter::once(name("before-migration-1", 10))
+            .chain((13..18).map(|day| name("before-migration-2", day)))
             .chain((12..17).map(|day| name("before-restore", day)))
             .collect();
         kept.sort();

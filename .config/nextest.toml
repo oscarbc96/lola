@@ -5,6 +5,11 @@
 [profile.default]
 slow-timeout = { period = "60s", terminate-after = 5 }
 
+# It measures how long a tap takes: other tests would take its disk and cores.
+[[profile.default.overrides]]
+filter = "package(client) & test(=speed::act_returns_without_network)"
+threads-required = "num-test-threads"
+
 # CI reports every failing test, not only the first.
 [profile.ci]
 fail-fast = false

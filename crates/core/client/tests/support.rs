@@ -210,6 +210,8 @@ struct GateInner {
     generation: AtomicU64,
     /// Incoming command results are dropped.
     swallow_answers: AtomicBool,
+    /// Incoming events are dropped.
+    swallow_events: AtomicBool,
     /// Incoming command results come twice.
     repeat_answers: AtomicBool,
     /// The connection breaks right after the next command goes out.
@@ -242,6 +244,10 @@ impl Gate {
 
     pub fn swallow_answers(&self, on: bool) {
         self.0.swallow_answers.store(on, SeqCst);
+    }
+
+    pub fn swallow_events(&self, on: bool) {
+        self.0.swallow_events.store(on, SeqCst);
     }
 
     pub fn repeat_answers(&self, on: bool) {
@@ -351,6 +357,11 @@ impl Connection for GateConnection {
             return Ok(Some(early));
         }
         let message = self.inner.recv(wait)?;
+        if matches!(message, Some(ServerMessage::Events { .. }))
+            && self.gate.0.swallow_events.load(SeqCst)
+        {
+            return Ok(None);
+        }
         if let Some(answer @ ServerMessage::CommandResult { id, .. }) = &message {
             if self.gate.0.swallow_answers.load(SeqCst) {
                 return Ok(None);

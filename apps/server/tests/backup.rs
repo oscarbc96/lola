@@ -70,6 +70,26 @@ fn restoring_changes_the_epoch_and_a_restart_does_not() {
 }
 
 #[test]
+fn a_failed_restore_leaves_no_temporary_file() {
+    let mut server = Server::new();
+    server.stop();
+    let data = server.path().parent().unwrap().to_owned();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let good = elsewhere.path().join("good.db");
+    fs::copy(server.path(), &good).unwrap();
+    // A file where the folder of the copies goes: the copy made before
+    // restoring cannot be written.
+    fs::write(data.join("backups"), b"in the way").unwrap();
+
+    restore(&server.path(), &good).unwrap_err();
+    let names = files(&data);
+    assert!(
+        !names.iter().any(|name| name.starts_with("restoring.tmp")),
+        "{names:?}"
+    );
+}
+
+#[test]
 fn a_backup_keeps_thirty_days() {
     let server = Server::new();
     let backups = Backups::new(&server.path(), None);
@@ -326,6 +346,24 @@ fn a_client_with_an_older_version_is_offered_the_apk() {
         matches!(devices, ServerMessage::Devices { .. }),
         "{devices:?}"
     );
+}
+
+#[test]
+fn the_apk_downloads_as_it_is() {
+    let apks = tempfile::tempdir().unwrap();
+    // Every byte value, and more than one TLS record.
+    let apk: Vec<u8> = (0..=u8::MAX).cycle().take(100_000).collect();
+    fs::write(apks.path().join("lola-0.1.0.apk"), b"an older one").unwrap();
+    fs::write(apks.path().join("lola-0.2.0.apk"), &apk).unwrap();
+    let mut house = House::new();
+    house.apk = Some(apks.path().to_owned());
+    house.restart();
+
+    let pairing = house.admin_pairing();
+    let (head, body) = https_get(house.addr(), &pairing.fingerprint, "/v1/app.apk");
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert_eq!(body.len(), apk.len());
+    assert!(body == apk, "other bytes");
 }
 
 #[test]

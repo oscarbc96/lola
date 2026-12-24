@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.oscarbc96.lola.theme.LolaLight
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.ui.ConnectionBanner
 
@@ -159,7 +158,7 @@ internal fun DigitCells(digits: String, count: Int, modifier: Modifier = Modifie
     }
 }
 
-/** How many digits of a PIN there are, without saying which. */
+/** How many digits of a PIN there are, without saying which. A long one adds its dots. */
 @Composable
 internal fun PinDots(length: Int, label: String) {
     val colors = LolaThemeTokens.colors
@@ -170,7 +169,7 @@ internal fun PinDots(length: Int, label: String) {
             .semantics { contentDescription = "$label $length" },
         horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
     ) {
-        repeat(LONGEST_PIN) { at ->
+        repeat(maxOf(SHORTEST_PIN, length)) { at ->
             Surface(
                 Modifier.size(18.dp).border(2.dp, colors.ink, CircleShape),
                 shape = CircleShape,
@@ -254,17 +253,4 @@ internal fun ChoiceCard(
         contentColor = if (chosen) colors.onPrimary else colors.ink,
         content = content,
     )
-}
-
-/** A short word in a corner of a card. */
-@Composable
-internal fun Tag(text: String) {
-    Surface(shape = RoundedCornerShape(8.dp), color = LolaThemeTokens.colors.amber, contentColor = LolaLight.ink) {
-        Text(
-            text,
-            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-        )
-    }
 }

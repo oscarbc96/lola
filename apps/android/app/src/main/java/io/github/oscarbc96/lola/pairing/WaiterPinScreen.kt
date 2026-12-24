@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,7 +76,7 @@ internal fun WaiterPinScreen(
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        Text(repository.text("who-pin"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(repository.text("who-pin"), Modifier.align(Alignment.CenterHorizontally), fontSize = 17.sp)
         key(chosen) {
             val entry = remember {
                 PinEntry { pin -> chosen?.let { repository.ask(Action.StartShift(it, pin)) } }

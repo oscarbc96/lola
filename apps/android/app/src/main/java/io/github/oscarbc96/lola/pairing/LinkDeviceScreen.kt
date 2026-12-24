@@ -1,15 +1,20 @@
 package io.github.oscarbc96.lola.pairing
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +47,9 @@ import io.github.oscarbc96.lola.core.PairingOffer
 import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 
+/** Small enough to see the code below it, big enough for the camera of an old phone. */
+private val QR_SIDE = 240.dp
+
 /** Administration shows the code that links another device. */
 @Composable
 internal fun LinkDeviceScreen(repository: LolaRepository, connection: ConnectionView, onRoles: () -> Unit) {
@@ -55,35 +63,63 @@ internal fun LinkDeviceScreen(repository: LolaRepository, connection: Connection
     }
     LinkPage(repository.text("link-title"), help = null, banner = connection.banner) {
         SmallButton(repository.text("who-change-role"), onRoles, Modifier.testTag("open-roles"))
-        Text(repository.text("link-role"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Role.entries.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { RoleChoice(repository, it, it == role, { role = it }, Modifier.weight(1f)) }
-            }
-        }
+        RolePicker(repository, role) { role = it }
         problem?.let { Problem(it) }
         session?.pairing?.takeIf { online && it.role == role }?.let { Offer(repository, it) }
         BigButton(repository.text("link-new"), { round++ }, enabled = online, quiet = true)
     }
 }
 
+/** What the new device will do: a list that drops down. */
 @Composable
-private fun RoleChoice(
-    repository: LolaRepository,
-    role: Role,
-    chosen: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier,
-) {
-    ChoiceCard(chosen, onClick, modifier.testTag("link-role-${role.name}")) {
-        Row(
-            Modifier.heightIn(min = 56.dp).padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(role.icon(), contentDescription = null, Modifier.size(22.dp))
-            Text(repository.text(role.nameId), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+private fun RolePicker(repository: LolaRepository, role: Role, onPick: (Role) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val colors = LolaThemeTokens.colors
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(repository.text("link-role"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Box {
+            Surface(
+                onClick = { open = true },
+                modifier = Modifier.fillMaxWidth().testTag("link-role"),
+                shape = RoundedCornerShape(8.dp),
+                color = colors.surface,
+                contentColor = colors.ink,
+                border = BorderStroke(1.dp, colors.onDisabled),
+            ) {
+                Row(
+                    Modifier.heightIn(min = 52.dp).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RoleName(repository, role, Modifier.weight(1f))
+                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+                }
+            }
+            DropdownMenu(open, onDismissRequest = { open = false }, containerColor = colors.surface) {
+                Role.entries.forEach {
+                    DropdownMenuItem(
+                        text = { RoleName(repository, it) },
+                        onClick = {
+                            open = false
+                            onPick(it)
+                        },
+                        modifier = Modifier.testTag("link-role-${it.name}"),
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun RoleName(repository: LolaRepository, role: Role, modifier: Modifier = Modifier) {
+    Row(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(role.icon(), contentDescription = null, Modifier.size(22.dp))
+        Text(repository.text(role.nameId), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -97,7 +133,9 @@ private fun Offer(repository: LolaRepository, offer: PairingOffer) {
         }
     }
     Text(repository.text("link-help"), Modifier.testTag("link-code"), fontSize = 17.sp, lineHeight = 23.sp)
-    QrPicture(offer.qr, repository.text("link-title"))
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        QrPicture(offer.qr, repository.text("link-title"))
+    }
     Surface(
         Modifier.fillMaxWidth(),
         RoundedCornerShape(14.dp),
@@ -108,7 +146,7 @@ private fun Offer(repository: LolaRepository, offer: PairingOffer) {
             Text(repository.text("link-no-camera"), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             scanned?.wifiName?.takeIf { it.isNotBlank() }?.let { Fact(repository.text("setup-wifi"), it) }
             scanned?.let { Fact(repository.text("pair-address"), it.server) }
-            Fact(repository.text("pair-code"), offer.code.chunked(4).joinToString(" "))
+            Fact(repository.text("pair-code"), offer.code.chunked(4).joinToString(" "), size = 30)
         }
     }
     Text(repository.text("link-warning"), Modifier.testTag("link-warning"), fontSize = 16.sp, lineHeight = 22.sp)
@@ -119,11 +157,11 @@ private fun Offer(repository: LolaRepository, offer: PairingOffer) {
 private fun QrPicture(text: String, label: String) {
     val modules = remember(text) { qrModules(text) }
     Surface(
-        Modifier.fillMaxWidth().aspectRatio(1f).semantics { contentDescription = label },
+        Modifier.semantics { contentDescription = label },
         RoundedCornerShape(20.dp),
         Color.White,
     ) {
-        Canvas(Modifier.padding(28.dp).aspectRatio(1f)) {
+        Canvas(Modifier.padding(16.dp).size(QR_SIDE)) {
             // Whole pixels: a seam between two squares confuses a camera.
             val side = (size.width / modules.size).toInt().toFloat()
             val margin = (size.width - side * modules.size) / 2

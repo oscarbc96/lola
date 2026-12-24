@@ -38,6 +38,7 @@ class PairAndSeeTablesTest {
 
         // The code of the demo house is one of administration.
         compose.waitForTag("link-code")
+        compose.tap("link-role")
         compose.tap("link-role-BAR")
         compose.waitUntil(60_000) { offer()?.role == Role.BAR }
         compose.waitForIdle()

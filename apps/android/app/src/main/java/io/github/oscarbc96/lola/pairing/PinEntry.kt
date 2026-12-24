@@ -3,7 +3,7 @@ package io.github.oscarbc96.lola.pairing
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-private const val SHORTEST_PIN = 4
+internal const val SHORTEST_PIN = 4
 internal const val LONGEST_PIN = 8
 
 /** What a PIN screen shows: how many digits, never which ones. */

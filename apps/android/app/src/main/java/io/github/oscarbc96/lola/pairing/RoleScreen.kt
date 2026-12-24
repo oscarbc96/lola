@@ -107,10 +107,12 @@ private fun RoleCard(repository: LolaRepository, role: Role, current: Boolean, o
                 Text(repository.text(role.nameId), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(repository.text("${role.nameId}-detail"), fontSize = 16.sp)
             }
-            when {
-                current -> Tag(repository.text("role-now"))
-                role == Role.ADMIN -> Tag(repository.text("role-with-pin"))
+            val tag = when {
+                current -> "role-now"
+                role == Role.ADMIN -> "role-with-pin"
+                else -> null
             }
+            tag?.let { Text(repository.text(it), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         }
     }
 }

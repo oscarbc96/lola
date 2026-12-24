@@ -9,11 +9,13 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +29,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -243,14 +244,11 @@ private fun SetupRow(name: String, detail: String, done: Boolean) {
             Surface(
                 Modifier.size(40.dp),
                 CircleShape,
-                if (done) colors.primary else colors.disabled,
-                if (done) colors.onPrimary else colors.onDisabled,
+                if (done) colors.primary else colors.surface,
+                if (done) colors.onPrimary else colors.ink,
+                border = BorderStroke(2.dp, if (done) colors.primary else colors.onDisabled),
             ) {
-                Icon(
-                    if (done) Icons.Filled.Check else Icons.Filled.MoreVert,
-                    contentDescription = null,
-                    Modifier.padding(8.dp),
-                )
+                if (done) Icon(Icons.Filled.Check, contentDescription = null, Modifier.padding(8.dp))
             }
             Column {
                 Text(name, fontSize = 16.sp)
@@ -315,12 +313,16 @@ private fun JoinWifi(
     }
 }
 
-/** A name and its value, big enough to copy by hand. */
+/** A name and its value, big enough to copy by hand: below the name when both do not fit. */
 @Composable
-internal fun Fact(name: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth()) {
-        Text(name, fontSize = 16.sp)
-        Text(value, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+internal fun Fact(name: String, value: String, size: Int = 19) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, Modifier.padding(end = 12.dp), fontSize = 17.sp)
+        Text(value, fontSize = size.sp, fontWeight = FontWeight.Bold)
     }
 }
 

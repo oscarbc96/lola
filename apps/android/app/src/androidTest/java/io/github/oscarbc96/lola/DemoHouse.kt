@@ -14,7 +14,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.oscarbc96.lola.core.ActResult
+import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.LolaCore
+import io.github.oscarbc96.lola.core.Release
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
@@ -55,6 +58,18 @@ internal object DemoHouse {
         while (app.resources.configuration.locales[0].language != locale) {
             check(System.currentTimeMillis() < end) { "the app does not speak $locale" }
             Thread.sleep(100)
+        }
+    }
+
+    /** The demo house numbers what it invents. */
+    fun id(n: Int) = "00000000-0000-0000-0000-%012x".format(n)
+
+    /** By the waiter of the shift, with or without the server. */
+    fun orderALemonade(table: Int) = runBlocking {
+        val add = Action.DraftAdd(id(table), id(1), emptyList(), emptyList(), "")
+        listOf(add, Action.SendDraft(id(table), Release.HOLD)).forEach {
+            val result = repository.act(it)
+            check(result !is ActResult.Refused) { "$result" }
         }
     }
 

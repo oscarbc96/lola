@@ -7,15 +7,12 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.LolaCore
-import io.github.oscarbc96.lola.core.Release
 import io.github.oscarbc96.lola.core.Station
 import io.github.oscarbc96.lola.core.UnitState
 import io.github.oscarbc96.lola.shift.READY_CHANNEL
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
@@ -43,7 +40,7 @@ class ReadyInBackgroundTest {
             !compose.activityRule.scenario.state.isAtLeast(Lifecycle.State.STARTED)
         }
 
-        orderALemonade()
+        DemoHouse.orderALemonade(5)
         DemoHouse.bar().use { bar ->
             eventually("the bar is online") { bar.connection().link == LinkState.ONLINE }
             finishTheLemonade(bar)
@@ -61,29 +58,17 @@ class ReadyInBackgroundTest {
     private fun ready() =
         notifications.activeNotifications.firstOrNull { it.notification.channelId == READY_CHANNEL }
 
-    private fun orderALemonade() = runBlocking {
-        val table = uuid(5)
-        val add = Action.DraftAdd(table, uuid(1), emptyList(), emptyList(), "")
-        listOf(add, Action.SendDraft(table, Release.HOLD)).forEach {
-            val result = DemoHouse.repository.act(it)
-            assertTrue("$result", result !is ActResult.Refused)
-        }
-    }
-
     /** Taps what is on table 5 until the bar has nothing left to do with it. */
     private fun finishTheLemonade(bar: LolaCore) {
         // A tap on what is ready takes it back, so it is not one more to do.
         fun mine() = bar.station(Station.BAR).queue
-            .firstOrNull { it.table == uuid(5) && it.state != UnitState.READY }
+            .firstOrNull { it.table == DemoHouse.id(5) && it.state != UnitState.READY }
         eventually("the order at the bar") { mine() != null }
         eventually("ready") {
             mine()?.let { bar.act(Action.Tap(it.sitting, it.unit)) }
             mine() == null && bar.connection().unsent == 0u && bar.connection().sending == 0u
         }
     }
-
-    /** The demo house numbers what it invents. */
-    private fun uuid(n: Int) = "00000000-0000-0000-0000-%012x".format(n)
 
     private fun eventually(what: String, check: () -> Boolean) {
         val end = System.currentTimeMillis() + 60_000

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Prints the QR that links an administration device. It runs as the user of the
+# service: as root it would leave data the service cannot open.
+set -eu
+if [ "$(id -u)" -ne 0 ]; then
+    echo "Run it with sudo." >&2
+    exit 1
+fi
+exec runuser -u lola -- /usr/bin/lola-server vincula-admin "$@"

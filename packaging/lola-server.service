@@ -1,0 +1,26 @@
+[Unit]
+Description=Lola server
+Documentation=https://github.com/oscarbc96/lola
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lola
+Group=lola
+# Extra options of `lola-server serveix`, such as --usb, live here.
+EnvironmentFile=-/etc/default/lola-server
+ExecStart=/usr/bin/lola-server serveix $LOLA_ARGS
+# Also when the writer breaks and the program ends with code 101: a server that
+# cannot write must not stay down.
+Restart=always
+RestartSec=2
+# Time for the backup of the shutdown.
+TimeoutStopSec=60
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -272,9 +272,8 @@ fn a_special_dish_for_the_kitchen_is_sent_without_choosing_a_course() {
         },
     );
     send(&phone);
-    let now = phone.look(|look| views::table(look, T1)).unwrap().now;
-    assert_eq!(
-        now.iter().filter(|unit| unit.name == "White rice").count(),
-        1
-    );
+    let sections = phone.look(|look| views::table(look, T1)).unwrap().sections;
+    assert_eq!(sections.len(), 1);
+    assert_eq!(sections[0].course, Course::Mains);
+    assert_eq!(sections[0].units[0].name, "White rice");
 }

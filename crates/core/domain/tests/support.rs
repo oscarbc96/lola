@@ -1,5 +1,7 @@
 //! An invented restaurant to run commands against.
 
+use std::collections::BTreeMap;
+
 use domain::{
     Article, ArticleId, Audience, Cents, Command, CommandEnvelope, CommandId, Course, DeviceId,
     Event, ItemShare, LineItem, NewSection, NoticeKind, OrderLine, PaymentId, Rejection, Release,
@@ -66,6 +68,8 @@ pub fn article(id: ArticleId, name: &str, station: Station, course: Option<Cours
         course,
         variations: Vec::new(),
         components: Vec::new(),
+        reviewed: false,
+        added_allergens: BTreeMap::new(),
     }
 }
 

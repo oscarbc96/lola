@@ -1,5 +1,7 @@
 //! What administration sets up: the menu, the tables and the team.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{ArticleId, Cents, ComponentId, MenuId, StaffId, TableId, UnitState};
@@ -81,6 +83,10 @@ pub struct Article {
     pub course: Option<Course>,
     pub variations: Vec<Variation>,
     pub components: Vec<Component>,
+    /// Somebody has checked the allergens. Until then they are unknown.
+    pub reviewed: bool,
+    /// Added by hand, whatever the components say.
+    pub added_allergens: BTreeMap<Allergen, Presence>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,6 +107,7 @@ pub struct VariationOption {
 pub struct Component {
     pub id: ComponentId,
     pub name: String,
+    pub allergens: BTreeMap<Allergen, Presence>,
 }
 
 /// How much of an article is left.
@@ -123,6 +130,24 @@ pub struct DailyMenu {
     /// Added for every dish after the second.
     pub extra_dish: Cents,
     pub dishes: Vec<MenuDish>,
+}
+
+impl DailyMenu {
+    pub fn prices(&self) -> MenuPrices {
+        MenuPrices {
+            full: self.full,
+            half: self.half,
+            extra_dish: self.extra_dish,
+        }
+    }
+}
+
+/// The prices of a [`DailyMenu`], copied into every dish sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MenuPrices {
+    pub full: Cents,
+    pub half: Cents,
+    pub extra_dish: Cents,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,4 +182,11 @@ pub enum Allergen {
     Sulphites,
     Lupin,
     Molluscs,
+}
+
+/// How much of an allergen there is, worst last. No entry means none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Presence {
+    Traces,
+    Contains,
 }

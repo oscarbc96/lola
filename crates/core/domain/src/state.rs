@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Allergen, Article, ArticleId, Cents, CommandId, Course, DeviceId, Event, OrderLine, PaymentId,
-    RemovedComponent, SectionId, SittingId, Split, Staff, StaffId, Station, Table, TableId,
-    Timestamp, UnitId,
+    Allergen, Article, ArticleId, Cents, CommandId, Course, DailyMenu, DeviceId, Event, MenuCourse,
+    MenuId, MenuPrices, OrderLine, PaymentId, RemovedComponent, SectionId, SittingId, Split, Staff,
+    StaffId, Station, Table, TableId, Timestamp, UnitId,
 };
 
 /// `Waiting -> ToPrepare -> Preparing -> Ready -> Served`, or `Cancelled`.
@@ -25,6 +25,7 @@ pub enum UnitState {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct State {
     pub articles: BTreeMap<ArticleId, Article>,
+    pub menus: BTreeMap<MenuId, DailyMenu>,
     pub tables: BTreeMap<TableId, Table>,
     pub staff: BTreeMap<StaffId, Staff>,
     /// Units left of the articles with a limit. Zero is sold out.
@@ -103,6 +104,20 @@ pub struct Unit {
     pub out_at: Option<Timestamp>,
     /// Set when it was taken off the bill after being served.
     pub taken_off: Option<TakenOff>,
+    /// Set for a dish of a daily menu, which is billed with its group.
+    pub menu: Option<Box<InMenu>>,
+}
+
+/// Copied when sent, as the price: changing the menu never changes a bill.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InMenu {
+    pub menu: MenuId,
+    pub name: String,
+    /// The unit of the first dish of the same person.
+    pub group: UnitId,
+    pub course: MenuCourse,
+    pub supplement: Cents,
+    pub prices: MenuPrices,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,6 +173,11 @@ pub enum NoticeKind {
     /// The units the station had started and now have to wait.
     MarchUndone {
         units: Vec<UnitId>,
+    },
+    /// The table has allergies the station did not know about when it got its
+    /// units.
+    AllergiesAdded {
+        allergies: Vec<Allergen>,
     },
     /// Two devices opened the same table and their orders were joined.
     OrdersMerged,
@@ -232,6 +252,9 @@ impl State {
             Event::ArticleRemoved(article) => {
                 self.articles.remove(article);
                 self.stock.remove(article);
+            }
+            Event::DailyMenuUpserted(menu) => {
+                self.menus.insert(menu.id, menu.clone());
             }
             Event::TableUpserted(table) => {
                 self.tables.insert(table.id, table.clone());
@@ -456,8 +479,14 @@ impl Sitting {
     /// Whether somebody paid the unit, even a share of it. Equal parts pay no
     /// unit in particular.
     pub fn is_paid(&self, unit: UnitId) -> bool {
+        // The dishes of a menu are paid as one, under their group.
+        let line = self
+            .units
+            .get(&unit)
+            .and_then(|found| found.menu.as_ref())
+            .map_or(unit, |menu| menu.group);
         self.payments.values().any(|payment| match &payment.split {
-            Split::Items(items) => items.iter().any(|item| item.unit == unit),
+            Split::Items(items) => items.iter().any(|item| item.unit == line),
             Split::Equal { .. } => false,
         })
     }

@@ -1,12 +1,15 @@
 //! What a sitting owes, spec section 8. Whole cents only.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Cents, ItemShare, Rejection, SittingId, Split, State, UnitId, UnitState};
+use crate::{
+    Cents, ItemShare, Rejection, Sitting, SittingId, Split, State, Unit, UnitId, UnitState, menu,
+};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Bill {
-    /// Every unit that is not cancelled, one line each.
+    /// Every unit that is not cancelled, one line each. The dishes of a menu
+    /// share theirs.
     pub lines: Vec<BillLine>,
     /// The priced lines.
     pub total: Cents,
@@ -17,6 +20,7 @@ pub struct Bill {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BillLine {
+    /// What a payment names: for a menu, its group.
     pub unit: UnitId,
     pub name: String,
     /// `None` for a special order still without one: nothing can be charged.
@@ -41,34 +45,29 @@ pub fn bill(state: &State, sitting: SittingId) -> Bill {
     let Some(sitting) = state.sitting(sitting) else {
         return Bill::default();
     };
-    let lines: Vec<BillLine> = sitting
-        .units
-        .values()
-        .filter(|unit| unit.state != UnitState::Cancelled)
-        .map(|unit| {
-            let mut line = BillLine {
-                unit: unit.id,
-                name: unit.name.clone(),
-                price: unit.price,
-                shares: 1,
-                shares_paid: 0,
-                paid: Cents(0),
-            };
-            for payment in sitting.payments.values() {
-                let Split::Items(items) = &payment.split else {
-                    continue;
-                };
-                for item in items.iter().filter(|item| item.unit == unit.id) {
-                    line.shares = item.of;
-                    line.shares_paid = line.shares_paid.saturating_add(item.shares);
-                }
-                for (_, amount) in payment.units.iter().filter(|(id, _)| *id == unit.id) {
-                    line.paid = add(line.paid, *amount);
-                }
-            }
-            line
-        })
-        .collect();
+    let mut lines = Vec::new();
+    let mut menus: BTreeMap<UnitId, Vec<&Unit>> = BTreeMap::new();
+    for unit in sitting.units.values() {
+        if unit.state == UnitState::Cancelled {
+            continue;
+        }
+        match &unit.menu {
+            Some(kept) => menus.entry(kept.group).or_default().push(unit),
+            None => lines.push(line(sitting, unit.id, unit.name.clone(), unit.price)),
+        }
+    }
+    for (group, dishes) in menus {
+        // All the dishes of a group were sent with the same menu.
+        if let Some(kept) = dishes.first().and_then(|dish| dish.menu.as_ref()) {
+            let chosen = dishes
+                .iter()
+                .filter_map(|dish| dish.menu.as_ref())
+                .map(|dish| (dish.course, dish.supplement));
+            let price = menu::price(kept.prices, chosen);
+            lines.push(line(sitting, group, kept.name.clone(), Some(price)));
+        }
+    }
+    lines.sort_by_key(|line| line.unit);
     let total = sum(lines.iter().filter_map(|line| line.price));
     let paid = sum(sitting.payments.values().map(|payment| payment.amount));
     Bill {
@@ -77,6 +76,31 @@ pub fn bill(state: &State, sitting: SittingId) -> Bill {
         paid,
         due: Cents(total.0.saturating_sub(paid.0)),
     }
+}
+
+/// A line with what item payments have charged for it.
+fn line(sitting: &Sitting, unit: UnitId, name: String, price: Option<Cents>) -> BillLine {
+    let mut line = BillLine {
+        unit,
+        name,
+        price,
+        shares: 1,
+        shares_paid: 0,
+        paid: Cents(0),
+    };
+    for payment in sitting.payments.values() {
+        let Split::Items(items) = &payment.split else {
+            continue;
+        };
+        for item in items.iter().filter(|item| item.unit == unit) {
+            line.shares = item.of;
+            line.shares_paid = line.shares_paid.saturating_add(item.shares);
+        }
+        for (_, amount) in payment.units.iter().filter(|(id, _)| *id == unit) {
+            line.paid = add(line.paid, *amount);
+        }
+    }
+    line
 }
 
 impl Bill {

@@ -146,20 +146,3 @@ fn a_negative_price_is_refused() {
     );
     assert_eq!(house.refused(command), Rejection::NegativePrice(unit(1)));
 }
-
-#[test]
-fn menu_dishes_are_not_supported_yet() {
-    let mut house = House::new();
-    let mut dish = line(1, SOUP, Some(STARTERS));
-    dish.item = LineItem::MenuDish {
-        menu: domain::MenuId(uuid::Uuid::from_u128(1)),
-        group: unit(1),
-        article: SOUP,
-        choices: Vec::new(),
-        removed: Vec::new(),
-    };
-    assert_eq!(
-        house.refused(order(T1, S1, vec![dish], Release::First)),
-        Rejection::Unsupported
-    );
-}

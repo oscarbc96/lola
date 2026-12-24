@@ -4,9 +4,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Allergen, Article, ArticleId, Cents, Course, DeviceId, March, Notice, NoticeId, Payment,
-    PaymentId, SectionId, SittingId, Staff, StaffId, Table, TableId, TakenOff, Timestamp, Unit,
-    UnitId, UnitState,
+    Allergen, Article, ArticleId, Cents, Course, DailyMenu, DeviceId, March, Notice, NoticeId,
+    Payment, PaymentId, SectionId, SittingId, Staff, StaffId, Table, TableId, TakenOff, Timestamp,
+    Unit, UnitId, UnitState,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +108,7 @@ pub enum Event {
     NoticeAcknowledged(NoticeId),
     ArticleUpserted(Article),
     ArticleRemoved(ArticleId),
+    DailyMenuUpserted(DailyMenu),
     TableUpserted(Table),
     TableRemoved(TableId),
     StaffUpserted(Staff),

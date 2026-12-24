@@ -2,9 +2,11 @@
 
 mod support;
 
+mod allergen;
 mod articles;
 mod bill;
 mod changes;
+mod menu;
 mod properties;
 mod sections;
 mod sittings;

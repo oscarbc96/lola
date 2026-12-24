@@ -4,10 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
     Allergen, Article, ArticleId, Audience, Availability, Cents, Command, CommandEnvelope,
-    CommandId, Course, DeviceId, Event, LineItem, March, NewSection, Notice, NoticeId, NoticeKind,
-    OrderLine, Payment, PaymentId, Rejection, Release, SectionId, Sitting, SittingId, SkipReason,
-    SkippedLine, Split, State, Station, TableId, TakenOff, Timestamp, Unit, UnitId, UnitState,
-    bill,
+    CommandId, Course, DeviceId, Event, InMenu, LineItem, March, NewSection, Notice, NoticeId,
+    NoticeKind, OrderLine, Payment, PaymentId, Rejection, Release, SectionId, Sitting, SittingId,
+    SkipReason, SkippedLine, Split, State, Station, TableId, TakenOff, Timestamp, Unit, UnitId,
+    UnitState, bill,
 };
 
 /// How long a march can be undone.
@@ -101,6 +101,7 @@ pub fn decide(
         }
         Command::UpsertArticle(article) => Ok(vec![Event::ArticleUpserted(article.clone())]),
         Command::RemoveArticle(article) => Ok(vec![Event::ArticleRemoved(*article)]),
+        Command::UpsertDailyMenu(menu) => Ok(vec![Event::DailyMenuUpserted(menu.clone())]),
         Command::UpsertTable(table) => Ok(vec![Event::TableUpserted(table.clone())]),
         Command::RemoveTable(table) => {
             if state.occupied.contains_key(table) {
@@ -142,8 +143,8 @@ pub fn decide(
         }
         Command::CloseSitting { sitting } => close(state, now, *sitting),
         Command::ReopenSitting { sitting } => reopen(state, *sitting),
-        Command::SetTableAllergies { .. } | Command::UpsertDailyMenu(_) => {
-            Err(Rejection::Unsupported)
+        Command::SetTableAllergies { sitting, allergies } => {
+            set_allergies(state, cmd, now, *sitting, allergies)
         }
     }
 }
@@ -282,6 +283,57 @@ fn undo_march(
         ));
     }
     Ok(events)
+}
+
+/// Replaces the allergies of the table.
+fn set_allergies(
+    state: &State,
+    cmd: &CommandEnvelope,
+    now: Timestamp,
+    sitting: SittingId,
+    allergies: &[Allergen],
+) -> Result<Vec<Event>, Rejection> {
+    let sitting = open_sitting(state, sitting)?;
+    let allergies: BTreeSet<Allergen> = allergies.iter().copied().collect();
+    if allergies == sitting.allergies {
+        return Ok(Vec::new());
+    }
+    let added: Vec<_> = allergies.difference(&sitting.allergies).copied().collect();
+    let mut events = vec![Event::AllergiesSet {
+        sitting: sitting.id,
+        allergies: allergies.into_iter().collect(),
+    }];
+    events.extend(warn_allergies(
+        sitting,
+        &added,
+        &mut Notices::new(cmd, sitting.id, now),
+    ));
+    Ok(events)
+}
+
+/// Tells every station that still has units of the sitting about the new
+/// allergies.
+fn warn_allergies(sitting: &Sitting, added: &[Allergen], notices: &mut Notices) -> Vec<Event> {
+    if added.is_empty() {
+        return Vec::new();
+    }
+    let stations: BTreeSet<Station> = sitting
+        .units
+        .values()
+        .filter(|unit| !matches!(unit.state, UnitState::Served | UnitState::Cancelled))
+        .map(|unit| unit.station)
+        .collect();
+    stations
+        .into_iter()
+        .map(|station| {
+            notices.raise(
+                Audience::Station(station),
+                NoticeKind::AllergiesAdded {
+                    allergies: added.to_vec(),
+                },
+            )
+        })
+        .collect()
 }
 
 /// `None` when the sitting already has it. Only the extra course can be there
@@ -656,11 +708,19 @@ impl Order<'_> {
             }
         };
 
-        if self
+        let added: Vec<_> = self
             .allergies
             .iter()
-            .any(|allergy| !sitting.allergies.contains(allergy))
-        {
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .difference(&sitting.allergies)
+            .copied()
+            .collect();
+        // The sitting does not hold the units of this order yet: those leave
+        // with the allergies.
+        let mut notices = Notices::new(cmd, sitting.id, now);
+        let warnings = warn_allergies(&sitting, &added, &mut notices);
+        if !added.is_empty() {
             let mut allergies = sitting.allergies.clone();
             allergies.extend(self.allergies);
             events.push(Event::AllergiesSet {
@@ -710,7 +770,7 @@ impl Order<'_> {
             });
         }
 
-        let mut notices = Notices::new(cmd, sitting.id, now);
+        events.extend(warnings);
         if let Some(first) = merged_with {
             for device in BTreeSet::from([first, cmd.device]) {
                 events.push(notices.raise(Audience::Device(device), NoticeKind::OrdersMerged));
@@ -747,7 +807,7 @@ impl Order<'_> {
                     }
                     price.as_ref()
                 }
-                LineItem::MenuDish { .. } => return Err(Rejection::Unsupported),
+                LineItem::MenuDish { .. } => None,
             };
             if price.is_some_and(|price| price.0 < 0) {
                 return Err(Rejection::NegativePrice(line.unit));
@@ -857,6 +917,7 @@ impl Order<'_> {
             sent_at: Timestamp::default(),
             out_at: None,
             taken_off: None,
+            menu: None,
         };
         Ok(match &line.item {
             LineItem::Article {
@@ -886,7 +947,39 @@ impl Order<'_> {
                 station: *station,
                 ..unit
             }),
-            LineItem::MenuDish { .. } => return Err(Rejection::Unsupported),
+            LineItem::MenuDish {
+                menu,
+                group,
+                article,
+                choices,
+                removed,
+            } => {
+                // A dish that is no longer on the menu is as gone as its article.
+                let found = state.menus.get(menu).and_then(|menu| {
+                    let dish = menu.dishes.iter().find(|dish| dish.article == *article)?;
+                    Some((menu, dish))
+                });
+                match found {
+                    Some((menu, dish)) => take(state, stock, *article).map(|article| Unit {
+                        article: Some(article.id),
+                        name: article.name.clone(),
+                        price: Some(dish.supplement),
+                        station: article.station,
+                        choices: choices.clone(),
+                        removed: removed.clone(),
+                        menu: Some(Box::new(InMenu {
+                            menu: menu.id,
+                            name: menu.name.clone(),
+                            group: *group,
+                            course: dish.course,
+                            supplement: dish.supplement,
+                            prices: menu.prices(),
+                        })),
+                        ..unit
+                    }),
+                    None => Err(SkipReason::Removed),
+                }
+            }
         })
     }
 }

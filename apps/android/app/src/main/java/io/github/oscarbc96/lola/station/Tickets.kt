@@ -162,7 +162,7 @@ internal fun TicketCard(
                     Modifier.clickable(role = Role.Button) { onLine(line) }
                 }
                 val cooking = if (line.state == UnitState.PREPARING) {
-                    Modifier.background(colors.outline, RoundedCornerShape(8.dp))
+                    Modifier.background(colors.outline, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp)
                 } else {
                     Modifier
                 }

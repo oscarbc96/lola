@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -90,12 +92,17 @@ internal fun StationScreen(
                         banner?.let { ConnectionBanner(it) }
                         view?.let { Board(repository, station, it, onBarOrder = { barOrder = true }) }
                     }
-                    SoldOutList(
-                        repository,
-                        station,
-                        Modifier.width(260.dp).verticalScroll(rememberScrollState()).padding(12.dp),
-                        onAdd = { soldOut = true },
-                    )
+                    Column(Modifier.width(260.dp).fillMaxHeight().padding(12.dp)) {
+                        SoldOutList(
+                            repository,
+                            station,
+                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                            onAdd = { soldOut = true },
+                        )
+                        TextButton(onRoles, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open-roles")) {
+                            Text(repository.text("who-change-role"), fontSize = 17.sp)
+                        }
+                    }
                 }
             }
         }

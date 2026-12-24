@@ -106,7 +106,12 @@ station-contains = Conté { $names }
 station-traces = Traces de { $names }
 station-unreviewed = Al·lèrgens sense revisar
 station-removed = Sense { $name }
-station-moved = { $table }: { $name } passa de { $from } a { $to }
+station-moved =
+    { $table }: { $name } passa { $from ->
+        [entrants] d'entrants
+        [extra] d'extra
+       *[other] de { $from }
+    } a { $to }
 station-changed = { $table }: { $name } canvia de grup
 station-cancelled = { $table }: anul·lat, { $name }
 station-undone = { $table }: torna a esperar, { $name }

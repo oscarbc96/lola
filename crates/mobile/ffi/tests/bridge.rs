@@ -6,8 +6,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use lola_ffi::{
-    ActResult, Action, CoreListener, LinkState, LolaCore, PairingError, Refusal, Release,
-    SendState, Station, Table, TableKind, TileStatus, Topic,
+    ActResult, Action, Allergen, CoreListener, ErrorCode, LinkState, LolaCore, PairingError,
+    PairingOffer, Refusal, Release, RequestError, Role, SendState, Staff, Station, Table,
+    TableKind, TileStatus, Topic,
 };
 use server::{Clocks, Config, Server, link_admin};
 use tokio::sync::oneshot;
@@ -22,9 +23,22 @@ struct House {
 impl House {
     fn new() -> Self {
         let dir = tempfile::tempdir().expect("tempdir");
+        let (stop, thread, address) = Self::serve(&dir, "127.0.0.1:0");
+        Self {
+            stop: Some(stop),
+            thread: Some(thread),
+            address,
+            dir,
+        }
+    }
+
+    fn serve(
+        dir: &tempfile::TempDir,
+        listen: &str,
+    ) -> (oneshot::Sender<()>, JoinHandle<()>, String) {
         let server = Server::bind(Config {
             data: dir.path().to_owned(),
-            listen: "127.0.0.1:0".parse().expect("address"),
+            listen: listen.parse().expect("address"),
             address: None,
             clocks: Clocks::default(),
             apk_dir: None,
@@ -40,12 +54,14 @@ impl House {
             };
             runtime.block_on(server.run(stopped)).expect("serve");
         });
-        Self {
-            stop: Some(stop),
-            thread: Some(thread),
-            address,
-            dir,
-        }
+        (stop, thread, address)
+    }
+
+    /// The same house again, where the devices know it.
+    fn start_again(&mut self) {
+        let (stop, thread, _) = Self::serve(&self.dir, &self.address);
+        self.stop = Some(stop);
+        self.thread = Some(thread);
     }
 
     /// The code `lola-server vincula-admin` prints.
@@ -107,17 +123,63 @@ fn admin(house: &House, dir: &tempfile::TempDir) -> Arc<LolaCore> {
 }
 
 fn add_table(core: &LolaCore, position: u32) -> String {
+    add_table_of(core, position, TableKind::Inside)
+}
+
+fn add_table_of(core: &LolaCore, position: u32, kind: TableKind) -> String {
     let id = core.new_id();
-    let result = core.act(Action::UpsertTable {
-        table: Table {
-            id: id.clone(),
-            name: position.to_string(),
-            kind: TableKind::Inside,
-            position,
+    queued(
+        core,
+        Action::UpsertTable {
+            table: Table {
+                id: id.clone(),
+                name: position.to_string(),
+                kind,
+                position,
+            },
         },
-    });
-    assert!(matches!(result, ActResult::Queued { .. }), "{result:?}");
+    );
     id
+}
+
+fn queued(core: &LolaCore, action: Action) {
+    let result = core.act(action);
+    assert!(matches!(result, ActResult::Queued { .. }), "{result:?}");
+}
+
+/// Asks the server and waits for its answer.
+fn answer_to(core: &LolaCore, action: Action) {
+    let answers = core.session().answers;
+    assert_eq!(core.act(action), ActResult::Requested);
+    eventually("answered", || core.session().answers > answers);
+}
+
+fn server_error(core: &LolaCore) -> Option<RequestError> {
+    core.session().error.map(|failure| failure.error)
+}
+
+fn pairing_for(admin: &LolaCore, role: Role) -> PairingOffer {
+    answer_to(admin, Action::CreatePairing { role });
+    assert_eq!(server_error(admin), None);
+    admin.session().pairing.expect("a pairing")
+}
+
+fn special(core: &LolaCore, table: &str, text: &str) {
+    let added = core.act(Action::DraftAddSpecial {
+        table: table.into(),
+        text: text.into(),
+        station: Station::Bar,
+        price: None,
+        course: None,
+    });
+    assert_eq!(added, ActResult::Done);
+    queued(
+        core,
+        Action::SendDraft {
+            table: table.into(),
+            release: Release::All,
+        },
+    );
 }
 
 #[test]
@@ -223,6 +285,154 @@ fn what_is_not_sent_says_so_and_the_copy_survives_a_restart() {
         Some("Sense wifi. Continua: tot s'enviarà sol quan torni.")
     );
     assert_eq!(tables[0].send, SendState::Sent);
+}
+
+#[test]
+fn what_is_done_offline_is_unsent_until_the_server_has_it() {
+    let mut house = House::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let core = admin(&house, &dir);
+    core.set_locale("ca".into());
+    let table = add_table_of(&core, 1, TableKind::Bar);
+    eventually("sent", || core.connection().sending == 0);
+    // Administration takes no orders: the bar does, at its own table.
+    answer_to(
+        &core,
+        Action::ChangeRole {
+            role: Role::Bar,
+            pin: None,
+        },
+    );
+    special(&core, &table, "one");
+    eventually("sent", || core.connection().sending == 0);
+    let sitting = core
+        .table(table.clone())
+        .expect("table")
+        .sitting
+        .expect("sitting");
+    house.stop();
+    eventually("offline", || core.connection().link != LinkState::Online);
+
+    queued(
+        &core,
+        Action::SetTableAllergies {
+            sitting,
+            allergies: vec![Allergen::Gluten],
+        },
+    );
+    let view = core.table(table.clone()).expect("table");
+    assert_eq!(view.send, SendState::Unsent);
+    assert_eq!(view.send_label.as_deref(), Some("No enviada"));
+    assert_eq!(view.now[0].send, SendState::Sent);
+    assert_eq!(view.now[0].send_label, None);
+    let tile = core.tables().tables.remove(0);
+    assert_eq!(
+        (tile.send, tile.status, tile.label.as_str()),
+        (SendState::Unsent, TileStatus::Unsent, "No enviada")
+    );
+
+    special(&core, &table, "two");
+    let view = core.table(table.clone()).expect("table");
+    let unit = view
+        .now
+        .iter()
+        .find(|unit| unit.name == "two")
+        .expect("unit");
+    assert_eq!(unit.send, SendState::Unsent);
+    assert_eq!(unit.send_label.as_deref(), Some("No enviada"));
+    assert_eq!(view.send, SendState::Unsent);
+
+    house.start_again();
+    eventually("sent", || {
+        core.table(table.clone()).expect("table").send == SendState::Sent
+    });
+    let view = core.table(table).expect("table");
+    assert_eq!(view.send_label, None);
+    assert!(view.now.iter().all(|unit| unit.send == SendState::Sent));
+    assert_eq!(view.allergies, vec![Allergen::Gluten]);
+    assert_eq!(core.tables().tables[0].send, SendState::Sent);
+}
+
+#[test]
+fn a_pairing_asked_for_can_be_read_and_used_and_refusals_say_why() {
+    let house = House::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let core = admin(&house, &dir);
+    let waiter_id = core.new_id();
+    queued(
+        &core,
+        Action::UpsertStaff {
+            staff: Staff {
+                id: waiter_id.clone(),
+                name: "Demo".into(),
+            },
+        },
+    );
+    eventually("sent", || core.connection().sending == 0);
+    answer_to(
+        &core,
+        Action::SetStaffPin {
+            staff: waiter_id.clone(),
+            pin: "1111".into(),
+        },
+    );
+    answer_to(&core, Action::SetAdminPin { pin: "2222".into() });
+    assert_eq!(server_error(&core), None);
+
+    answer_to(
+        &core,
+        Action::ChangeRole {
+            role: Role::Admin,
+            pin: Some("9999".into()),
+        },
+    );
+    let failure = core.session().error.expect("refused");
+    assert_eq!(
+        failure.error,
+        RequestError::Server {
+            reason: ErrorCode::WrongPin
+        }
+    );
+    assert_eq!(failure.message, "Wrong PIN.");
+
+    let offer = pairing_for(&core, Role::Waiter);
+    assert_eq!(offer.role, Role::Waiter);
+    assert!(!offer.code.is_empty());
+    assert!(offer.expires_at > 0);
+    assert!(offer.qr.starts_with("lola:1:"));
+    let other = tempfile::tempdir().expect("tempdir");
+    let waiter = open(&other);
+    waiter.pair(offer.qr, "Waiter".into()).expect("pair");
+    eventually("online", || waiter.connection().link == LinkState::Online);
+
+    answer_to(
+        &waiter,
+        Action::StartShift {
+            staff: waiter_id,
+            pin: "9999".into(),
+        },
+    );
+    assert_eq!(
+        server_error(&waiter),
+        Some(RequestError::Server {
+            reason: ErrorCode::WrongPin
+        })
+    );
+
+    answer_to(
+        &waiter,
+        Action::UnlinkDevice {
+            device: waiter.new_id(),
+        },
+    );
+    let failure = waiter.session().error.expect("refused");
+    assert_eq!(
+        failure.error,
+        RequestError::Server {
+            reason: ErrorCode::Forbidden
+        }
+    );
+    assert_eq!(failure.message, "This device is not allowed to do that.");
 }
 
 #[test]

@@ -59,4 +59,11 @@ fn localizes_in_the_chosen_language_falling_back_to_english() {
     assert_eq!(core.localize("nope".into(), HashMap::new()), "nope");
 }
 
+#[test]
+fn a_name_that_looks_like_a_number_stays_as_it_is() {
+    let (_dir, core) = core();
+    let name = HashMap::from([("name".to_string(), "01".to_string())]);
+    assert_eq!(core.localize("table-title".into(), name), "Table 01");
+}
+
 mod bridge;

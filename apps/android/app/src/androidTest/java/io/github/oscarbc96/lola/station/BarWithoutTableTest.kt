@@ -2,10 +2,11 @@ package io.github.oscarbc96.lola.station
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.oscarbc96.lola.MainActivity
 import io.github.oscarbc96.lola.core.Role
@@ -19,11 +20,16 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class BarWithoutTableTest {
     @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    val compose = createEmptyComposeRule()
 
     @Test
     fun theBarOrderSaysTheTableIsMissingAndCloses() {
+        // Linked before there is a screen: nothing is composed while it changes.
         Devices.app(Role.BAR)
+        ActivityScenario.launch(MainActivity::class.java).use { openAndClose() }
+    }
+
+    private fun openAndClose() {
         compose.waitUntilAtLeastOneExists(hasTestTag("bar-order-open"), 60_000)
         compose.onNodeWithTag("bar-order-open").performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("bar-no-table"), 60_000)

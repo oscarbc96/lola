@@ -316,7 +316,7 @@ fn a_march_and_a_cancellation_mark_the_ticket() {
         (
             view.sitting.unwrap(),
             view.sections[0].id,
-            view.sections[0].units[0].id,
+            view.sections[0].units[0].unit,
         )
     });
     waiter.ok(Action::March { sitting, section });

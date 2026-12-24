@@ -4,10 +4,13 @@ use std::{
     io::{BufRead, BufReader, Write},
     path::Path,
     process::{Command as Process, Stdio},
-    sync::atomic::{AtomicU64, Ordering::SeqCst},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering::SeqCst},
+    },
 };
 
-use domain::{CommandEnvelope, CommandId, Timestamp};
+use domain::{CommandEnvelope, CommandId, Role, Timestamp};
 use protocol::CommandOutcome;
 use server::{Actor, Engine, Error};
 use uuid::Uuid;
@@ -21,6 +24,7 @@ const FIRST: &str = "LOLA_TEST_KILL_FIRST";
 const ACTOR: Actor = Actor {
     device: PHONE,
     clock_offset: 0,
+    access: Ok(Role::Waiter),
 };
 
 /// Command `n` orders unit `n`.
@@ -126,4 +130,45 @@ fn a_database_newer_than_the_program_is_refused() {
         ),
         "{newer:?}"
     );
+}
+
+const PANIC_NAME: &str = "durability::a_panic_while_writing_ends_the_program";
+const PANIC_DATABASE: &str = "LOLA_TEST_PANIC_DATABASE";
+
+/// Starts this same test in another process, where the clock breaks at the
+/// second command. A server that no longer writes must not stay up: the system
+/// starts it again.
+#[test]
+fn a_panic_while_writing_ends_the_program() {
+    if let Some(path) = std::env::var_os(PANIC_DATABASE) {
+        let broken = Arc::new(AtomicBool::new(false));
+        let clock = {
+            let broken = Arc::clone(&broken);
+            Box::new(move || {
+                assert!(!broken.load(SeqCst), "broken clock");
+                START
+            })
+        };
+        let engine = Engine::open_with_clock(Path::new(&path), clock).unwrap();
+        broken.store(true, SeqCst);
+        engine.submit(ACTOR, numbered(1));
+        // Long enough for the other thread to end the process, not forever.
+        std::thread::sleep(std::time::Duration::from_secs(20));
+        println!("still alive");
+        return;
+    }
+
+    let mut server = Server::new();
+    server.stop();
+    let output = Process::new(std::env::current_exe().unwrap())
+        .args([PANIC_NAME, "--exact", "--nocapture"])
+        .env(PANIC_DATABASE, server.path())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(!stdout.contains("still alive"), "{stdout}");
+    assert!(!output.status.success());
+
+    server.restart();
+    server.ok(steak(S1, 1));
 }

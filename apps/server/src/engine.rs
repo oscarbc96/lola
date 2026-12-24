@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use domain::{Command, CommandEnvelope, DeviceId, Rejection, State, Timestamp, decide};
+use domain::{Command, CommandEnvelope, DeviceId, Rejection, Role, State, Timestamp, decide};
 use protocol::{CommandOutcome, ErrorCode, NumberedEvent};
 use rusqlite::Connection;
 use tokio::sync::broadcast;
@@ -38,6 +38,8 @@ pub struct Actor {
     /// Milliseconds to add to the times of the device to get those of the
     /// server: the clock here less the `device_time` of its hello.
     pub clock_offset: i64,
+    /// The role to check the command with, or why it is refused whatever it is.
+    pub access: Result<Role, ErrorCode>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,7 +176,7 @@ impl Drop for Engine {
     }
 }
 
-fn system_time() -> Timestamp {
+pub(crate) fn system_time() -> Timestamp {
     let since_epoch = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
@@ -327,6 +329,7 @@ mod tests {
         let actor = Actor {
             device: DEVICE,
             clock_offset: 0,
+            access: Ok(Role::Admin),
         };
         let cmd = CommandEnvelope {
             id: CommandId(Uuid::from_u128(n)),

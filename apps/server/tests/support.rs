@@ -11,8 +11,8 @@ use std::{
 
 use domain::{
     Article, ArticleId, Cents, Command, CommandEnvelope, CommandId, Course, DeviceId, Event,
-    LineItem, NewSection, OrderLine, PaymentId, Rejection, Release, SectionId, SittingId, Split,
-    State, Station, Table, TableId, TableKind, Timestamp, UnitId, bill,
+    LineItem, NewSection, OrderLine, PaymentId, Rejection, Release, Role, SectionId, SittingId,
+    Split, State, Station, Table, TableId, TableKind, Timestamp, UnitId, bill,
 };
 use protocol::{CommandOutcome, NumberedEvent};
 use server::{Actor, Catchup, Engine};
@@ -89,6 +89,21 @@ pub fn order(sitting: SittingId, lines: &[(u128, ArticleId)], release: Release) 
 
 pub fn steak(sitting: SittingId, n: u128) -> Command {
     order(sitting, &[(n, STEAK)], Release::First)
+}
+
+/// Somebody who may do it, for the tests that are not about roles.
+pub fn role_for(command: &Command) -> Role {
+    match command {
+        Command::SetUnitState { .. } => Role::Kitchen,
+        Command::UpsertArticle(_)
+        | Command::RemoveArticle(_)
+        | Command::UpsertDailyMenu(_)
+        | Command::UpsertTable(_)
+        | Command::RemoveTable(_)
+        | Command::UpsertStaff(_)
+        | Command::RemoveStaff(_) => Role::Admin,
+        _ => Role::Waiter,
+    }
 }
 
 pub fn rejected(rejection: Rejection) -> CommandOutcome {
@@ -168,6 +183,7 @@ impl Server {
         let actor = Actor {
             device: cmd.device,
             clock_offset: 0,
+            access: Ok(role_for(&cmd.command)),
         };
         self.engine().submit(actor, cmd)
     }

@@ -3,8 +3,8 @@ use domain::{
     SittingId, StaffId, State, Station, Table, TableId, TableKind, Timestamp,
 };
 use protocol::{
-    ClientMessage, CommandOutcome, Credential, ErrorCode, NumberedEvent, PROTOCOL_VERSION, Secret,
-    ServerMessage,
+    ClientMessage, CommandOutcome, Credential, DeviceStatus, ErrorCode, NumberedEvent,
+    PROTOCOL_VERSION, PairingCode, Secret, ServerMessage,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use uuid::Uuid;
@@ -103,6 +103,64 @@ fn client_events_from() {
 #[test]
 fn client_events_from_nothing() {
     insta::assert_snapshot!(json(&ClientMessage::EventsFrom { seq: None }));
+}
+
+#[test]
+fn client_change_role() {
+    insta::assert_snapshot!(json(&ClientMessage::ChangeRole {
+        role: Role::Bar,
+        pin: None,
+    }));
+}
+
+#[test]
+fn client_change_role_to_admin() {
+    insta::assert_snapshot!(json(&ClientMessage::ChangeRole {
+        role: Role::Admin,
+        pin: Some(Secret::new("0000")),
+    }));
+}
+
+#[test]
+fn client_set_admin_pin() {
+    insta::assert_snapshot!(json(&ClientMessage::SetAdminPin {
+        pin: Secret::new("0000"),
+    }));
+}
+
+#[test]
+fn client_set_staff_pin() {
+    insta::assert_snapshot!(json(&ClientMessage::SetStaffPin {
+        staff: StaffId(id(3)),
+        pin: Secret::new("0000"),
+    }));
+}
+
+#[test]
+fn client_create_pairing() {
+    insta::assert_snapshot!(json(&ClientMessage::CreatePairing {
+        role: Role::Kitchen,
+    }));
+}
+
+#[test]
+fn client_list_devices() {
+    insta::assert_snapshot!(json(&ClientMessage::ListDevices));
+}
+
+#[test]
+fn client_unlink_device() {
+    insta::assert_snapshot!(json(&ClientMessage::UnlinkDevice {
+        device: DeviceId(id(2)),
+    }));
+}
+
+#[test]
+fn client_set_wifi() {
+    insta::assert_snapshot!(json(&ClientMessage::SetWifi {
+        name: "Demo".to_owned(),
+        password: Secret::new("invented-password"),
+    }));
 }
 
 #[test]
@@ -213,6 +271,53 @@ fn server_update_offered() {
 }
 
 #[test]
+fn server_role_changed() {
+    insta::assert_snapshot!(json(&ServerMessage::RoleChanged { role: Role::Bar }));
+}
+
+#[test]
+fn server_done() {
+    insta::assert_snapshot!(json(&ServerMessage::Done));
+}
+
+#[test]
+fn server_pairing_created() {
+    insta::assert_snapshot!(json(&ServerMessage::PairingCreated {
+        pairing: PairingCode {
+            wifi_name: "Demo".to_owned(),
+            wifi_password: Secret::new("invented-password"),
+            server: "192.0.2.10:7420".to_owned(),
+            fingerprint: "00ff".to_owned(),
+            code: Secret::new("12345678"),
+            role: Role::Kitchen,
+        },
+        expires_at: Timestamp(1_800_000_600_000),
+    }));
+}
+
+#[test]
+fn server_devices() {
+    insta::assert_snapshot!(json(&ServerMessage::Devices {
+        devices: vec![
+            DeviceStatus {
+                device: DeviceId(id(2)),
+                name: "Phone 1".to_owned(),
+                role: Role::Waiter,
+                connected: true,
+                clock_drift: Some(-180_000),
+            },
+            DeviceStatus {
+                device: DeviceId(id(8)),
+                name: "Kitchen".to_owned(),
+                role: Role::Kitchen,
+                connected: false,
+                clock_drift: None,
+            },
+        ],
+    }));
+}
+
+#[test]
 fn server_error() {
     insta::assert_snapshot!(json(&ServerMessage::Error {
         code: ErrorCode::UnsupportedVersion,
@@ -221,25 +326,61 @@ fn server_error() {
 
 #[test]
 fn secrets_not_in_debug_output() {
-    let messages = [
-        format!(
-            "{:?}",
-            ClientMessage::StartShift {
-                staff: StaffId(id(3)),
-                pin: Secret::new("s3cr3t"),
-            }
-        ),
-        format!(
-            "{:?}",
-            ClientMessage::Authenticate {
-                credential: Credential::Key {
-                    device: DeviceId(id(2)),
-                    key: Secret::new("s3cr3t"),
-                },
-            }
-        ),
+    let secret = || Secret::new("s3cr3t");
+    let from_client = [
+        ClientMessage::StartShift {
+            staff: StaffId(id(3)),
+            pin: secret(),
+        },
+        ClientMessage::Authenticate {
+            credential: Credential::Key {
+                device: DeviceId(id(2)),
+                key: secret(),
+            },
+        },
+        ClientMessage::Authenticate {
+            credential: Credential::Pairing {
+                code: secret(),
+                name: "Phone 1".to_owned(),
+            },
+        },
+        ClientMessage::ChangeRole {
+            role: Role::Admin,
+            pin: Some(secret()),
+        },
+        ClientMessage::SetAdminPin { pin: secret() },
+        ClientMessage::SetStaffPin {
+            staff: StaffId(id(3)),
+            pin: secret(),
+        },
+        ClientMessage::SetWifi {
+            name: "Demo".to_owned(),
+            password: secret(),
+        },
     ];
-    for output in messages {
+    let from_server = [
+        ServerMessage::Authenticated {
+            device: DeviceId(id(2)),
+            role: Role::Waiter,
+            key: Some(secret()),
+        },
+        ServerMessage::PairingCreated {
+            pairing: PairingCode {
+                wifi_name: "Demo".to_owned(),
+                wifi_password: secret(),
+                server: "192.0.2.10:7420".to_owned(),
+                fingerprint: "00ff".to_owned(),
+                code: secret(),
+                role: Role::Kitchen,
+            },
+            expires_at: Timestamp(0),
+        },
+    ];
+    let outputs = from_client
+        .iter()
+        .map(|message| format!("{message:?}"))
+        .chain(from_server.iter().map(|message| format!("{message:?}")));
+    for output in outputs {
         assert!(!output.contains("s3cr3t"), "{output}");
     }
 }

@@ -446,3 +446,23 @@ fn money_is_formatted_for_the_locale() {
     assert_eq!(core.money(5), "€0.05");
     assert_eq!(core.money(-850), "-€8.50");
 }
+
+#[test]
+fn a_typed_price_is_read_as_cents() {
+    let dir = tempfile::tempdir().expect("dir");
+    let core = open(&dir);
+    for (typed, cents) in [("13,50", 1350), ("6", 600), (" 6.5 ", 650), ("0", 0)] {
+        assert_eq!(core.parse_money(typed.to_owned()), Some(cents), "{typed}");
+    }
+    for typed in [
+        "",
+        "abc",
+        "1,234",
+        "-1",
+        "1,2,3",
+        ",",
+        "999999999999999999999",
+    ] {
+        assert_eq!(core.parse_money(typed.to_owned()), None, "{typed}");
+    }
+}

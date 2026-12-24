@@ -1,0 +1,233 @@
+//! What taking an order needs from the views: search, options, repeating a
+//! round and the daily menu.
+
+use std::collections::BTreeMap;
+
+use client::{ActResult, Action, views};
+use domain::{
+    Article, ArticleId, Cents, Command, Component, ComponentId, Course, DailyMenu, MenuCourse,
+    MenuDish, MenuId, Release, Station, TableKind, Variation, VariationOption,
+};
+use uuid::Uuid;
+
+use crate::support::{BEER, House, Phone, STEAK, T1, article, table_named};
+
+const BREAD: ArticleId = ArticleId(Uuid::from_u128(20));
+const ONION: ComponentId = ComponentId(Uuid::from_u128(1));
+const MENU: MenuId = MenuId(Uuid::from_u128(1));
+
+fn restaurant(house: &House) -> Phone {
+    let admin = house.admin();
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T1,
+        TableKind::Inside,
+    ))));
+    admin.ok(Action::Admin(article(BEER)));
+    admin.ok(Action::Admin(article(STEAK)));
+    admin.ok(Action::Admin(Command::UpsertArticle(Article {
+        id: BREAD,
+        name: "Pà amb tomàquet".to_owned(),
+        category: "Snacks".to_owned(),
+        position: 0,
+        price: Cents(350),
+        station: Station::Kitchen,
+        course: Some(Course::Starters),
+        variations: vec![Variation {
+            name: "Bread".to_owned(),
+            required: true,
+            options: vec![VariationOption {
+                name: "Toasted".to_owned(),
+                supplement: Cents(0),
+            }],
+        }],
+        components: vec![Component {
+            id: ONION,
+            name: "Onion".to_owned(),
+            allergens: BTreeMap::new(),
+        }],
+        reviewed: true,
+        added_allergens: BTreeMap::new(),
+    })));
+    admin.ok(Action::Admin(Command::UpsertDailyMenu(DailyMenu {
+        id: MENU,
+        name: "Menu".to_owned(),
+        full: Cents(1800),
+        half: Cents(1300),
+        extra_dish: Cents(500),
+        dishes: [(STEAK, MenuCourse::Main), (BREAD, MenuCourse::Starter)]
+            .map(|(article, course)| MenuDish {
+                article,
+                course,
+                supplement: Cents(0),
+            })
+            .to_vec(),
+    })));
+    admin.idle();
+    admin
+}
+
+fn done(phone: &Phone, action: Action) {
+    let result = phone.act(action);
+    assert!(
+        matches!(result, ActResult::Done | ActResult::Queued(_)),
+        "{result:?}"
+    );
+}
+
+fn add(phone: &Phone, article: ArticleId) {
+    done(
+        phone,
+        Action::DraftAdd {
+            table: T1,
+            article,
+            choices: Vec::new(),
+            removed: Vec::new(),
+            note: String::new(),
+        },
+    );
+}
+
+fn send(phone: &Phone) {
+    done(
+        phone,
+        Action::SendDraft {
+            table: T1,
+            release: Release::First,
+        },
+    );
+    phone.idle();
+}
+
+fn draft_names(phone: &Phone) -> Vec<String> {
+    let draft = phone.look(|look| views::draft(look, T1));
+    draft.lines.into_iter().map(|line| line.name).collect()
+}
+
+#[test]
+fn search_needs_no_accents_and_matches_the_start_of_words() {
+    let house = House::new();
+    let admin = restaurant(&house);
+    let found = |query: &str| {
+        admin
+            .look(|look| views::search(look, T1, query))
+            .into_iter()
+            .map(|tile| tile.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(found("tomaquet"), [BREAD]);
+    assert_eq!(found("PA amb"), [BREAD]);
+    assert_eq!(found("omaquet"), []);
+    assert_eq!(found("  "), []);
+}
+
+#[test]
+fn tiles_carry_what_their_options_need() {
+    let house = House::new();
+    let admin = restaurant(&house);
+    let menu = admin.look(|look| views::menu(look, T1));
+    let bread = menu
+        .categories
+        .iter()
+        .flat_map(|category| &category.articles)
+        .find(|tile| tile.id == BREAD)
+        .unwrap();
+    let names: Vec<_> = menu.categories.iter().map(|c| c.name.as_str()).collect();
+    // By the place of their first article, not by name.
+    assert_eq!(names, ["Snacks", "Category 1", "Category 2"]);
+    assert!(bread.needs_choice);
+    assert_eq!(bread.variations[0].options[0].name, "Toasted");
+    assert_eq!(bread.components[0].id, ONION);
+    let dish = &menu.menus[0].dishes[1];
+    assert_eq!(dish.variations[0].name, "Bread");
+    add(&admin, BREAD);
+    let draft = admin.look(|look| views::draft(look, T1));
+    assert_eq!(draft.lines[0].article, Some(BREAD));
+}
+
+#[test]
+fn a_round_is_sent_again_or_opened_to_edit() {
+    let house = House::new();
+    let admin = restaurant(&house);
+    add(&admin, BEER);
+    add(&admin, BEER);
+    add(&admin, STEAK);
+    send(&admin);
+    let round = |phone: &Phone| {
+        phone
+            .look(|look| views::table(look, T1))
+            .unwrap()
+            .last_round
+            .into_iter()
+            .map(|line| (line.name, line.count))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(round(&admin), [("Beer".to_owned(), 2)]);
+
+    // Something half written stays as it is.
+    add(&admin, STEAK);
+    done(&admin, Action::RepeatRound { table: T1 });
+    admin.idle();
+    assert_eq!(draft_names(&admin), ["Steak"]);
+    let now = admin.look(|look| views::table(look, T1)).unwrap().now;
+    assert_eq!(now.iter().filter(|unit| unit.name == "Beer").count(), 4);
+
+    done(&admin, Action::DraftRepeat { table: T1 });
+    assert_eq!(draft_names(&admin), ["Steak", "Beer", "Beer"]);
+}
+
+#[test]
+fn a_menu_keeps_its_price_without_its_first_dish_and_copies_to_the_next() {
+    let house = House::new();
+    let admin = restaurant(&house);
+    let dish = |person, article| Action::DraftAddMenuDish {
+        table: T1,
+        menu: MENU,
+        person,
+        article,
+        choices: Vec::new(),
+        removed: Vec::new(),
+    };
+    done(&admin, dish(None, BREAD));
+    let first = admin.look(|look| views::draft(look, T1)).lines[0].unit;
+    done(&admin, dish(Some(first), STEAK));
+    let draft = admin.look(|look| views::draft(look, T1));
+    assert_eq!(draft.total, Cents(1800));
+    assert_eq!(draft.lines[0].half, Some(false));
+
+    done(
+        &admin,
+        Action::DraftCopyPerson {
+            table: T1,
+            person: first,
+        },
+    );
+    assert_eq!(admin.look(|look| views::draft(look, T1)).total, Cents(3600));
+
+    done(
+        &admin,
+        Action::DraftRemove {
+            table: T1,
+            unit: first,
+        },
+    );
+    let draft = admin.look(|look| views::draft(look, T1));
+    assert_eq!(draft.total, Cents(1300 + 1800));
+    assert_eq!(
+        draft
+            .lines
+            .iter()
+            .filter(|line| line.half == Some(true))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_line_is_written_once_more() {
+    let house = House::new();
+    let admin = restaurant(&house);
+    add(&admin, BEER);
+    let unit = admin.look(|look| views::draft(look, T1)).lines[0].unit;
+    done(&admin, Action::DraftDuplicate { table: T1, unit });
+    assert_eq!(draft_names(&admin), ["Beer", "Beer"]);
+}

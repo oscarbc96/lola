@@ -10,10 +10,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 
-internal const val TABLES = 35
+internal const val TABLES = 36
 
 /** Long enough for a slow emulator: a passing test never waits this. */
-private const val PATIENCE = 120_000L
+internal const val PATIENCE = 120_000L
 
 @OptIn(ExperimentalTestApi::class)
 internal fun ComposeTestRule.waitForTag(tag: String) = waitUntilAtLeastOneExists(hasTestTag(tag), PATIENCE)

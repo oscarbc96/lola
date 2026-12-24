@@ -62,7 +62,7 @@ pub(super) async fn serve(core: Arc<Core>, mut socket: WebSocket) {
     drop(ticket);
     if cut == Some(Cut::Unlinked) {
         tracing::info!(device = %device.0, "connection cut: unlinked");
-        let _ = refuse(&mut socket, ErrorCode::Unlinked).await;
+        let _ = send(&mut socket, &error(ErrorCode::Unlinked)).await;
     }
     close(socket).await;
 }

@@ -151,7 +151,9 @@ fn a_panic_while_writing_ends_the_program() {
         };
         let engine = Engine::open_with_clock(Path::new(&path), clock).unwrap();
         broken.store(true, SeqCst);
-        engine.submit(ACTOR, numbered(1));
+        // A number that `Server::new` did not use: a command it already knows is
+        // answered without looking at the clock.
+        engine.submit(ACTOR, numbered(100_000));
         // Long enough for the other thread to end the process, not forever.
         std::thread::sleep(std::time::Duration::from_secs(20));
         println!("still alive");
@@ -167,7 +169,9 @@ fn a_panic_while_writing_ends_the_program() {
         .unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(!stdout.contains("still alive"), "{stdout}");
-    assert!(!output.status.success());
+    assert_eq!(output.status.code(), Some(101));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("broken clock"), "{stderr}");
 
     server.restart();
     server.ok(steak(S1, 1));

@@ -3,8 +3,8 @@
 use std::{path::Path, time::Duration};
 
 use domain::{
-    Availability, Command, Role, SittingId, Staff, StaffId, Station, Table, TableId, TableKind,
-    Timestamp, UnitState,
+    Availability, Command, DeviceId, Role, SittingId, Staff, StaffId, Station, Table, TableId,
+    TableKind, Timestamp, UnitState,
 };
 use protocol::{
     ClientMessage, CommandOutcome, Credential, DeviceStatus, ErrorCode, PairingCode, Secret,
@@ -376,6 +376,15 @@ fn presence(device: &mut Device, station: Station) -> bool {
     }
 }
 
+fn is_connected(admin: &mut Device, device: DeviceId) -> bool {
+    match admin.client.ask(&ClientMessage::ListDevices) {
+        ServerMessage::Devices { devices } => devices
+            .iter()
+            .any(|status| status.device == device && status.connected),
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
 fn a_station_is_missing_after_15_seconds() {
     let house = House::new();
@@ -389,6 +398,10 @@ fn a_station_is_missing_after_15_seconds() {
     // and only when the clock says so.
     let (id, key) = (kitchen.id, kitchen.key.clone());
     drop(kitchen);
+    // The clock moves once the server knows that it left.
+    while is_connected(&mut admin, id) {
+        std::thread::sleep(SECOND / 100);
+    }
     house.wait(14 * SECOND);
     std::thread::sleep(3 * SECOND);
     assert!(matches!(

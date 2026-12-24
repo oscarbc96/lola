@@ -4,8 +4,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Allergen, Article, ArticleId, Course, DeviceId, March, Notice, NoticeId, Payment, SectionId,
-    SittingId, Staff, StaffId, Table, TableId, Timestamp, Unit, UnitId, UnitState,
+    Allergen, Article, ArticleId, Cents, Course, DeviceId, March, Notice, NoticeId, Payment,
+    PaymentId, SectionId, SittingId, Staff, StaffId, Table, TableId, TakenOff, Timestamp, Unit,
+    UnitId, UnitState,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +79,25 @@ pub enum Event {
     PaymentRecorded {
         sitting: SittingId,
         payment: Payment,
+    },
+    PaymentUndone {
+        sitting: SittingId,
+        payment: PaymentId,
+    },
+    SittingReopened {
+        sitting: SittingId,
+    },
+    /// The price of a special order.
+    PriceSet {
+        sitting: SittingId,
+        unit: UnitId,
+        price: Cents,
+    },
+    /// A served unit taken off the bill.
+    ServedRemoved {
+        sitting: SittingId,
+        unit: UnitId,
+        by: TakenOff,
     },
     /// `None` is no limit, zero is sold out.
     StockSet {

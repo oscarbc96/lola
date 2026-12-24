@@ -3,6 +3,7 @@
 mod support;
 
 mod articles;
+mod bill;
 mod changes;
 mod properties;
 mod sections;

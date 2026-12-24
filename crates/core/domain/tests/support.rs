@@ -2,9 +2,9 @@
 
 use domain::{
     Article, ArticleId, Audience, Cents, Command, CommandEnvelope, CommandId, Course, DeviceId,
-    Event, ItemShare, LineItem, NewSection, NoticeKind, OrderLine, Payment, PaymentId, Rejection,
-    Release, SectionId, Sitting, SittingId, Split, StaffId, State, Station, Table, TableId,
-    TableKind, Timestamp, Unit, UnitId, UnitState, decide,
+    Event, ItemShare, LineItem, NewSection, NoticeKind, OrderLine, PaymentId, Rejection, Release,
+    SectionId, Sitting, SittingId, Split, StaffId, State, Station, Table, TableId, TableKind,
+    Timestamp, Unit, UnitId, UnitState, bill, decide,
 };
 use uuid::Uuid;
 
@@ -121,6 +121,7 @@ pub struct House {
     pub taken_at: Option<i64>,
     pub device: DeviceId,
     commands: u128,
+    payments: u128,
 }
 
 impl House {
@@ -132,6 +133,7 @@ impl House {
             taken_at: None,
             device: PHONE,
             commands: 0,
+            payments: 0,
         };
         for (position, (id, name, kind)) in [
             (T1, "1", TableKind::Inside),
@@ -251,30 +253,52 @@ impl House {
         })
     }
 
+    /// Charges what is left, if anything, and closes.
     pub fn close(&mut self, sitting: SittingId) {
-        self.apply(Event::SittingClosed {
+        if bill(&self.state, sitting).due.0 > 0 {
+            self.charge(sitting, Split::Equal { parts: 1 })
+                .expect("the rest can be charged");
+        }
+        self.ok(Command::CloseSitting { sitting });
+    }
+
+    /// Pays with what the screen would show right now. Payments are numbered
+    /// 1, 2, 3...
+    pub fn charge(&mut self, sitting: SittingId, split: Split) -> Result<Vec<Event>, Rejection> {
+        let bill = bill(&self.state, sitting);
+        let amount = bill.charge(&split).map_or(Cents(0), |charge| charge.amount);
+        self.payments += 1;
+        self.run(Command::Pay {
             sitting,
-            at: Timestamp(self.now),
-        });
+            payment: PaymentId(Uuid::from_u128(self.payments)),
+            split,
+            amount,
+            due: bill.due,
+        })
     }
 
+    pub fn pay_split(&mut self, split: Split) -> Result<Vec<Event>, Rejection> {
+        self.charge(S1, split)
+    }
+
+    pub fn pay_equal(&mut self, parts: u32) -> Result<Vec<Event>, Rejection> {
+        self.pay_split(Split::Equal { parts })
+    }
+
+    /// Unit, shares, of.
+    pub fn pay_items(&mut self, items: &[(u128, u32, u32)]) -> Result<Vec<Event>, Rejection> {
+        let items = items.iter().map(|&(n, shares, of)| ItemShare {
+            unit: unit(n),
+            shares,
+            of,
+        });
+        self.pay_split(Split::Items(items.collect()))
+    }
+
+    /// Pays the whole unit.
     pub fn pay(&mut self, n: u128) {
-        self.apply(Event::PaymentRecorded {
-            sitting: S1,
-            payment: Payment {
-                id: PaymentId(Uuid::from_u128(1)),
-                split: Split::Items(vec![ItemShare {
-                    unit: unit(n),
-                    shares: 1,
-                    of: 1,
-                }]),
-                amount: Cents(500),
-                staff: None,
-                at: Timestamp(self.now),
-            },
-        });
+        self.pay_items(&[(n, 1, 1)]).expect("the unit can be paid");
     }
-
     pub fn sitting(&self) -> &Sitting {
         self.state.sitting(S1).expect("sitting 1 exists")
     }

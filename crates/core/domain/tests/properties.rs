@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use domain::{
-    ArticleId, Availability, Cents, Command, CommandId, Course, Event, NewSection, NoticeId,
-    NoticeKind, OrderLine, Release, SectionId, SittingId, State, Station, TableId, UnitId,
-    UnitState,
+    ArticleId, Availability, Cents, Command, CommandId, Course, Event, ItemShare, NewSection,
+    NoticeId, NoticeKind, OrderLine, PaymentId, Release, SectionId, SittingId, Split, State,
+    Station, TableId, UnitId, UnitState, bill,
 };
 use proptest::collection::vec;
 use proptest::prelude::*;
@@ -21,7 +21,9 @@ enum Step {
         delay: i64,
         other_phone: bool,
     },
-    /// Closing has no command yet.
+    /// Pays with what the screen shows at that moment, so it gets through.
+    Pay(SittingId, Split),
+    /// Closes after charging what is left.
     Close(SittingId),
 }
 
@@ -123,6 +125,25 @@ fn command() -> impl Strategy<Value = Command> {
         }),
         1 => article_id().prop_map(Command::RemoveArticle),
         1 => table().prop_map(Command::RemoveTable),
+        2 => (sitting(), unit_id(), 0..900i64).prop_map(|(sitting, unit, price)| {
+            Command::SetSpecialPrice { sitting, unit, price: Cents(price) }
+        }),
+        2 => (sitting(), unit_id()).prop_map(|(sitting, unit)| Command::RemoveServed { sitting, unit }),
+        2 => (sitting(), 1..20u128).prop_map(|(sitting, n)| Command::UndoPayment {
+            sitting,
+            payment: PaymentId(Uuid::from_u128(n)),
+        }),
+        1 => sitting().prop_map(|sitting| Command::CloseSitting { sitting }),
+        1 => sitting().prop_map(|sitting| Command::ReopenSitting { sitting }),
+    ]
+}
+
+fn split() -> impl Strategy<Value = Split> {
+    let item =
+        (unit_id(), 1..3u32, 1..4u32).prop_map(|(unit, shares, of)| ItemShare { unit, shares, of });
+    prop_oneof![
+        vec(item, 1..3).prop_map(Split::Items),
+        (1..4u32).prop_map(|parts| Split::Equal { parts }),
     ]
 }
 
@@ -132,6 +153,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
             20 => (command(), 0..9_000i64, any::<bool>()).prop_map(|(command, delay, other_phone)| {
                 Step::Run { command, delay, other_phone }
             }),
+            4 => (sitting(), split()).prop_map(|(sitting, split)| Step::Pay(sitting, split)),
             1 => sitting().prop_map(Step::Close),
         ],
         0..60,
@@ -142,8 +164,19 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
 fn play(house: &mut House, step: Step) -> Vec<OrderLine> {
     house.now += 700;
     match step {
+        Step::Pay(sitting, split) => {
+            let before = house.state.clone();
+            if house.charge(sitting, split).is_err() {
+                assert_eq!(house.state, before, "a refused command changes nothing");
+            }
+            Vec::new()
+        }
         Step::Close(sitting) => {
-            if house.state.occupied.values().any(|open| *open == sitting) {
+            let priced = bill(&house.state, sitting)
+                .lines
+                .iter()
+                .all(|line| line.price.is_some());
+            if priced && house.state.occupied.values().any(|open| *open == sitting) {
                 house.close(sitting);
             }
             Vec::new()
@@ -212,6 +245,12 @@ proptest! {
             for (id, sitting) in &house.state.sittings {
                 let open = house.state.occupied.get(&sitting.table) == Some(id);
                 prop_assert_eq!(open, sitting.closed_at.is_none());
+                // Never a negative balance, and closed only at zero.
+                let bill = bill(&house.state, *id);
+                prop_assert!(bill.due.0 >= 0, "negative balance: {bill:?}");
+                if sitting.closed_at.is_some() {
+                    prop_assert_eq!(bill.due.0, 0);
+                }
             }
         }
     }

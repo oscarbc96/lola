@@ -5,6 +5,7 @@
 use std::{
     fs::{self, File},
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
 };
 
 use domain::Timestamp;
@@ -18,6 +19,9 @@ const DAY: i64 = 24 * 60 * MINUTE;
 
 /// How long a backup is kept.
 pub const KEEP_DAYS: i64 = 30;
+
+/// How many copies made before a risky step are kept, of each kind.
+const KEEP_COPIES: usize = 5;
 
 /// The hour of the night backup, local time.
 const HOUR: i64 = 5;
@@ -37,6 +41,8 @@ pub struct Backups {
     dir: PathBuf,
     usb: Option<PathBuf>,
     status: PathBuf,
+    /// The status of this process: on a full disk the file cannot be written.
+    latest: Mutex<Option<BackupStatus>>,
 }
 
 impl Backups {
@@ -47,13 +53,15 @@ impl Backups {
             dir: parent.join("backups"),
             usb,
             status: parent.join("backup-status.json"),
+            latest: Mutex::new(None),
         }
     }
 
     /// Makes a backup and notes how it went.
     pub fn run(&self, now: Timestamp) -> Result<(), Error> {
         let done = self.copy(now);
-        let mut status = self.status();
+        let mut latest = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut status = latest.unwrap_or_else(|| self.saved());
         match &done {
             Ok(()) => {
                 status.last_ok = Some(now);
@@ -64,6 +72,7 @@ impl Backups {
                 status.failed_at = Some(now);
             }
         }
+        *latest = Some(status);
         if let Err(error) = self.save(&status) {
             tracing::error!("cannot note the state of the backups: {error}");
         }
@@ -74,23 +83,12 @@ impl Backups {
         sqlite::create_private_dir(&self.dir)?;
         let name = format!("lola-{}.db", stamp(now));
         online_copy(&self.database, &self.dir.join(&name))?;
+        // Before the USB: without it the system disk must not fill up.
+        forget_old(&self.dir, now);
         if let Some(usb) = &self.usb {
-            // Not created: an unplugged USB must not fill the system disk.
-            if !usb.is_dir() {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    "the USB folder is not there",
-                )
-                .into());
-            }
-            let tmp = usb.join(format!("{name}.tmp"));
-            fs::copy(self.dir.join(&name), &tmp)?;
-            // Some drives have no owners: it is only a precaution there.
-            let _ = private(&tmp);
-            fs::rename(&tmp, usb.join(&name))?;
+            copy_to(usb, &self.dir.join(&name), &name)?;
             forget_old(usb, now);
         }
-        forget_old(&self.dir, now);
         Ok(())
     }
 
@@ -107,6 +105,12 @@ impl Backups {
     }
 
     pub fn status(&self) -> BackupStatus {
+        let latest = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
+        latest.unwrap_or_else(|| self.saved())
+    }
+
+    /// The status as the last process left it.
+    fn saved(&self) -> BackupStatus {
         fs::read_to_string(&self.status)
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
@@ -127,13 +131,45 @@ impl Backups {
 fn online_copy(from: &Path, to: &Path) -> Result<(), Error> {
     let tmp = to.with_extension("db.tmp");
     let _ = fs::remove_file(&tmp);
+    let done = vacuum_into(from, &tmp).and_then(|()| {
+        private(&tmp)?;
+        fs::rename(&tmp, to)?;
+        Ok(())
+    });
+    if done.is_err() {
+        // A partial copy would keep a full disk full.
+        let _ = fs::remove_file(&tmp);
+    }
+    done
+}
+
+fn vacuum_into(from: &Path, to: &Path) -> Result<(), Error> {
     let conn = Connection::open(from)?;
     conn.busy_timeout(std::time::Duration::from_secs(30))?;
-    conn.execute("VACUUM INTO ?1", [path_text(&tmp)?])?;
-    drop(conn);
-    private(&tmp)?;
-    fs::rename(&tmp, to)?;
+    conn.execute("VACUUM INTO ?1", [path_text(to)?])?;
     Ok(())
+}
+
+/// Copies the backup `file` to the USB folder.
+fn copy_to(usb: &Path, file: &Path, name: &str) -> Result<(), Error> {
+    // Not created: an unplugged USB must not fill the system disk.
+    if !usb.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "the USB folder is not there",
+        )
+        .into());
+    }
+    let tmp = usb.join(format!("{name}.tmp"));
+    let done = fs::copy(file, &tmp).and_then(|_| {
+        // Some drives have no owners: it is only a precaution there.
+        let _ = private(&tmp);
+        fs::rename(&tmp, usb.join(name))
+    });
+    if done.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    Ok(done?)
 }
 
 /// Readable by the owner only: a backup has everything the database has.
@@ -154,12 +190,44 @@ fn path_text(path: &Path) -> Result<&str, Error> {
     })
 }
 
-/// A copy before a risky step, named after it. Not kept by the 30 days rule.
+/// A copy before a risky step, named after it. Not kept by the 30 days rule:
+/// the newest [`KEEP_COPIES`] of each kind are.
 pub(crate) fn before(database: &Path, why: &str, now: Timestamp) -> Result<(), Error> {
     let parent = database.parent().unwrap_or(Path::new("."));
     let dir = parent.join("backups");
     sqlite::create_private_dir(&dir)?;
-    online_copy(database, &dir.join(format!("{why}-{}.db", stamp(now))))
+    let name = format!("{why}-{}.db", stamp(now));
+    online_copy(database, &dir.join(&name))?;
+    forget_copies(&dir, kind_of(why), &name);
+    Ok(())
+}
+
+/// `before-migration-3` is of the kind `before-migration`.
+fn kind_of(why: &str) -> &str {
+    why.trim_end_matches(|c: char| c.is_ascii_digit())
+        .trim_end_matches('-')
+}
+
+/// Deletes the older copies of `kind` in `dir`. `made` stays, even if the clock
+/// went back and it looks the oldest.
+fn forget_copies(dir: &Path, kind: &str, made: &str) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut others: Vec<(String, PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let (why, stamp) = name.strip_suffix(".db")?.rsplit_once('-')?;
+            (kind_of(why) == kind && name != made).then(|| (stamp.to_owned(), entry.path()))
+        })
+        .collect();
+    others.sort();
+    for (_, path) in others.into_iter().rev().skip(KEEP_COPIES - 1) {
+        if let Err(error) = fs::remove_file(path) {
+            tracing::warn!("cannot delete an old copy: {error}");
+        }
+    }
 }
 
 /// Puts the database back as the backup `file` has it. The server has to be

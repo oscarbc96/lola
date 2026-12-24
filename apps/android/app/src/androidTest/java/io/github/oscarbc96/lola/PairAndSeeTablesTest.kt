@@ -54,7 +54,7 @@ class PairAndSeeTablesTest {
         val app = compose.activity.application as LolaApplication
         val repository = app.repository.await().getOrThrow()
         repository.act(Action.StartShift(DEMO_STAFF, DEMO_PIN))
-        withTimeout(PATIENCE) { repository.session.first { it?.staff != null } }
+        withTimeout(PATIENCE) { repository.connection.first { it?.staff != null } }
         Unit
     }
 

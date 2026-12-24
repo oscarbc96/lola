@@ -3,7 +3,7 @@
 use client::{LinkState, PairError};
 use protocol::Secret;
 
-use crate::support::{House, PATIENCE, Phone, eventually};
+use crate::support::{House, Phone, eventually};
 
 #[test]
 fn pairs_with_a_typed_address_and_code() {
@@ -17,7 +17,6 @@ fn pairs_with_a_typed_address_and_code() {
     eventually("online", || {
         phone.client.look(|look| look.session.link) == LinkState::Online
     });
-    assert!(PATIENCE.as_secs() > 0);
 }
 
 #[test]

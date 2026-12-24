@@ -70,17 +70,9 @@ impl Transport for Tls {
         server: &str,
         fingerprint: &str,
     ) -> Result<Box<dyn Connection>, ConnectError> {
-        let addr = server
-            .to_socket_addrs()?
-            .next()
-            .ok_or_else(|| io::Error::from(ErrorKind::NotFound))?;
-        let tcp = TcpStream::connect_timeout(&addr, CONNECT)?;
-        tcp.set_nodelay(true)?;
-        tcp.set_read_timeout(Some(GREETING))?;
+        let tcp = dial(server)?;
         let refused = Arc::new(AtomicBool::new(false));
-        let config = only_this(fingerprint, Arc::clone(&refused));
-        let name = ServerName::try_from("lola.local").map_err(io::Error::other)?;
-        let tls = ClientConnection::new(config, name).map_err(io::Error::other)?;
+        let tls = tls_client(Some(fingerprint), Arc::clone(&refused))?;
         let stream = StreamOwned::new(tls, tcp);
         match tungstenite::client("wss://lola.local/v1/ws", stream) {
             Ok((socket, _)) => Ok(Box::new(Socket { socket })),
@@ -91,14 +83,45 @@ impl Transport for Tls {
     }
 }
 
+fn dial(server: &str) -> io::Result<TcpStream> {
+    let addr = server
+        .to_socket_addrs()?
+        .next()
+        .ok_or_else(|| io::Error::from(ErrorKind::NotFound))?;
+    let tcp = TcpStream::connect_timeout(&addr, CONNECT)?;
+    tcp.set_nodelay(true)?;
+    tcp.set_read_timeout(Some(GREETING))?;
+    Ok(tcp)
+}
+
+fn tls_client(fingerprint: Option<&str>, refused: Arc<AtomicBool>) -> io::Result<ClientConnection> {
+    let config = only_this(fingerprint, refused);
+    let name = ServerName::try_from("lola.local").map_err(io::Error::other)?;
+    ClientConnection::new(config, name).map_err(io::Error::other)
+}
+
+/// The SHA-256 of the certificate `server` shows, for a pairing typed by hand:
+/// there is nothing to compare it with, so this first contact is trusted.
+pub(crate) fn first_fingerprint(server: &str) -> io::Result<String> {
+    let mut tcp = dial(server)?;
+    let mut tls = tls_client(None, Arc::default())?;
+    while tls.is_handshaking() {
+        tls.complete_io(&mut tcp)?;
+    }
+    tls.peer_certificates()
+        .and_then(|chain| chain.first())
+        .map(|certificate| sha256(certificate))
+        .ok_or_else(|| io::Error::from(ErrorKind::InvalidData))
+}
+
 #[expect(
     deprecated,
     reason = "it only lacks the key exchange that resists quantum computers"
 )]
-fn only_this(fingerprint: &str, refused: Arc<AtomicBool>) -> Arc<ClientConfig> {
+fn only_this(fingerprint: Option<&str>, refused: Arc<AtomicBool>) -> Arc<ClientConfig> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let verifier = OnlyThis {
-        fingerprint: fingerprint.to_ascii_lowercase(),
+        fingerprint: fingerprint.map(str::to_ascii_lowercase),
         provider: Arc::clone(&provider),
         refused,
     };
@@ -113,7 +136,8 @@ fn only_this(fingerprint: &str, refused: Arc<AtomicBool>) -> Arc<ClientConfig> {
 
 #[derive(Debug)]
 struct OnlyThis {
-    fingerprint: String,
+    /// `None` takes any certificate, to learn its fingerprint.
+    fingerprint: Option<String>,
     provider: Arc<CryptoProvider>,
     refused: Arc<AtomicBool>,
 }
@@ -127,7 +151,11 @@ impl ServerCertVerifier for OnlyThis {
         _: &[u8],
         _: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
-        if sha256(end_entity) == self.fingerprint {
+        if self
+            .fingerprint
+            .as_ref()
+            .is_none_or(|wanted| sha256(end_entity) == *wanted)
+        {
             Ok(ServerCertVerified::assertion())
         } else {
             self.refused.store(true, Ordering::SeqCst);

@@ -1,7 +1,27 @@
 //! The bridge between the Lola apps and the Rust core, exported with `UniFFI`.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use client::views;
+use fixed_decimal::Decimal;
+use protocol::Secret;
+
+mod actions;
+mod records;
+mod types;
+mod view_records;
+
+pub use actions::*;
+pub use records::{
+    AllergenLevel, Article, Component, DailyMenu, Device, MenuDish, Staff, Table, Variation,
+    VariationOption,
+};
+pub use types::*;
+pub use view_records::*;
+
+use records::{BadId, text, uuid};
 
 uniffi::setup_scaffolding!("lola");
 
@@ -15,6 +35,53 @@ pub enum LolaError {
     InvalidInput { detail: String },
 }
 
+/// Why the device could not be linked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, uniffi::Error)]
+pub enum PairingError {
+    #[error("not a pairing code")]
+    BadCode,
+    #[error("another server")]
+    WrongServer,
+    #[error("no server at that address")]
+    Unreachable,
+    #[error("refused: {reason:?}")]
+    Refused { reason: ErrorCode },
+    #[error("the server said something unexpected")]
+    Protocol,
+    #[error("could not save it")]
+    Storage,
+}
+
+impl From<client::PairError> for PairingError {
+    fn from(value: client::PairError) -> Self {
+        use client::PairError as Core;
+        match value {
+            Core::BadCode => Self::BadCode,
+            Core::WrongServer => Self::WrongServer,
+            Core::Unreachable => Self::Unreachable,
+            Core::Refused(code) => Self::Refused {
+                reason: code.into(),
+            },
+            Core::Protocol => Self::Protocol,
+            Core::Storage => Self::Storage,
+        }
+    }
+}
+
+/// Told what changed, from any thread, so the app asks for the view again.
+#[uniffi::export(callback_interface)]
+pub trait CoreListener: Send + Sync {
+    fn on_changed(&self, topic: Topic);
+}
+
+struct Relay(Box<dyn CoreListener>);
+
+impl client::Listener for Relay {
+    fn on_changed(&self, topic: client::Topic) {
+        self.0.on_changed(topic.into());
+    }
+}
+
 #[derive(uniffi::Record)]
 pub struct AppInfo {
     pub name: String,
@@ -26,6 +93,7 @@ pub struct AppInfo {
 #[derive(uniffi::Object)]
 pub struct LolaCore {
     data_dir: String,
+    client: client::Client,
     localizer: Mutex<i18n::Localizer>,
 }
 
@@ -42,6 +110,56 @@ impl LolaCore {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
+
+    fn message(&self, id: &str) -> String {
+        self.localizer().format(CATALOG, id, None).into_owned()
+    }
+
+    fn banner(&self, view: &views::ConnectionView) -> Option<String> {
+        let id = match view.link {
+            client::LinkState::Unpaired => return None,
+            client::LinkState::Connecting | client::LinkState::Offline => "banner-offline",
+            client::LinkState::WrongServer => "banner-wrong-server",
+            client::LinkState::Unlinked => "banner-unlinked",
+            client::LinkState::Online if view.role != Some(domain::Role::Waiter) => return None,
+            client::LinkState::Online if !view.kitchen_connected => "banner-kitchen",
+            client::LinkState::Online if !view.bar_connected => "banner-bar",
+            client::LinkState::Online => return None,
+        };
+        Some(self.message(id))
+    }
+
+    fn tile(&self, tile: views::TableTile) -> TableTile {
+        let status = match tile.send {
+            client::SendState::Unsent => TileStatus::Unsent,
+            client::SendState::Sending => TileStatus::Sending,
+            client::SendState::Sent if tile.ready > 0 => TileStatus::Ready,
+            client::SendState::Sent if tile.draft => TileStatus::Draft,
+            client::SendState::Sent if tile.sitting.is_some() => TileStatus::Busy,
+            client::SendState::Sent => TileStatus::Free,
+        };
+        let label = self.message(match status {
+            TileStatus::Free => "table-free",
+            TileStatus::Busy => "table-busy",
+            TileStatus::Draft => "table-draft",
+            TileStatus::Ready => "table-ready",
+            TileStatus::Sending => "table-sending",
+            TileStatus::Unsent => "table-unsent",
+        });
+        TableTile {
+            id: text(tile.id.0),
+            name: tile.name,
+            kind: tile.kind.into(),
+            sitting: tile.sitting.map(|sitting| text(sitting.0)),
+            send: tile.send.into(),
+            ready: records::count(tile.ready),
+            notices: records::count(tile.notices),
+            allergies: tile.allergies,
+            draft: tile.draft,
+            status,
+            label,
+        }
+    }
 }
 
 #[uniffi::export]
@@ -57,8 +175,13 @@ impl LolaCore {
         std::fs::create_dir_all(&data_dir).map_err(|e| LolaError::Io {
             detail: e.to_string(),
         })?;
+        let client = client::Client::open(Path::new(&data_dir), client::Options::default())
+            .map_err(|e| LolaError::Io {
+                detail: e.to_string(),
+            })?;
         Ok(Arc::new(Self {
             data_dir,
+            client,
             localizer: Mutex::new(localizer(&i18n::LocalePref::System)),
         }))
     }
@@ -96,5 +219,141 @@ impl LolaCore {
             }
         }
         localizer.format(CATALOG, &id, Some(&fluent)).into_owned()
+    }
+
+    /// A new identifier, for what administration creates.
+    #[expect(clippy::unused_self, reason = "the bridge exports methods of the core")]
+    pub fn new_id(&self) -> String {
+        text(client::new_id())
+    }
+
+    /// `cents` of euro as the locale writes it.
+    pub fn money(&self, cents: i64) -> String {
+        let mut amount = Decimal::from(cents.unsigned_abs());
+        amount.multiply_pow10(-2);
+        let localizer = self.localizer();
+        let mut args = i18n::FluentArgs::new();
+        args.set("amount", localizer.number(amount));
+        let money = localizer.format(CATALOG, "money", Some(&args));
+        let sign = if cents < 0 { "-" } else { "" };
+        format!("{sign}{money}")
+    }
+
+    /// Links the device with the text of a pairing QR. Waits for the server.
+    pub fn pair(&self, qr: String, name: String) -> Result<(), PairingError> {
+        Ok(self.client.pair(&qr, &name)?)
+    }
+
+    /// Links the device with a typed address and code. Waits for the server.
+    pub fn pair_typed(
+        &self,
+        address: String,
+        code: String,
+        name: String,
+    ) -> Result<(), PairingError> {
+        let code = Secret::new(code.trim());
+        Ok(self.client.pair_typed(address.trim(), &code, &name)?)
+    }
+
+    /// Does what a tap asks. Never waits for the network.
+    pub fn act(&self, action: Action) -> ActResult {
+        match client::Action::try_from(action) {
+            Ok(action) => self.client.act(action).into(),
+            Err(BadId) => ActResult::Refused {
+                refusal: Refusal::Unknown,
+            },
+        }
+    }
+
+    /// Calls `listener` with every change from now on.
+    pub fn subscribe(&self, listener: Box<dyn CoreListener>) {
+        self.client.subscribe(Arc::new(Relay(listener)));
+    }
+
+    pub fn connection(&self) -> ConnectionView {
+        let view = self.client.look(views::connection);
+        let banner = self.banner(&view);
+        ConnectionView::new(view, banner)
+    }
+
+    pub fn tables(&self) -> TablesView {
+        let view = self.client.look(views::tables);
+        TablesView {
+            tables: view
+                .tables
+                .into_iter()
+                .map(|tile| self.tile(tile))
+                .collect(),
+        }
+    }
+
+    /// `None` if there is no such table.
+    pub fn table(&self, table: String) -> Option<TableView> {
+        let table = domain::TableId(uuid(&table).ok()?);
+        self.client
+            .look(|look| views::table(look, table))
+            .map(Into::into)
+    }
+
+    /// The menu for a table, with what clashes with its allergies.
+    pub fn menu(&self, table: String) -> Option<MenuView> {
+        let table = domain::TableId(uuid(&table).ok()?);
+        Some(self.client.look(|look| views::menu(look, table)).into())
+    }
+
+    /// The order being written on this device.
+    pub fn draft(&self, table: String) -> Option<DraftView> {
+        let table = domain::TableId(uuid(&table).ok()?);
+        Some(self.client.look(|look| views::draft(look, table)).into())
+    }
+
+    /// The order before it is sent, grouped as it will go out.
+    pub fn review(&self, table: String) -> Option<ReviewView> {
+        let table = domain::TableId(uuid(&table).ok()?);
+        Some(self.client.look(|look| views::review(look, table)).into())
+    }
+
+    pub fn bill(&self, sitting: String) -> Option<BillView> {
+        let sitting = domain::SittingId(uuid(&sitting).ok()?);
+        Some(self.client.look(|look| views::bill(look, sitting)).into())
+    }
+
+    pub fn serve(&self) -> ServeView {
+        self.client.look(views::serve).into()
+    }
+
+    pub fn station(&self, station: Station) -> StationView {
+        self.client
+            .look(|look| views::station(look, station.into()))
+            .into()
+    }
+
+    pub fn sold_out(&self) -> SoldOutView {
+        self.client.look(views::sold_out).into()
+    }
+
+    pub fn admin_articles(&self) -> Vec<Article> {
+        let list = self.client.look(views::admin_articles);
+        list.into_iter().map(Into::into).collect()
+    }
+
+    pub fn admin_tables(&self) -> Vec<Table> {
+        let list = self.client.look(views::admin_tables);
+        list.into_iter().map(Into::into).collect()
+    }
+
+    pub fn admin_staff(&self) -> Vec<Staff> {
+        let list = self.client.look(views::admin_staff);
+        list.into_iter().map(Into::into).collect()
+    }
+
+    pub fn admin_menus(&self) -> Vec<DailyMenu> {
+        let list = self.client.look(views::admin_menus);
+        list.into_iter().map(Into::into).collect()
+    }
+
+    pub fn admin_devices(&self) -> Vec<Device> {
+        let list = self.client.look(views::admin_devices);
+        list.into_iter().map(Into::into).collect()
     }
 }

@@ -1487,12 +1487,17 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 name = "lola_ffi"
 version = "0.0.1"
 dependencies = [
+ "client",
+ "domain",
+ "fixed_decimal",
  "i18n",
+ "protocol",
  "server",
  "tempfile",
  "thiserror",
  "tokio",
  "uniffi",
+ "uuid",
 ]
 
 [[package]]

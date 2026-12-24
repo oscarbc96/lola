@@ -14,6 +14,7 @@ mod records;
 mod session;
 mod station_records;
 mod types;
+mod update;
 mod view_records;
 
 pub use actions::*;
@@ -25,6 +26,7 @@ pub use records::{
 pub use session::{PairingOffer, RequestError, RequestFailure, SessionView};
 pub use station_records::*;
 pub use types::*;
+pub use update::UpdateDownload;
 pub use view_records::*;
 
 use records::{BadId, text, uuid};
@@ -113,6 +115,7 @@ impl LolaCore {
     fn open(
         data_dir: String,
         vault: Option<Arc<dyn client::KeyVault>>,
+        app_version: Option<String>,
     ) -> Result<Arc<Self>, LolaError> {
         if data_dir.trim().is_empty() {
             return Err(LolaError::InvalidInput {
@@ -122,10 +125,13 @@ impl LolaCore {
         std::fs::create_dir_all(&data_dir).map_err(|e| LolaError::Io {
             detail: e.to_string(),
         })?;
-        let options = client::Options {
+        let mut options = client::Options {
             vault,
             ..client::Options::default()
         };
+        if let Some(app_version) = app_version {
+            options.app_version = app_version;
+        }
         let client =
             client::Client::open(Path::new(&data_dir), options).map_err(|e| LolaError::Io {
                 detail: e.to_string(),
@@ -210,13 +216,23 @@ impl LolaCore {
     /// Open the core on the app's private `data_dir`, creating it if missing.
     #[uniffi::constructor]
     pub fn new(data_dir: String) -> Result<Arc<Self>, LolaError> {
-        Self::open(data_dir, None)
+        Self::open(data_dir, None, None)
     }
 
     /// The same, with the key of the device in `vault` and not in `data_dir`.
+    /// `app_version` is that of the installed app, which the server compares
+    /// with the one it offers.
     #[uniffi::constructor]
-    pub fn with_vault(data_dir: String, vault: Box<dyn KeyVault>) -> Result<Arc<Self>, LolaError> {
-        Self::open(data_dir, Some(Arc::new(linking::Vault(vault))))
+    pub fn with_vault(
+        data_dir: String,
+        vault: Box<dyn KeyVault>,
+        app_version: String,
+    ) -> Result<Arc<Self>, LolaError> {
+        Self::open(
+            data_dir,
+            Some(Arc::new(linking::Vault(vault))),
+            Some(app_version),
+        )
     }
 
     pub fn app_info(&self) -> AppInfo {

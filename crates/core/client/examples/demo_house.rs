@@ -30,12 +30,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err("usage: demo_house <data dir> <port> <code file>".into());
     };
     let data = PathBuf::from(data);
+    // An app newer than any: the devices are told about it.
+    let apk = data.join("apk");
+    std::fs::create_dir_all(&apk)?;
+    std::fs::write(apk.join("lola-999.0.0.apk"), vec![0_u8; 100_000])?;
     let server = Server::bind(Config {
         data: data.join("server"),
         listen: format!("0.0.0.0:{port}").parse()?,
         address: None,
         clocks: Clocks::default(),
-        apk_dir: None,
+        apk_dir: Some(apk),
         backup_usb: None,
     })?;
     let serving = std::thread::spawn(move || {

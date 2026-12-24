@@ -13,12 +13,13 @@ mod ids;
 mod queue;
 mod store;
 mod sync;
+mod update;
 pub mod views;
 
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     io,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -37,7 +38,8 @@ use serde::{Deserialize, Serialize};
 
 pub use draft::{Draft, DraftItem, DraftLine};
 pub use queue::{Entry, Pending, Queue};
-pub use sync::{ConnectError, Connection, Tls, Transport};
+pub use sync::{ConnectError, Connection, Download, Tls, Transport};
+pub use update::DownloadError;
 pub use views::{
     AlertKind, ArticleTile, BillLineView, BillView, ConnectionView, DailyMenuTile, DraftLineView,
     DraftView, Look, MenuCategory, MenuDishTile, MenuView, NoticeView, PaymentView, PendingState,
@@ -575,6 +577,7 @@ impl Shared {
 pub struct Client {
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
+    dir: PathBuf,
 }
 
 impl Client {
@@ -636,6 +639,7 @@ impl Client {
         Ok(Self {
             shared,
             thread: Some(thread),
+            dir: dir.to_owned(),
         })
     }
 

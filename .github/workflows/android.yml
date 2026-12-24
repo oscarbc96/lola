@@ -74,7 +74,19 @@ jobs:
           rust: "true"
           tools: "rust java android-sdk aqua:gradle/gradle"
           rust-cache-key: mobile-android-${{ runner.os }}
+      # This job alone saves the SDK: the repository's cache limit is 10 GB.
+      - name: Cache the Android SDK and NDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/build-tools
+            ${{ env.ANDROID_HOME }}/licenses
+            ${{ env.ANDROID_HOME }}/ndk
+            ${{ env.ANDROID_HOME }}/platform-tools
+            ${{ env.ANDROID_HOME }}/platforms
+          key: android-sdk-${{ runner.os }}-${{ env.ANDROID_PLATFORM }}-${{ env.ANDROID_BUILD_TOOLS }}-${{ env.ANDROID_NDK_VERSION }}
       - name: Build the libraries, Kotlin bindings and app
+        timeout-minutes: 20
         run: mise run mobile:android-app
       - name: Upload the debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -99,9 +111,21 @@ jobs:
           tools: "rust java android-sdk aqua:gradle/gradle"
           rust-cache-key: mobile-android-${{ runner.os }}
           rust-cache-save: "false"
+      - name: Restore the Android SDK and NDK
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/build-tools
+            ${{ env.ANDROID_HOME }}/licenses
+            ${{ env.ANDROID_HOME }}/ndk
+            ${{ env.ANDROID_HOME }}/platform-tools
+            ${{ env.ANDROID_HOME }}/platforms
+          key: android-sdk-${{ runner.os }}-${{ env.ANDROID_PLATFORM }}-${{ env.ANDROID_BUILD_TOOLS }}-${{ env.ANDROID_NDK_VERSION }}
       - name: Build the libraries, Kotlin bindings and app
+        timeout-minutes: 20
         run: mise run mobile:android-app
       - name: Build the test APK and the demo server
+        timeout-minutes: 20
         run: |
           (cd apps/android && mise exec -- gradle --no-daemon :app:assembleDebugAndroidTest)
           cargo build -p client --example demo_house
@@ -112,6 +136,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Compose tests on the emulator
+        timeout-minutes: 30
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35

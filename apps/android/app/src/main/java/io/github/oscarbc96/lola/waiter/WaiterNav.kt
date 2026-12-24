@@ -20,7 +20,11 @@ private enum class Step { TABLE, ORDER, REVIEW }
 
 /** The tables, one of them, its order and the last look before sending it. */
 @Composable
-internal fun WaiterNav(repository: LolaRepository, banner: String?) {
+internal fun WaiterNav(
+    repository: LolaRepository,
+    banner: String?,
+    who: @Composable () -> Unit = {},
+) {
     var table by rememberSaveable { mutableStateOf<String?>(null) }
     var step by rememberSaveable { mutableStateOf(Step.ORDER) }
     // Whether the order was opened from what the table already has.
@@ -36,7 +40,7 @@ internal fun WaiterNav(repository: LolaRepository, banner: String?) {
     }
     val open = table
     if (open == null) {
-        TablesScreen(repository, banner) { tile ->
+        TablesScreen(repository, banner, who) { tile ->
             table = tile.id
             step = if (tile.sitting == null) Step.ORDER else Step.TABLE
             fromTable = tile.sitting != null

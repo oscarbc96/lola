@@ -10,9 +10,14 @@ import io.github.oscarbc96.lola.core.CoreListener
 import io.github.oscarbc96.lola.core.DailyMenu
 import io.github.oscarbc96.lola.core.Device
 import io.github.oscarbc96.lola.core.DraftView
+import io.github.oscarbc96.lola.core.ErrorCode
+import io.github.oscarbc96.lola.core.LinkedServer
 import io.github.oscarbc96.lola.core.LolaCore
 import io.github.oscarbc96.lola.core.MenuView
+import io.github.oscarbc96.lola.core.Refusal
+import io.github.oscarbc96.lola.core.RequestError
 import io.github.oscarbc96.lola.core.ReviewView
+import io.github.oscarbc96.lola.core.ScannedCode
 import io.github.oscarbc96.lola.core.ServeView
 import io.github.oscarbc96.lola.core.SessionView
 import io.github.oscarbc96.lola.core.SoldOutView
@@ -30,12 +35,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Why something was not done, in words; `reason` when the server says no. */
+internal data class Refused(val message: String, val reason: ErrorCode? = null)
 
 /**
  * The core as flows: every view is read again after a change. A flow holds
@@ -111,6 +120,37 @@ class LolaRepository(
 
     fun parseMoney(text: String): Long? = core.parseMoney(text)
 
+    /**
+     * Does what only the server answers and waits for it. Gives back why not,
+     * in words, or `null` when it is done. Never log the action: it may hold a PIN.
+     */
+    suspend fun ask(action: Action): String? = request(action)?.message
+
+    /** [ask], with the reason of the server too. */
+    internal suspend fun request(action: Action): Refused? = withContext(Dispatchers.IO) {
+        val before = core.session().answers
+        when (val result = core.act(action)) {
+            is ActResult.Refused -> Refused(text(refusalText(result.refusal)))
+            is ActResult.Requested ->
+                changes.map { core.session() }.first { it.answers > before }.error?.let {
+                    Refused(it.message, (it.error as? RequestError.Server)?.reason)
+                }
+
+            else -> null
+        }
+    }
+
+    /** What a scanned QR says. Throws `PairingException`. It holds the wifi password: never log it. */
+    fun readQr(qr: String): ScannedCode = core.readQr(qr)
+
+    suspend fun server(): LinkedServer? = withContext(Dispatchers.IO) { core.server() }
+
+    /** Follows the linked server to another address. Throws `PairingException`. */
+    suspend fun moveTo(address: String) = withContext(Dispatchers.IO) { core.moveTo(address) }
+
+    /** Tries to connect now instead of waiting. */
+    suspend fun reconnect() = withContext(Dispatchers.IO) { core.reconnect() }
+
     /** Throws `PairingException`. */
     suspend fun pair(qr: String, name: String) = withContext(Dispatchers.IO) { core.pair(qr, name) }
 
@@ -139,4 +179,10 @@ class LolaRepository(
             .map<Long, T?> { core.load() }
             .flowOn(Dispatchers.IO)
             .stateIn(scope, SharingStarted.WhileSubscribed(), null)
+}
+
+private fun refusalText(refusal: Refusal): String = when (refusal) {
+    is Refusal.Offline, is Refusal.NotPaired -> "refused-offline"
+    is Refusal.QueueNotEmpty -> "refused-queue"
+    else -> "refused-other"
 }

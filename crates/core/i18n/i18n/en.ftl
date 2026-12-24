@@ -22,8 +22,8 @@ time-days-ago =
 # unused-ok: banner-kitchen banner-bar tables-title table-title zone-inside
 # unused-ok: zone-terrace zone-bar zone-free section-now course-first
 # unused-ok: course-starters course-mains course-extra course-desserts table-empty
-# unused-ok: order-unsent back undo loading pair-title
-# unused-ok: pair-help pair-address pair-code pair-name pair-button
+# unused-ok: order-unsent back undo loading
+# unused-ok: pair-address pair-code
 # unused-ok: pair-bad-code pair-wrong-server pair-unreachable pair-refused pair-failed
 # unused-ok: error-offline error-unsupported-version error-bad-frame
 # unused-ok: error-not-authenticated error-bad-credentials error-bad-pairing-code
@@ -77,12 +77,8 @@ order-unsent = Order not sent. The kitchen does not see it yet. It will be sent 
 back = Back
 undo = Undo
 loading = Loading…
-pair-title = Link this device
-pair-help = Join the wifi of the venue and type the address and the code.
 pair-address = Server address
 pair-code = Code
-pair-name = Device name
-pair-button = Link
 pair-bad-code = The code is not valid.
 pair-wrong-server = It is another server.
 pair-unreachable = There is no server at that address.
@@ -175,3 +171,87 @@ edit-round = Edit
 move-table = Move table
 move-to = Table { $name }
 move-none = There is no free table.
+
+# unused-ok: pair-no-address pair-code-expired scan-title scan-help
+# unused-ok: scan-camera scan-type code-title code-help key-erase setup-title
+# unused-ok: setup-ready setup-wifi setup-own-wifi setup-server
+# unused-ok: setup-server-detail setup-data setup-data-detail setup-role
+# unused-ok: setup-start permission-title permission-help permission-button
+# unused-ok: permission-denied permission-revoked permission-settings
+# unused-ok: permission-later wifi-help wifi-join wifi-typed-help
+# unused-ok: wifi-password wifi-open wifi-joined wifi-refused wifi-failed
+# unused-ok: role-title role-help role-waiter role-waiter-detail role-kitchen
+# unused-ok: role-kitchen-detail role-bar role-bar-detail role-admin
+# unused-ok: role-admin-detail role-now role-with-pin admin-pin-title
+# unused-ok: admin-pin-help pin-enter who-title who-change-role who-change
+# unused-ok: who-empty who-pin link-title link-role link-help link-no-camera
+# unused-ok: link-warning link-new refused-offline refused-queue
+# unused-ok: refused-other shift-channel shift-on ready-title ready-line
+# (linking, the role and the shift: the app chooses these at run time)
+pair-no-address = Type the address of the server.
+pair-code-expired = The code is not valid or has expired. Ask for another one.
+scan-title = Link this device
+scan-help = Scan the QR of Administration. It joins the wifi and sets everything up. If Android asks about the wifi, accept.
+scan-camera = Scanning needs the camera. Allow it or type the code.
+scan-type = Type the code
+code-title = Type the code
+code-help = Join the wifi of the venue first. The address and the code are under the QR.
+key-erase = Erase
+setup-title = Setting up
+setup-ready = All ready
+setup-wifi = Wifi
+setup-own-wifi = The one the device is on
+setup-server = Server
+setup-server-detail = The one of the venue
+setup-data = Data
+setup-data-detail = Dishes, menu and tables
+setup-role = Role
+setup-start = Start
+permission-title = The local network needs permission
+permission-help = Lola talks to the server of the venue over the wifi, without internet. Android calls it "nearby devices". Without this permission it cannot send orders.
+permission-button = Allow
+permission-denied = It cannot connect without the permission. If Android no longer asks, allow it in Settings.
+permission-revoked = The permission was taken away and Lola lost the server. Allow it again.
+permission-settings = Open Settings
+permission-later = Go on without a connection
+wifi-help = Android will ask whether to save the wifi of the venue. Accept.
+wifi-join = Join the wifi
+wifi-typed-help = Open the wifi, choose this network and type the password. Then come back here.
+wifi-password = Password
+wifi-open = Open the wifi
+wifi-joined = I am connected
+wifi-refused = It cannot link without the wifi of the venue. Try again and accept.
+wifi-failed = Android could not save the wifi. Join it from Settings and come back.
+role-title = Change role
+role-help = Linked to { $address } over the wifi of the venue. Tap a role to open its screen.
+role-waiter = Waiter
+role-waiter-detail = Tables, orders and bills
+role-kitchen = Kitchen
+role-kitchen-detail = Dishes to prepare
+role-bar = Bar
+role-bar-detail = Drinks and tables to charge
+role-admin = Administration
+role-admin-detail = Dishes, menu, team and devices
+role-now = Now
+role-with-pin = With PIN
+admin-pin-title = Manager PIN
+admin-pin-help = It opens Administration.
+pin-enter = Enter
+who-title = Who are you?
+who-change-role = Change role
+who-change = Change waiter
+who-empty = There is nobody in the team yet. Add them from Administration.
+who-pin = Your PIN
+link-title = Link a device
+link-role = What the new device is for
+link-help = Open Lola on the new device and scan. It joins the wifi and sets itself up.
+link-no-camera = Without a camera
+link-warning = The code lasts 10 minutes and links one device. The QR carries the wifi password: show it only to your team.
+link-new = New code
+refused-offline = This needs the server. Try again when the wifi is back.
+refused-queue = There are things still to be sent. Wait for them.
+refused-other = This cannot be done now.
+shift-channel = Shift on
+shift-on = Shift of { $name }
+ready-title = Ready to serve
+ready-line = { $name }, table { $table }

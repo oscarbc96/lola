@@ -4,6 +4,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,5 +28,11 @@ class UnsentTest {
         compose.openTable("8")
         compose.await(hasTestTag("unsent"))
         compose.screenshot("06-unsent-table")
+    }
+
+    companion object {
+        @BeforeClass
+        @JvmStatic
+        fun prepare() = DemoHouse.prepare()
     }
 }

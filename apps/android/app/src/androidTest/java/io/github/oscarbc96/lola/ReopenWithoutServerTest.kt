@@ -16,6 +16,8 @@ class ReopenWithoutServerTest {
     fun showsTheTablesFromTheLocalCopy() {
         compose.waitForTables()
         compose.waitForTag("banner")
+        DemoHouse.orderALemonade(9)
+        compose.waitUntil(10_000) { DemoHouse.repository.connection.value?.unsent == 1u }
         compose.screenshot("04-tables-without-server")
     }
 }

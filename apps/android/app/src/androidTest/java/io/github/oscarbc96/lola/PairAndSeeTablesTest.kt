@@ -4,21 +4,18 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import io.github.oscarbc96.lola.core.Action
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import org.junit.Assert.assertNotNull
+import io.github.oscarbc96.lola.core.Role
+import org.junit.Assert.assertEquals
+import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
  * Needs `lola-server` with the demo house on the host of the emulator and one
- * of its codes in the `lolaCode` argument.
+ * of its codes in the `lolaCode` argument. The device stays linked as a waiter
+ * with the shift on, for the tests after it.
  */
 @RunWith(AndroidJUnit4::class)
 class PairAndSeeTablesTest {
@@ -26,41 +23,84 @@ class PairAndSeeTablesTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun pairsByTypedAddressAndCodeAndSeesTheTables() {
-        val code = InstrumentationRegistry.getArguments().getString("lolaCode")
-        assertNotNull("pass -e lolaCode", code)
+    fun pairsByCodePicksARoleAndChangesIt() {
+        compose.waitForTag("pair-scan")
+        compose.screenshot("01-scan")
+        compose.tap("pair-type")
         compose.waitForTag("pair-address")
-        compose.screenshot("01-pairing")
-        compose.onNodeWithTag("pair-address").performTextInput("10.0.2.2:7420")
-        compose.onNodeWithTag("pair-code").performTextInput(code!!)
-        compose.onNodeWithTag("pair-button").performScrollTo().performClick()
+        compose.screenshot("02-code")
+        compose.tap("back")
 
-        compose.waitForTables()
-        compose.screenshot("02-tables")
-        startShift()
+        compose.pairByCode(DemoHouse.argument("lolaCode"))
+        compose.screenshot("03-ready")
+        compose.tap("pair-start")
+
+        // The code of the demo house is one of administration.
+        compose.waitForTag("link-code")
+        compose.tap("link-role")
+        compose.tap("link-role-BAR")
+        compose.waitUntil(60_000) { offer()?.role == Role.BAR }
+        compose.waitForIdle()
+        compose.screenshot("04-link-a-device")
+        compose.onNodeWithTag("link-warning").performScrollTo()
+        compose.screenshot("04-link-without-camera")
+        val code = requireNotNull(offer()).code
+        DemoHouse.bar().use { it.pairTyped(DemoHouse.ADDRESS, code, "Demo bar") }
+
+        compose.tap("open-roles")
+        compose.waitForTag("role-WAITER")
+        compose.screenshot("05-roles")
+        compose.tap("role-WAITER")
+        compose.waitForTag("staff-name")
+        compose.screenshot("06-who")
+        compose.startShift()
+        compose.screenshot("07-tables")
 
         // Table 3 of the demo house has an order.
         compose.openTable("3")
         compose.waitForTag("table-screen")
         compose.waitForTag("unit-row")
-        compose.screenshot("03-table")
+        compose.screenshot("08-table")
+        compose.tap("back")
+
+        administrationAsksForItsPin()
+
+        compose.tap("open-roles")
+        compose.tap("role-WAITER")
+        // A change of role ends the shift: the next waiter says who it is.
+        compose.startShift()
     }
 
-    /**
-     * Without a shift the server takes no order. Signing in has no screen yet
-     * (#9), so the demo waiter signs in here, for this test and the ones after it.
-     */
-    private fun startShift() = runBlocking {
-        val app = compose.activity.application as LolaApplication
-        val repository = app.repository.await().getOrThrow()
-        repository.act(Action.StartShift(DEMO_STAFF, DEMO_PIN))
-        withTimeout(PATIENCE) { repository.connection.first { it?.staff != null } }
-        Unit
+    private fun administrationAsksForItsPin() {
+        compose.tap("who")
+        compose.tap("open-roles")
+        compose.waitForTag("role-ADMIN")
+        compose.screenshot("09-roles-of-a-waiter")
+        compose.tap("role-ADMIN")
+        compose.waitForTag("key-1")
+        compose.typeKeys("9999")
+        compose.tap("pin-enter")
+        compose.waitForTag("pin-error")
+        compose.screenshot("09-wrong-pin")
+        assertEquals(Role.WAITER, DemoHouse.repository.connection.value?.role)
+
+        compose.typeKeys(DemoHouse.ADMIN_PIN)
+        compose.tap("pin-enter")
+        compose.waitForTag("link-code")
+
+        // Its session ends on its own: the PIN can be given again.
+        compose.tap("open-roles")
+        compose.tap("role-ADMIN")
+        compose.typeKeys(DemoHouse.ADMIN_PIN)
+        compose.tap("pin-enter")
+        compose.waitForTag("link-code")
     }
 
-    private companion object {
-        /** The invented waiter of `demo_house`. */
-        const val DEMO_STAFF = "00000000-0000-0000-0000-000000000001"
-        const val DEMO_PIN = "111213"
+    private fun offer() = DemoHouse.repository.session.value?.pairing
+
+    companion object {
+        @BeforeClass
+        @JvmStatic
+        fun prepare() = DemoHouse.prepare()
     }
 }

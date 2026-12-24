@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -29,7 +30,12 @@ private const val COLUMNS = 5
 
 /** Every table by zone, with its state in words. */
 @Composable
-internal fun TablesScreen(repository: LolaRepository, banner: String?, onOpen: (TableTile) -> Unit) {
+internal fun TablesScreen(
+    repository: LolaRepository,
+    banner: String?,
+    who: @Composable () -> Unit = {},
+    onOpen: (TableTile) -> Unit,
+) {
     val view by repository.tables.collectOnMain()
     val tables = view?.tables.orEmpty()
     Scaffold { padding ->
@@ -42,7 +48,15 @@ internal fun TablesScreen(repository: LolaRepository, banner: String?, onOpen: (
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(repository.text("tables-title"), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    repository.text("tables-title"),
+                    Modifier.weight(1f),
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                who()
+            }
             banner?.let { ConnectionBanner(it) }
             tables.groupBy { it.kind }.forEach { (kind, zone) -> Zone(repository, kind, zone, onOpen) }
         }

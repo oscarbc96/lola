@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -212,5 +213,11 @@ class TakeOrderTest {
         compose.await(tile("15") and hasText("Lliure"))
         compose.openTable("16")
         compose.awaitCount(hasTestTag("unit-row"), 2)
+    }
+
+    companion object {
+        @BeforeClass
+        @JvmStatic
+        fun prepare() = DemoHouse.prepare()
     }
 }

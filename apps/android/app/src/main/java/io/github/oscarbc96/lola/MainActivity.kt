@@ -15,9 +15,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.oscarbc96.lola.pairing.PairViewModel
 import io.github.oscarbc96.lola.theme.LolaTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,23 +29,31 @@ class MainActivity : ComponentActivity() {
         val app = application as LolaApplication
         setContent {
             LolaTheme {
-                val opened by produceState<Result<LolaRepository>?>(null) {
-                    value = app.repository.await().onSuccess { it.useLocale() }
+                val loaded by produceState<Result<Opened>?>(null) {
+                    value = app.opened.await().onSuccess { it.repository.useLocale() }
                 }
-                val result = opened
-                val repository = result?.getOrNull()
+                val result = loaded
+                val opened = result?.getOrNull()
                 when {
                     result == null -> StartScreen(CoreStatus.Loading)
-                    repository == null -> StartScreen(CoreStatus.Failed)
-                    else -> LolaNav(repository, pairing(repository))
+                    opened == null -> StartScreen(CoreStatus.Failed)
+                    else -> LolaNav(opened.repository, opened.network.gate, pairing(opened))
                 }
             }
         }
     }
 
-    private fun pairing(repository: LolaRepository): PairViewModel = ViewModelProvider(
+    /** The permission of the local network may have gone while the app was away. */
+    override fun onResume() {
+        super.onResume()
+        lifecycleScope.launch {
+            (application as LolaApplication).opened.await().onSuccess { it.network.gate.check() }
+        }
+    }
+
+    private fun pairing(opened: Opened): PairViewModel = ViewModelProvider(
         this,
-        viewModelFactory { initializer { PairViewModel(repository) } },
+        viewModelFactory { initializer { PairViewModel(opened.repository, opened.network) } },
     )[PairViewModel::class.java]
 }
 

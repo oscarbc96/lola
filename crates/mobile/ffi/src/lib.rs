@@ -9,12 +9,14 @@ use fixed_decimal::Decimal;
 use protocol::Secret;
 
 mod actions;
+mod linking;
 mod records;
 mod session;
 mod types;
 mod view_records;
 
 pub use actions::*;
+pub use linking::{KeyVault, LinkedServer, ScannedCode, VaultError};
 pub use records::{
     AllergenLevel, Article, Component, DailyMenu, Device, MenuDish, Staff, Table, Variation,
     VariationOption,
@@ -106,6 +108,33 @@ fn localizer(pref: &i18n::LocalePref) -> i18n::Localizer {
 }
 
 impl LolaCore {
+    fn open(
+        data_dir: String,
+        vault: Option<Arc<dyn client::KeyVault>>,
+    ) -> Result<Arc<Self>, LolaError> {
+        if data_dir.trim().is_empty() {
+            return Err(LolaError::InvalidInput {
+                detail: "the data directory is empty".into(),
+            });
+        }
+        std::fs::create_dir_all(&data_dir).map_err(|e| LolaError::Io {
+            detail: e.to_string(),
+        })?;
+        let options = client::Options {
+            vault,
+            ..client::Options::default()
+        };
+        let client =
+            client::Client::open(Path::new(&data_dir), options).map_err(|e| LolaError::Io {
+                detail: e.to_string(),
+            })?;
+        Ok(Arc::new(Self {
+            data_dir,
+            client,
+            localizer: Mutex::new(localizer(&i18n::LocalePref::System)),
+        }))
+    }
+
     fn localizer(&self) -> MutexGuard<'_, i18n::Localizer> {
         // A poisoned lock still holds a whole localizer: it is only replaced.
         self.localizer
@@ -179,23 +208,13 @@ impl LolaCore {
     /// Open the core on the app's private `data_dir`, creating it if missing.
     #[uniffi::constructor]
     pub fn new(data_dir: String) -> Result<Arc<Self>, LolaError> {
-        if data_dir.trim().is_empty() {
-            return Err(LolaError::InvalidInput {
-                detail: "the data directory is empty".into(),
-            });
-        }
-        std::fs::create_dir_all(&data_dir).map_err(|e| LolaError::Io {
-            detail: e.to_string(),
-        })?;
-        let client = client::Client::open(Path::new(&data_dir), client::Options::default())
-            .map_err(|e| LolaError::Io {
-                detail: e.to_string(),
-            })?;
-        Ok(Arc::new(Self {
-            data_dir,
-            client,
-            localizer: Mutex::new(localizer(&i18n::LocalePref::System)),
-        }))
+        Self::open(data_dir, None)
+    }
+
+    /// The same, with the key of the device in `vault` and not in `data_dir`.
+    #[uniffi::constructor]
+    pub fn with_vault(data_dir: String, vault: Box<dyn KeyVault>) -> Result<Arc<Self>, LolaError> {
+        Self::open(data_dir, Some(Arc::new(linking::Vault(vault))))
     }
 
     pub fn app_info(&self) -> AppInfo {
@@ -281,6 +300,32 @@ impl LolaCore {
     ) -> Result<(), PairingError> {
         let code = Secret::new(code.trim());
         Ok(self.client.pair_typed(address.trim(), &code, &name)?)
+    }
+
+    /// What the text of a pairing QR says, before linking with it.
+    pub fn read_qr(&self, qr: String) -> Result<ScannedCode, PairingError> {
+        protocol::PairingCode::from_qr(&qr)
+            .map(Into::into)
+            .map_err(|_| PairingError::BadCode)
+    }
+
+    /// The server this device is linked to.
+    pub fn server(&self) -> Option<LinkedServer> {
+        let (address, fingerprint) = self.client.server()?;
+        Some(LinkedServer {
+            address,
+            fingerprint,
+        })
+    }
+
+    /// Goes on at `address` if the linked server is there. Waits for it.
+    pub fn move_to(&self, address: String) -> Result<(), PairingError> {
+        Ok(self.client.move_to(address.trim())?)
+    }
+
+    /// Tries to connect now: the device has just got a network.
+    pub fn reconnect(&self) {
+        self.client.reconnect();
     }
 
     /// Does what a tap asks. Never waits for the network.

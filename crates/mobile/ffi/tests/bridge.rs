@@ -466,3 +466,33 @@ fn a_typed_price_is_read_as_cents() {
         assert_eq!(core.parse_money(typed.to_owned()), None, "{typed}");
     }
 }
+
+#[test]
+fn a_scanned_code_says_its_wifi_server_and_role_before_linking() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let core = open(&dir);
+    let text = concat!(
+        r#"lola:1:{"wifi_name":"Demo","wifi_password":"invented","#,
+        r#""server":"192.0.2.7:7420","fingerprint":"00","code":"00000000","role":"Waiter"}"#
+    );
+    let code = core.read_qr(text.into()).expect("a Lola code");
+    assert_eq!(code.wifi_name, "Demo");
+    assert_eq!(code.wifi_password, "invented");
+    assert_eq!(code.server, "192.0.2.7:7420");
+    assert_eq!(code.role, Role::Waiter);
+    assert_eq!(
+        core.read_qr("https://example.org".into()).err(),
+        Some(PairingError::BadCode)
+    );
+}
+
+#[test]
+fn it_says_which_server_it_is_linked_to() {
+    let house = House::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    assert!(open(&dir).server().is_none());
+    let core = admin(&house, &dir);
+    let server = core.server().expect("linked");
+    assert_eq!(server.address, house.address);
+    assert_eq!(server.fingerprint.len(), 64);
+}

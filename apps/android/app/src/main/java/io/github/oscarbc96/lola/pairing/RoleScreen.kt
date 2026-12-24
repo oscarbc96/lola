@@ -89,7 +89,7 @@ internal fun RoleScreen(repository: LolaRepository, connection: ConnectionView, 
         banner = connection.banner,
     ) {
         Role.entries.forEach { role ->
-            RoleCard(repository, role, current = role == connection.role, onClick = { choose(role) })
+            RoleCard(repository, role, connection.role, onClick = { choose(role) })
         }
         problem?.let { Problem(it) }
         BigButton(repository.text("back"), onDone, Modifier.testTag("back"), quiet = true)
@@ -97,8 +97,8 @@ internal fun RoleScreen(repository: LolaRepository, connection: ConnectionView, 
 }
 
 @Composable
-private fun RoleCard(repository: LolaRepository, role: Role, current: Boolean, onClick: () -> Unit) {
-    ChoiceCard(current, onClick, Modifier.fillMaxWidth().testTag("role-${role.name}")) {
+private fun RoleCard(repository: LolaRepository, role: Role, current: Role?, onClick: () -> Unit) {
+    ChoiceCard(role == current, onClick, Modifier.fillMaxWidth().testTag("role-${role.name}")) {
         Row(
             Modifier.heightIn(min = 92.dp).padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -109,12 +109,11 @@ private fun RoleCard(repository: LolaRepository, role: Role, current: Boolean, o
                 Text(repository.text(role.nameId), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(repository.text("${role.nameId}-detail"), fontSize = 16.sp)
             }
-            val tag = when {
-                current -> "role-now"
-                role == Role.ADMIN -> "role-with-pin"
-                else -> null
+            Column(horizontalAlignment = Alignment.End) {
+                roleTags(role, current).forEach {
+                    Text(repository.text(it), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
             }
-            tag?.let { Text(repository.text(it), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         }
     }
 }

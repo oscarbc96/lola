@@ -189,6 +189,8 @@ pub enum Action {
         role: Role,
     },
     ListDevices,
+    /// Asks how the backups of the server go.
+    BackupStatus,
     UnlinkDevice {
         device: String,
     },
@@ -433,6 +435,7 @@ impl TryFrom<Action> for client::Action {
             },
             Action::CreatePairing { role } => Self::CreatePairing { role: role.into() },
             Action::ListDevices => Self::ListDevices,
+            Action::BackupStatus => Self::BackupStatus,
             Action::UnlinkDevice { device } => Self::UnlinkDevice {
                 device: id!(DeviceId, device),
             },

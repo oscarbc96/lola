@@ -21,7 +21,7 @@ pub use records::{
     AllergenLevel, Article, Component, DailyMenu, Device, MenuDish, Staff, Table, Variation,
     VariationOption,
 };
-pub use session::{PairingOffer, RequestError, RequestFailure, SessionView};
+pub use session::{BackupView, PairingOffer, RequestError, RequestFailure, SessionView};
 pub use types::*;
 pub use view_records::*;
 
@@ -347,6 +347,10 @@ impl LolaCore {
                     qr: pairing.to_qr(),
                     role: pairing.role.into(),
                 }),
+            backup: session.backup.map(|backup| BackupView {
+                last_ok: backup.last_ok.map(|at| at.0),
+                failed_at: backup.failed_at.map(|at| at.0),
+            }),
         }
     }
 

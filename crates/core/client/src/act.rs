@@ -295,6 +295,7 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
         }
         Action::CreatePairing { role } => request(inner, ClientMessage::CreatePairing { role }),
         Action::ListDevices => request(inner, ClientMessage::ListDevices),
+        Action::BackupStatus => request(inner, ClientMessage::BackupStatus),
         Action::UnlinkDevice { device } => request(inner, ClientMessage::UnlinkDevice { device }),
         Action::SetWifi { name, password } => {
             request(inner, ClientMessage::SetWifi { name, password })

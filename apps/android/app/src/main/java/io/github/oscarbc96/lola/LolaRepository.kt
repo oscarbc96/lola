@@ -33,7 +33,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -52,6 +51,7 @@ class LolaRepository(
     private val scope: CoroutineScope,
 ) : AutoCloseable {
     private val changes = MutableStateFlow(0L)
+    private val answers = Answers(changes, { core.session() }, { it.answers.toLong() })
 
     init {
         useLocale()
@@ -97,16 +97,14 @@ class LolaRepository(
 
     /** [ask], with the reason of the server too. */
     internal suspend fun request(action: Action): Refused? = withContext(Dispatchers.IO) {
-        val before = core.session().answers
-        when (val result = core.act(action)) {
-            is ActResult.Refused -> Refused(text(refusalText(result.refusal)))
-            is ActResult.Requested ->
-                changes.map { core.session() }.first { it.answers > before }.error?.let {
-                    Refused(it.message, (it.error as? RequestError.Server)?.reason)
-                }
-
-            else -> null
+        var refusal: Refusal? = null
+        val answer = answers.ask {
+            val result = core.act(action)
+            refusal = (result as? ActResult.Refused)?.refusal
+            result is ActResult.Requested
         }
+        refusal?.let { Refused(text(refusalText(it))) }
+            ?: answer?.error?.let { Refused(it.message, (it.error as? RequestError.Server)?.reason) }
     }
 
     /** What a scanned QR says. Throws `PairingException`. It holds the wifi password: never log it. */

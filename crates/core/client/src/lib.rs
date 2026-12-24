@@ -179,6 +179,15 @@ pub enum RequestError {
     Offline,
 }
 
+/// How the backups of the server go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BackupState {
+    /// The last time a backup worked.
+    pub last_ok: Option<Timestamp>,
+    /// Set while the latest backup failed.
+    pub failed_at: Option<Timestamp>,
+}
+
 /// Who this device is now and how its link is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Session {
@@ -199,6 +208,8 @@ pub struct Session {
     /// Until when that code is good.
     pub pairing_expires: Option<Timestamp>,
     pub devices: Vec<DeviceStatus>,
+    /// The state of the backups, once administration has asked.
+    pub backup: Option<BackupState>,
     /// A newer app the server offers: version and address.
     pub update: Option<(String, String)>,
 }
@@ -370,6 +381,8 @@ pub enum Action {
         name: String,
         password: Secret,
     },
+    /// Asks how the backups of the server go.
+    BackupStatus,
     /// Takes a refused command again: an order for a closed table opens it.
     Retake {
         command: CommandId,

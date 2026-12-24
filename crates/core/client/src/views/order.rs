@@ -456,7 +456,7 @@ pub fn menu(look: &Look, table: TableId) -> MenuView {
     let mut categories: BTreeMap<&str, Vec<&domain::Article>> = BTreeMap::new();
     for article in look.state.articles.values() {
         categories
-            .entry(&article.category)
+            .entry(article.category.as_str())
             .or_default()
             .push(article);
     }

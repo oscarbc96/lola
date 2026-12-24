@@ -608,7 +608,7 @@ fn handle(shared: &Shared, message: ServerMessage, asked: &mut usize) -> Next {
 /// Adds the events to the confirmed copy. `false` if one is missing.
 fn apply_events(inner: &mut Inner, events: &[NumberedEvent]) -> bool {
     let mut seq = inner.session.seq.unwrap_or(0);
-    let mut topics = BTreeSet::new();
+    let mut topics: BTreeSet<Topic> = BTreeSet::new();
     for numbered in events {
         if numbered.seq <= seq {
             continue;
@@ -617,7 +617,7 @@ fn apply_events(inner: &mut Inner, events: &[NumberedEvent]) -> bool {
             return false;
         }
         inner.confirmed.evolve(&numbered.event);
-        topics.extend(topics_of(&numbered.event));
+        topics.extend(topics_of(&numbered.event).iter().copied());
         seq = numbered.seq;
     }
     if inner.session.seq != Some(seq) && !(seq == 0 && inner.session.seq.is_none()) {

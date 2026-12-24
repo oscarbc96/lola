@@ -563,7 +563,7 @@ fn retake(inner: &mut Inner, command: CommandId, now: Timestamp) -> ActResult {
         *sitting = inner
             .state
             .occupied
-            .get(table)
+            .get(&*table)
             .copied()
             .unwrap_or_else(|| SittingId(new_uuid(now)));
     }

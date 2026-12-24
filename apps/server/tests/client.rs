@@ -2,7 +2,7 @@
 //! the certificate of the QR.
 
 use std::{
-    io::ErrorKind,
+    io::{ErrorKind, Read, Write},
     net::{SocketAddr, TcpStream},
     path::{Path, PathBuf},
     sync::{
@@ -99,33 +99,57 @@ fn sha256(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// The TLS connection of a device that accepts only `fingerprint`.
+#[expect(
+    deprecated,
+    reason = "it only lacks the key exchange that resists quantum computers"
+)]
+fn tls(addr: SocketAddr, fingerprint: &str) -> StreamOwned<ClientConnection, TcpStream> {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let verifier = OnlyThis {
+        fingerprint: fingerprint.to_owned(),
+        provider: Arc::clone(&provider),
+    };
+    let config = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(verifier))
+        .with_no_client_auth();
+    let name = ServerName::try_from("lola.local").unwrap();
+    let tls = ClientConnection::new(Arc::new(config), name).unwrap();
+    let tcp = TcpStream::connect(addr).unwrap();
+    tcp.set_read_timeout(Some(PATIENCE)).unwrap();
+    StreamOwned::new(tls, tcp)
+}
+
+/// A plain download: the head of the answer and the bytes after it.
+pub fn https_get(addr: SocketAddr, fingerprint: &str, path: &str) -> (String, Vec<u8>) {
+    let mut stream = tls(addr, fingerprint);
+    let request = format!("GET {path} HTTP/1.1\r\nHost: lola.local\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut answer = Vec::new();
+    // The server can close without saying so in TLS: the length check of the
+    // caller sees a short answer.
+    if let Err(error) = stream.read_to_end(&mut answer) {
+        assert_eq!(error.kind(), ErrorKind::UnexpectedEof, "{error}");
+    }
+    let end = answer
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .expect("no answer");
+    let body = answer.split_off(end + 4);
+    (String::from_utf8(answer).unwrap(), body)
+}
+
 pub struct Client {
     socket: WebSocket<StreamOwned<ClientConnection, TcpStream>>,
 }
 
 impl Client {
     /// Opens the connection and says nothing yet.
-    #[expect(
-        deprecated,
-        reason = "it only lacks the key exchange that resists quantum computers"
-    )]
     pub fn open(addr: SocketAddr, fingerprint: &str) -> Self {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let verifier = OnlyThis {
-            fingerprint: fingerprint.to_owned(),
-            provider: Arc::clone(&provider),
-        };
-        let config = ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .dangerous()
-            .with_custom_certificate_verifier(Arc::new(verifier))
-            .with_no_client_auth();
-        let name = ServerName::try_from("lola.local").unwrap();
-        let tls = ClientConnection::new(Arc::new(config), name).unwrap();
-        let tcp = TcpStream::connect(addr).unwrap();
-        tcp.set_read_timeout(Some(PATIENCE)).unwrap();
-        let stream = StreamOwned::new(tls, tcp);
+        let stream = tls(addr, fingerprint);
         let (socket, _) = tungstenite::client("wss://lola.local/v1/ws", stream).unwrap();
         Self { socket }
     }

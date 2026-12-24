@@ -431,18 +431,17 @@ mod tests {
         };
         let name = |why: &str, day: i64| format!("{why}-{}.db", stamp(Timestamp(day * DAY)));
 
-        // The schema version changes: still one kind.
-        for day in 10..17 {
-            let why = format!("before-migration-{}", day / 13);
-            before(&database, &why, Timestamp(day * DAY)).unwrap();
+        // The copy before the first update, then a later migration that fails
+        // and restarts many times: each schema number is its own kind.
+        before(&database, "before-migration-1", Timestamp(10 * DAY)).unwrap();
+        for day in 11..18 {
+            before(&database, "before-migration-2", Timestamp(day * DAY)).unwrap();
         }
         for day in 10..17 {
             before(&database, "before-restore", Timestamp(day * DAY)).unwrap();
         }
-        let mut kept: Vec<String> = (12..17)
-            .map(|day| name("before-migration-0", day))
-            .take(1)
-            .chain((13..17).map(|day| name("before-migration-1", day)))
+        let mut kept: Vec<String> = std::iter::once(name("before-migration-1", 10))
+            .chain((13..18).map(|day| name("before-migration-2", day)))
             .chain((12..17).map(|day| name("before-restore", day)))
             .collect();
         kept.sort();

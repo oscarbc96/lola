@@ -241,6 +241,36 @@ fn unlinked_device_keeps_its_queue() {
     assert_eq!(served_units(&admin, T1), 0);
 }
 
+/// The server took it and the device never got the events: after a restore
+/// that does not have it, it is not there.
+#[test]
+fn a_restore_drops_what_was_accepted_and_is_not_in_it() {
+    let mut house = House::new();
+    let admin = house.admin();
+    let waiter = Phone::waiter(&admin, ANNA);
+    let backups = Backups::new(&house.database(), None);
+    backups.run(crate::support::now()).unwrap();
+    let file = backups.newest().unwrap();
+
+    waiter.gate.swallow_events(true);
+    waiter.order(T1, &[STEAK]);
+    waiter.idle();
+    eventually("the server has it", || served_units(&admin, T1) == 1);
+    assert_eq!(waiter.look(|look| units_at(look, T1)).len(), 1);
+
+    house.stop();
+    eventually("cut off", || waiter.link() != LinkState::Online);
+    restore(&house.database(), &file).unwrap();
+    waiter.gate.swallow_events(false);
+    house.restart();
+
+    waiter.idle();
+    assert_eq!(waiter.look(|look| units_at(look, T1)).len(), 0);
+    // Nor after closing the app.
+    let waiter = waiter.reopen();
+    assert_eq!(waiter.look(|look| units_at(look, T1)).len(), 0);
+}
+
 #[test]
 fn station_taps_and_sees_the_queue() {
     let house = House::new();

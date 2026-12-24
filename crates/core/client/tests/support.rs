@@ -177,7 +177,7 @@ pub fn article(id: ArticleId) -> Command {
     let (name, station, course) = match id {
         BEER => ("Beer".to_owned(), Station::Bar, None),
         STEAK => ("Steak".to_owned(), Station::Kitchen, Some(Course::Mains)),
-        _ if n % 3 == 0 => (format!("Drink {n}"), Station::Bar, None),
+        _ if n.is_multiple_of(3) => (format!("Drink {n}"), Station::Bar, None),
         _ => (format!("Dish {n}"), Station::Kitchen, Some(Course::Mains)),
     };
     Command::UpsertArticle(Article {
@@ -427,6 +427,7 @@ impl Phone {
 
     /// Something only the server can answer, and that goes well.
     pub fn request(&self, action: Action) {
+        eventually("online", || self.link() == LinkState::Online);
         let before = self.look(|look| look.session.answers);
         let result = self.act(action);
         assert_eq!(result, ActResult::Requested);

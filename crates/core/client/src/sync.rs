@@ -438,7 +438,6 @@ fn connect(shared: &Shared, pairing: &Pairing, generation: u64) -> End {
     if conn.send(&ClientMessage::EventsFrom { seq }).is_err() {
         return End::Failed;
     }
-    set_link(shared, LinkState::Online);
     serve(shared, conn.as_mut(), generation)
 }
 
@@ -456,6 +455,7 @@ fn serve(shared: &Shared, conn: &mut dyn Connection, generation: u64) -> End {
     let started = (shared.now(), Instant::now());
     let mut written: BTreeSet<CommandId> = BTreeSet::new();
     let mut asked = 0_usize;
+    let mut synced = false;
     let ended = loop {
         if shared.stopped() {
             break End::Stopped;
@@ -500,7 +500,18 @@ fn serve(shared: &Shared, conn: &mut dyn Connection, generation: u64) -> End {
             Err(_) => break End::Lost,
         };
         if let Some(message) = message {
-            match handle(shared, message, &mut asked) {
+            // Online once the copy has caught up, so a screen never shows
+            // "online" with tables it has not heard of yet.
+            let catchup = matches!(
+                message,
+                ServerMessage::Events { .. } | ServerMessage::Snapshot { .. }
+            );
+            let next = handle(shared, message, &mut asked);
+            if catchup && !synced {
+                synced = true;
+                set_link(shared, LinkState::Online);
+            }
+            match next {
                 Next::Go => {}
                 Next::Resubscribe => {
                     let seq = shared.lock().session.seq;

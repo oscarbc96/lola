@@ -218,10 +218,6 @@ pub struct UnitView {
     pub send_label: Option<String>,
     pub staff: Option<String>,
     pub menu: Option<String>,
-    /// `None` for a special order.
-    pub article: Option<String>,
-    /// For a menu line, whether the person has the half menu.
-    pub half: Option<bool>,
     pub clash: Clash,
     pub can_cancel: bool,
     pub can_serve: bool,
@@ -345,6 +341,10 @@ pub struct DraftLineView {
     pub choices: Vec<String>,
     pub removed: Vec<String>,
     pub menu: Option<String>,
+    /// `None` for a special order.
+    pub article: Option<String>,
+    /// For a menu line, whether the person has the half menu.
+    pub half: Option<bool>,
     pub clash: Clash,
     pub sold_out: bool,
 }

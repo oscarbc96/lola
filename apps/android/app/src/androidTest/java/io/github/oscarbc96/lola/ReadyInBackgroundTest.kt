@@ -13,6 +13,7 @@ import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.LolaCore
 import io.github.oscarbc96.lola.core.Release
 import io.github.oscarbc96.lola.core.Station
+import io.github.oscarbc96.lola.core.UnitState
 import io.github.oscarbc96.lola.shift.READY_CHANNEL
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNotNull
@@ -71,7 +72,9 @@ class ReadyInBackgroundTest {
 
     /** Taps what is on table 5 until the bar has nothing left to do with it. */
     private fun finishTheLemonade(bar: LolaCore) {
-        fun mine() = bar.station(Station.BAR).queue.firstOrNull { it.table == uuid(5) && it.next != null }
+        // A tap on what is ready takes it back, so it is not one more to do.
+        fun mine() = bar.station(Station.BAR).queue
+            .firstOrNull { it.table == uuid(5) && it.state != UnitState.READY }
         eventually("the order at the bar") { mine() != null }
         eventually("ready") {
             mine()?.let { bar.act(Action.Tap(it.sitting, it.unit)) }

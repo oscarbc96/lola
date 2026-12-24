@@ -64,8 +64,8 @@ class PairAndSeeTablesTest {
 
         compose.tap("open-roles")
         compose.tap("role-WAITER")
-        // A shift goes on until it ends: the waiter is still the same one.
-        compose.waitForTables()
+        // A change of role ends the shift: the next waiter says who it is.
+        compose.startShift()
     }
 
     private fun administrationAsksForItsPin() {

@@ -180,6 +180,25 @@ fn role_change_waits_for_an_empty_queue() {
 }
 
 #[test]
+fn a_role_change_ends_the_shift_as_in_the_server() {
+    let house = House::new();
+    let admin = house.admin();
+    let waiter = Phone::waiter(&admin, ANNA);
+    for role in [Role::Bar, Role::Waiter] {
+        waiter.request(Action::ChangeRole { role, pin: None });
+    }
+    assert_eq!(waiter.look(|look| look.session.staff), None);
+
+    waiter.request(Action::StartShift {
+        staff: ANNA,
+        pin: Secret::new(PIN),
+    });
+    waiter.order(T1, &[BEER]);
+    waiter.idle();
+    eventually("the server has it", || served_units(&admin, T1) == 1);
+}
+
+#[test]
 fn who_made_it_stays_with_the_command() {
     let house = House::new();
     let admin = house.admin();

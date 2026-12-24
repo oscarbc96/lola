@@ -1,9 +1,11 @@
 package io.github.oscarbc96.lola
 
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
@@ -227,11 +229,12 @@ class TakeOrderTest {
             compose.openTable("13")
             compose.tap(article("Canya"))
             compose.tap("send")
-            compose.await(hasTestTag("banner") and hasText("no pot fer això", substring = true))
+            compose.await(hasText("no pot fer això", substring = true) and hasAnyAncestor(hasTestTag("banner")))
             compose.await(article("Canya") and hasText("1"))
             compose.screenshot("refused-order")
-            compose.tap("back")
         } finally {
+            // A failure inside the table still has to leave it to reach the roles.
+            if (compose.onAllNodesWithTag("back").fetchSemanticsNodes().isNotEmpty()) compose.tap("back")
             compose.tap("who")
             compose.tap("role-WAITER")
             compose.startShift()

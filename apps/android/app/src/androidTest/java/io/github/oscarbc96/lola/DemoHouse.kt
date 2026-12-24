@@ -1,7 +1,10 @@
 package io.github.oscarbc96.lola
 
 import android.Manifest
+import android.app.LocaleManager
+import android.content.Context
 import android.os.Build
+import android.os.LocaleList
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -33,14 +36,26 @@ internal object DemoHouse {
 
     /** Before the activity starts: no system dialog covers it, and texts are in the longest language. */
     fun prepare(locale: String = "ca") {
-        Locale.setDefault(Locale.forLanguageTag(locale))
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        speak(instrumentation.targetContext.applicationContext, locale)
         val name = instrumentation.targetContext.packageName
         val permissions = buildList {
             add(Manifest.permission.CAMERA)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }
         permissions.forEach { instrumentation.uiAutomation.grantRuntimePermission(name, it) }
+    }
+
+    /** The language of the app alone: the system tells the process a moment later. */
+    private fun speak(app: Context, locale: String) {
+        if (Build.VERSION.SDK_INT < 33) return Locale.setDefault(Locale.forLanguageTag(locale))
+        app.getSystemService(LocaleManager::class.java).applicationLocales =
+            LocaleList.forLanguageTags(locale)
+        val end = System.currentTimeMillis() + 30_000
+        while (app.resources.configuration.locales[0].language != locale) {
+            check(System.currentTimeMillis() < end) { "the app does not speak $locale" }
+            Thread.sleep(100)
+        }
     }
 
     /** Another device of the house in this process, linked to the bar by [PairAndSeeTablesTest]. */

@@ -453,7 +453,7 @@ fn a_scanned_code_says_its_wifi_server_and_role_before_linking() {
     let core = open(&dir);
     let text = concat!(
         r#"lola:1:{"wifi_name":"Demo","wifi_password":"invented","#,
-        r#""server":"192.0.2.7:7420","fingerprint":"00","code":"00000000","role":"waiter"}"#
+        r#""server":"192.0.2.7:7420","fingerprint":"00","code":"00000000","role":"Waiter"}"#
     );
     let code = core.read_qr(text.into()).expect("a Lola code");
     assert_eq!(code.wifi_name, "Demo");

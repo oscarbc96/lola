@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -152,6 +153,12 @@ private fun CodeScreen(repository: LolaRepository, pairing: PairViewModel, probl
                 },
             ),
             singleLine = true,
+            shape = RoundedCornerShape(10.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = LolaThemeTokens.colors.surface,
+                unfocusedContainerColor = LolaThemeTokens.colors.surface,
+                unfocusedBorderColor = LolaThemeTokens.colors.onDisabled,
+            ),
         )
         Text(repository.text("pair-code"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         DigitCells(code, CODE_LENGTH, Modifier.testTag("pair-code"))

@@ -73,6 +73,7 @@ internal fun WaiterPinScreen(
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+        Text(repository.text("who-pin"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         key(chosen) {
             val entry = remember {
                 PinEntry { pin -> chosen?.let { repository.ask(Action.StartShift(it, pin)) } }

@@ -559,6 +559,7 @@ fn options(gate: &Gate, skew: &Arc<AtomicI64>, backoff: Backoff) -> Options {
         transport: Arc::new(gate.clone()),
         backoff,
         app_version: "0.0.1".to_owned(),
+        vault: None,
     }
 }
 

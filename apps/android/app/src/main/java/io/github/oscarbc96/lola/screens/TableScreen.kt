@@ -56,7 +56,7 @@ internal fun TableScreen(
         ) {
             val shown = view
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = onBack, Modifier.testTag("back")) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, repository.text("back"))
                 }
                 if (shown != null) {

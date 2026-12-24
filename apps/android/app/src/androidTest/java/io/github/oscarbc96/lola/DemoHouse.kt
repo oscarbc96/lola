@@ -28,7 +28,7 @@ internal object DemoHouse {
     val repository: LolaRepository
         get() {
             val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
-            return runBlocking { (app as LolaApplication).repository.await().getOrThrow() }
+            return runBlocking { (app as LolaApplication).opened.await().getOrThrow().repository }
         }
 
     /** Before the activity starts: no system dialog covers it, and texts are in the longest language. */
@@ -52,7 +52,14 @@ internal object DemoHouse {
 
 internal fun ComposeTestRule.tap(tag: String) {
     waitForTag(tag)
-    onAllNodesWithTag(tag).onFirst().performClick()
+    val node = onAllNodesWithTag(tag).onFirst()
+    // A small screen scrolls; a node outside a scroll is always in view.
+    try {
+        node.performScrollTo()
+    } catch (_: AssertionError) {
+        // Nothing to scroll.
+    }
+    node.performClick()
 }
 
 internal fun ComposeTestRule.typeKeys(digits: String) = digits.forEach { tap("key-$it") }

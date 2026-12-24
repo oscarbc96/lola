@@ -88,11 +88,9 @@ fn it_only_moves_to_an_address_where_its_own_server_is() {
         Some((pairing.server.clone(), pairing.fingerprint.clone()))
     );
 
-    let stranger = House::new().admin_pairing().server;
     assert_eq!(
-        phone.client.move_to(&stranger),
-        Err(PairError::Unreachable),
-        "that house is gone"
+        phone.client.move_to("127.0.0.1:1"),
+        Err(PairError::Unreachable)
     );
     let other = House::new();
     assert_eq!(
@@ -102,7 +100,8 @@ fn it_only_moves_to_an_address_where_its_own_server_is() {
     assert_eq!(phone.client.server().unwrap().0, pairing.server);
 
     let port = pairing.server.rsplit(':').next().unwrap();
-    let moved = format!("localhost:{port}");
+    // The same place written in another way.
+    let moved = format!("127.1:{port}");
     phone.client.move_to(&moved).unwrap();
     online(&phone.client);
     let phone = phone.reopen();

@@ -92,3 +92,88 @@ error-no-admin-session = Enter the administration PIN again.
 error-forbidden = This device is not allowed to do that.
 error-storage-full = The server could not save it: it did not happen.
 error-internal = The server had a problem.
+station-kitchen = Kitchen
+station-bar = Bar
+station-summary =
+    { $count ->
+        [one] { $count } order to prepare, oldest first
+       *[other] { $count } orders to prepare, oldest first
+    }
+station-minutes = { $count } min
+station-who-terrace = { $name }, terrace
+station-taken-at = Taken at { $time }
+station-now = Now: { $course }
+station-later = Later: { $course }. Do not prepare
+station-later-mixed = Later. Do not prepare
+station-preparing = Preparing
+station-ready = Ready
+station-finish = All prepared
+station-ready-title = Prepared, to be taken
+station-waiting-title = Waiting for the waiter to march
+station-not-yet = Not ready yet
+station-just-now = Now
+station-seen = Seen
+station-contains = Contains { $names }
+station-traces = Traces of { $names }
+station-unreviewed = Allergens not reviewed
+station-removed = No { $name }
+station-moved = { $table }: { $name } moves from { $from } to { $to }
+station-changed = { $table }: { $name } changes group
+station-cancelled = { $table }: cancelled, { $name }
+station-undone = { $table }: waiting again, { $name }
+station-allergies = { $table }: allergy added, { $names }
+station-merged = { $table }: orders merged
+station-skipped = { $table }: some lines did not go in
+allergies-bar = Allergy: { $names }
+allergen-gluten = Gluten
+allergen-crustaceans = Crustaceans
+allergen-eggs = Eggs
+allergen-fish = Fish
+allergen-peanuts = Peanuts
+allergen-soybeans = Soybeans
+allergen-milk = Milk
+allergen-nuts = Nuts
+allergen-celery = Celery
+allergen-mustard = Mustard
+allergen-sesame = Sesame
+allergen-sulphites = Sulphites
+allergen-lupin = Lupin
+allergen-molluscs = Molluscs
+pending-title = To be charged
+pending-preparing = Preparing drinks
+pending-serve = Drinks to take
+pending-part = Partly paid
+pending-served = All prepared
+pending-bill = { $table }. Total { $total }, already paid { $paid }
+pending-charge = { $amount } charged, close
+pending-unserved = Some things were not taken yet. Close anyway?
+pending-unpriced = A price is missing: set it before charging.
+pending-offline = Charging needs the connection.
+pending-undo = Undo: { $table } charged
+bar-order = Order for the bar
+bar-send = Send
+sold-out = Sold out
+sold-out-add = Mark an article as sold out
+sold-out-title = What has run out?
+sold-out-ask = { $name }: has it run out?
+sold-out-stops = No waiter can order more until you restock it.
+sold-out-still =
+    { $count ->
+        [one] Careful: you still have to make some for table { $tables }.
+       *[other] Careful: you still have to make some for tables { $tables }.
+    }
+sold-out-now = It has run out
+sold-out-some = Or some are still left
+sold-out-how-many = How many?
+sold-out-save = Save
+sold-out-none = No article with that name.
+sold-out-restock = Restock
+sold-out-gone = Sold out. Tap to restock
+sold-out-left =
+    { $count ->
+        [one] { $count } left
+       *[other] { $count } left
+    }
+close = Close
+done = Done
+search = Search

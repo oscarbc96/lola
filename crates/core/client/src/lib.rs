@@ -39,10 +39,11 @@ pub use draft::{Draft, DraftItem, DraftLine};
 pub use queue::{Entry, Pending, Queue};
 pub use sync::{ConnectError, Connection, Tls, Transport};
 pub use views::{
-    ArticleTile, BillLineView, BillView, ConnectionView, DailyMenuTile, DraftLineView, DraftView,
-    Look, MenuCategory, MenuDishTile, MenuView, NoticeView, PaymentView, ProblemView,
-    ReviewSection, ReviewView, SectionView, SendState, ServeItem, ServeView, SoldOutItem,
-    SoldOutView, StationItem, StationView, TableTile, TableView, TablesView, UnitView,
+    AlertKind, ArticleTile, BillLineView, BillView, ConnectionView, DailyMenuTile, DraftLineView,
+    DraftView, Look, MenuCategory, MenuDishTile, MenuView, NoticeView, PaymentView, PendingState,
+    PendingTable, PendingView, ProblemView, ReviewSection, ReviewView, SectionView, SendState,
+    ServeItem, ServeView, SoldOutItem, SoldOutView, StationAlert, StationItem, StationLine,
+    StationTicket, StationView, TableTile, TableView, TablesView, UnitView,
 };
 
 /// The clock of the device.

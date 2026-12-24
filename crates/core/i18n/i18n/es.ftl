@@ -74,3 +74,88 @@ error-no-admin-session = Vuelve a escribir el PIN de administración.
 error-forbidden = Este dispositivo no puede hacer eso.
 error-storage-full = El servidor no ha podido guardarlo: no se ha hecho.
 error-internal = El servidor ha tenido un problema.
+station-kitchen = Cocina
+station-bar = Barra
+station-summary =
+    { $count ->
+        [one] { $count } comanda por preparar, la más antigua primero
+       *[other] { $count } comandas por preparar, la más antigua primero
+    }
+station-minutes = { $count } min
+station-who-terrace = { $name }, terraza
+station-taken-at = Tomada a las { $time }
+station-now = Ahora: { $course }
+station-later = Después: { $course }. No prepares
+station-later-mixed = Después. No prepares
+station-preparing = Preparando
+station-ready = Listo
+station-finish = Todo preparado
+station-ready-title = Preparado, pendiente de llevar
+station-waiting-title = Esperan el Marcha del camarero
+station-not-yet = Todavía no está
+station-just-now = Ahora
+station-seen = Visto
+station-contains = Contiene { $names }
+station-traces = Trazas de { $names }
+station-unreviewed = Alérgenos sin revisar
+station-removed = Sin { $name }
+station-moved = { $table }: { $name } pasa de { $from } a { $to }
+station-changed = { $table }: { $name } cambia de grupo
+station-cancelled = { $table }: anulado, { $name }
+station-undone = { $table }: vuelve a esperar, { $name }
+station-allergies = { $table }: alergia añadida, { $names }
+station-merged = { $table }: comandas juntadas
+station-skipped = { $table }: hay líneas que no han entrado
+allergies-bar = Alergia: { $names }
+allergen-gluten = Gluten
+allergen-crustaceans = Crustáceos
+allergen-eggs = Huevos
+allergen-fish = Pescado
+allergen-peanuts = Cacahuetes
+allergen-soybeans = Soja
+allergen-milk = Leche
+allergen-nuts = Frutos secos
+allergen-celery = Apio
+allergen-mustard = Mostaza
+allergen-sesame = Sésamo
+allergen-sulphites = Sulfitos
+allergen-lupin = Altramuces
+allergen-molluscs = Moluscos
+pending-title = Pendientes de cobrar
+pending-preparing = Preparando bebidas
+pending-serve = Bebidas por llevar
+pending-part = Falta una parte
+pending-served = Todo preparado
+pending-bill = { $table }. Total { $total }, ya pagado { $paid }
+pending-charge = Cobrado { $amount }, cerrar
+pending-unserved = Todavía quedan cosas por llevar. ¿Cerrar igualmente?
+pending-unpriced = Falta un precio: hay que ponerlo antes de cobrar.
+pending-offline = Sin conexión no se puede cobrar.
+pending-undo = Deshacer: { $table } cobrada
+bar-order = Comanda para la barra
+bar-send = Enviar
+sold-out = Agotado
+sold-out-add = Marcar un artículo como agotado
+sold-out-title = ¿Qué se ha acabado?
+sold-out-ask = { $name }: ¿se ha acabado?
+sold-out-stops = Ningún camarero podrá pedir más hasta que lo repongas.
+sold-out-still =
+    { $count ->
+        [one] Atención: aún tienes que hacer para la mesa { $tables }.
+       *[other] Atención: aún tienes que hacer para las mesas { $tables }.
+    }
+sold-out-now = Se ha acabado
+sold-out-some = O todavía quedan
+sold-out-how-many = ¿Cuántos?
+sold-out-save = Guardar
+sold-out-none = Ningún artículo con ese nombre.
+sold-out-restock = Reponer
+sold-out-gone = Agotado. Toca para reponer
+sold-out-left =
+    { $count ->
+        [one] Queda { $count }
+       *[other] Quedan { $count }
+    }
+close = Cerrar
+done = Hecho
+search = Buscar

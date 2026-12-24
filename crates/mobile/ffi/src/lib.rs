@@ -11,6 +11,7 @@ use protocol::Secret;
 mod actions;
 mod records;
 mod session;
+mod station_records;
 mod types;
 mod view_records;
 
@@ -20,6 +21,7 @@ pub use records::{
     VariationOption,
 };
 pub use session::{PairingOffer, RequestError, RequestFailure, SessionView};
+pub use station_records::*;
 pub use types::*;
 pub use view_records::*;
 
@@ -366,13 +368,21 @@ impl LolaCore {
     }
 
     pub fn station(&self, station: Station) -> StationView {
-        self.client
-            .look(|look| views::station(look, station.into()))
-            .into()
+        let view = self
+            .client
+            .look(|look| views::station(look, station.into()));
+        self.station_view(view)
     }
 
     pub fn sold_out(&self) -> SoldOutView {
-        self.client.look(views::sold_out).into()
+        let view = self.client.look(views::sold_out);
+        self.sold_out_view(view)
+    }
+
+    /// What the bar has left to charge.
+    pub fn pending(&self) -> PendingView {
+        let view = self.client.look(views::pending);
+        self.pending_view(view)
     }
 
     pub fn admin_articles(&self) -> Vec<Article> {

@@ -1,0 +1,141 @@
+package io.github.oscarbc96.lola.admin
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.oscarbc96.lola.theme.LolaThemeTokens
+
+/** A round button of administration. */
+@Composable
+internal fun Pill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = LolaThemeTokens.colors.chip,
+    content: Color = LolaThemeTokens.colors.ink,
+    enabled: Boolean = true,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = 52.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = color,
+            contentColor = content,
+            disabledContainerColor = LolaThemeTokens.colors.disabled,
+            disabledContentColor = LolaThemeTokens.colors.onDisabled,
+        ),
+    ) {
+        Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** A field with its name on it. */
+@Composable
+internal fun Field(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    keyboard: KeyboardType = KeyboardType.Text,
+) {
+    OutlinedTextField(
+        value,
+        onChange,
+        modifier.fillMaxWidth(),
+        label = { Text(label) },
+        placeholder = hint?.let { { Text(it) } },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = LolaThemeTokens.colors.surface,
+            unfocusedContainerColor = LolaThemeTokens.colors.surface,
+        ),
+    )
+}
+
+/** A white card. */
+@Composable
+internal fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier.fillMaxWidth(),
+        RoundedCornerShape(16.dp),
+        LolaThemeTokens.colors.surface,
+        LolaThemeTokens.colors.ink,
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    }
+}
+
+/** What is behind a dialog or a sheet; tapping it leaves. In the window of the screen, not a popup. */
+@Composable
+internal fun Scrim(close: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+    BackHandler(onBack = onClose)
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(Color(0x990F1714)).clickable(onClickLabel = close, onClick = onClose))
+        content()
+    }
+}
+
+internal class Confirm(
+    val title: String,
+    val text: String,
+    val yes: String,
+    /** It takes something away. */
+    val danger: Boolean,
+    val run: () -> Unit,
+)
+
+@Composable
+internal fun ConfirmDialog(confirm: Confirm, cancel: String, onClose: () -> Unit) {
+    val colors = LolaThemeTokens.colors
+    Scrim(cancel, onClose) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Surface(Modifier.fillMaxWidth(), RoundedCornerShape(24.dp), colors.surface, colors.ink) {
+                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(confirm.title, Modifier.semantics { heading() }, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text(confirm.text, fontSize = 18.sp)
+                    Pill(
+                        confirm.yes,
+                        {
+                            onClose()
+                            confirm.run()
+                        },
+                        Modifier.fillMaxWidth().testTag("dialog-confirm"),
+                        color = if (confirm.danger) colors.onDangerContainer else colors.primary,
+                        content = Color.White,
+                    )
+                    Pill(cancel, onClose, Modifier.fillMaxWidth().testTag("dialog-cancel"))
+                }
+            }
+        }
+    }
+}

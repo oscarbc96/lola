@@ -135,6 +135,9 @@ class LolaRepository(
 
     fun money(cents: Long): String = core.money(cents)
 
+    /** Why the core would not take an action, in words. */
+    internal fun refusal(refusal: Refusal): String = text(refusalText(refusal))
+
     fun newId(): String = core.newId()
 
     override fun close() = core.close()

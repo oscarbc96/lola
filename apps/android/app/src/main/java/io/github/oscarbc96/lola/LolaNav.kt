@@ -13,12 +13,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import io.github.oscarbc96.lola.admin.AdminScreen
 import io.github.oscarbc96.lola.core.ConnectionView
 import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.network.LocalNetwork
 import io.github.oscarbc96.lola.network.LocalNetworkGate
-import io.github.oscarbc96.lola.pairing.LinkDeviceScreen
 import io.github.oscarbc96.lola.pairing.PairViewModel
 import io.github.oscarbc96.lola.pairing.PairingScreen
 import io.github.oscarbc96.lola.pairing.PairingStep
@@ -81,7 +81,7 @@ private fun StartScreen(
     onWaiter: () -> Unit,
 ) {
     when (connection.role) {
-        Role.ADMIN -> LinkDeviceScreen(repository, connection, onRoles)
+        Role.ADMIN -> AdminScreen(repository, connection, onRoles)
         Role.WAITER -> Tables(repository, connection, onWaiter)
         // They have no screen of their own yet.
         Role.KITCHEN, Role.BAR, null -> Tables(repository, connection, onRoles)

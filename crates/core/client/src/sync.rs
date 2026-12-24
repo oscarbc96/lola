@@ -458,17 +458,20 @@ fn connect(shared: &Shared, pairing: &Pairing, generation: u64) -> End {
         }) => return End::Unlinked,
         _ => return End::Failed,
     };
-    let seq = {
+    let (seq, epoch) = {
         let mut inner = shared.lock();
         if inner.session.role != Some(role) {
             inner.session.role = Some(role);
             inner.save_session();
         }
-        let seq = inner.session.seq;
+        let from = (inner.session.seq, inner.epoch.clone());
         shared.notify(inner);
-        seq
+        from
     };
-    if conn.send(&ClientMessage::EventsFrom { seq }).is_err() {
+    if conn
+        .send(&ClientMessage::EventsFrom { seq, epoch })
+        .is_err()
+    {
         return End::Failed;
     }
     serve(shared, conn.as_mut(), generation)
@@ -550,8 +553,14 @@ fn serve(shared: &Shared, conn: &mut dyn Connection, generation: u64) -> End {
             match next {
                 Next::Go => {}
                 Next::Resubscribe => {
-                    let seq = shared.lock().session.seq;
-                    if conn.send(&ClientMessage::EventsFrom { seq }).is_err() {
+                    let (seq, epoch) = {
+                        let inner = shared.lock();
+                        (inner.session.seq, inner.epoch.clone())
+                    };
+                    if conn
+                        .send(&ClientMessage::EventsFrom { seq, epoch })
+                        .is_err()
+                    {
                         break lost(synced);
                     }
                 }
@@ -592,10 +601,13 @@ fn handle(shared: &Shared, message: ServerMessage, asked: &mut usize) -> Next {
                 next = Next::Resubscribe;
             }
         }
-        ServerMessage::Snapshot { seq, state } => {
+        ServerMessage::Snapshot { seq, epoch, state } => {
             inner.confirmed = *state;
             inner.session.seq = Some(seq);
             caught_up(&mut inner, seq);
+            // Not saved: the next opening takes one snapshot more.
+            let _ = inner.store.save_epoch(&epoch);
+            inner.epoch = Some(epoch);
             inner.touch(&[Topic::Menu, Topic::Admin]);
         }
         ServerMessage::CommandResult { id, outcome } => {
@@ -646,7 +658,10 @@ fn handle(shared: &Shared, message: ServerMessage, asked: &mut usize) -> Next {
                 end_requests(&mut inner, 1, RequestError::Server(code));
             }
         }
-        ServerMessage::Hello { .. } | ServerMessage::Authenticated { .. } => {}
+        // This app does not ask for the state of the backups yet.
+        ServerMessage::Hello { .. }
+        | ServerMessage::Authenticated { .. }
+        | ServerMessage::BackupStatus { .. } => {}
     }
     shared.notify(inner);
     next

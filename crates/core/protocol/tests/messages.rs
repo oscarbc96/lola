@@ -97,12 +97,18 @@ fn client_send_command() {
 
 #[test]
 fn client_events_from() {
-    insta::assert_snapshot!(json(&ClientMessage::EventsFrom { seq: Some(1234) }));
+    insta::assert_snapshot!(json(&ClientMessage::EventsFrom {
+        seq: Some(1234),
+        epoch: None,
+    }));
 }
 
 #[test]
 fn client_events_from_nothing() {
-    insta::assert_snapshot!(json(&ClientMessage::EventsFrom { seq: None }));
+    insta::assert_snapshot!(json(&ClientMessage::EventsFrom {
+        seq: None,
+        epoch: None,
+    }));
 }
 
 #[test]
@@ -242,6 +248,7 @@ fn server_snapshot() {
     state.evolve(&opened());
     insta::assert_snapshot!(json(&ServerMessage::Snapshot {
         seq: 1234,
+        epoch: "epoch-a".to_owned(),
         state: Box::new(state),
     }));
 }
@@ -383,4 +390,33 @@ fn secrets_not_in_debug_output() {
     for output in outputs {
         assert!(!output.contains("s3cr3t"), "{output}");
     }
+}
+
+#[test]
+fn events_from_with_an_epoch_reads_back() {
+    let message = ClientMessage::EventsFrom {
+        seq: Some(7),
+        epoch: Some("epoch-a".to_owned()),
+    };
+    let text = json(&message);
+    assert!(text.contains("\"epoch\": \"epoch-a\""), "{text}");
+    // An older app does not send it.
+    let old: ClientMessage = serde_json::from_str(r#"{"type":"events_from","seq":7}"#).unwrap();
+    assert_eq!(
+        old,
+        ClientMessage::EventsFrom {
+            seq: Some(7),
+            epoch: None
+        }
+    );
+}
+
+#[test]
+fn backup_frames_read_back() {
+    json(&ClientMessage::BackupStatus);
+    json(&ClientMessage::BackupNow);
+    json(&ServerMessage::BackupStatus {
+        last_ok: Some(Timestamp(1_800_000_000_000)),
+        failed_at: None,
+    });
 }

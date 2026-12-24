@@ -100,6 +100,8 @@ impl House {
             listen: self.addr,
             address: None,
             clocks: self.clocks.clone(),
+            backup_usb: None,
+            apk_dir: None,
         })
         .unwrap();
         self.addr = server.addr();
@@ -112,6 +114,11 @@ impl House {
             runtime.block_on(server.run(stopped)).unwrap();
         });
         self.running = Some(Running { stop, thread });
+    }
+
+    /// The database of the server.
+    pub fn database(&self) -> std::path::PathBuf {
+        self.dir.path().join("lola.db")
     }
 
     /// What `lola-server vincula-admin` prints.

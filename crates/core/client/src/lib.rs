@@ -417,6 +417,8 @@ pub(crate) struct Inner {
     pub state: State,
     pub queue: Queue,
     pub session: Session,
+    /// The history of the server `confirmed` belongs to.
+    pub epoch: Option<String>,
     pub drafts: BTreeMap<TableId, Draft>,
     pub problems: Vec<Problem>,
     /// Requests waiting to go out.
@@ -529,6 +531,7 @@ impl Client {
             state: State::default(),
             queue: Queue::new(loaded.queue),
             session,
+            epoch: loaded.epoch,
             drafts: loaded.drafts,
             problems: loaded.problems,
             requests: VecDeque::new(),

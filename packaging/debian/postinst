@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+    if ! getent passwd lola >/dev/null; then
+        adduser --system --group --no-create-home --home /var/lib/lola lola
+    fi
+    # The data of the restaurant: only the service reads it.
+    install -d -o lola -g lola -m 0700 /var/lib/lola
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        systemctl enable lola-server.service
+        # Also an update: the server makes a copy before it migrates.
+        systemctl restart lola-server.service
+    fi
+fi
+exit 0

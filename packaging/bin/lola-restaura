@@ -1,0 +1,17 @@
+#!/bin/sh
+# Puts a backup back: stops the server, restores and starts it again.
+set -eu
+if [ "$#" -ne 1 ] || [ "$(id -u)" -ne 0 ]; then
+    echo "Usage: sudo lola-restaura <backup file>" >&2
+    exit 1
+fi
+file=$(readlink -f "$1")
+systemctl stop lola-server
+# Read by the service user, so it also works from a USB drive.
+if runuser -u lola -- /usr/bin/lola-server restaura "$file"; then
+    status=0
+else
+    status=$?
+fi
+systemctl start lola-server
+exit "$status"

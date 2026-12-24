@@ -1,0 +1,4 @@
+# Options of the Lola server, read by the systemd service.
+# To copy every backup to a USB drive, mount it and give a folder in it:
+#LOLA_ARGS="--usb /media/lola-backups"
+LOLA_ARGS=""

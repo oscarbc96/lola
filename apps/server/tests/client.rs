@@ -4,7 +4,7 @@
 use std::{
     io::ErrorKind,
     net::{SocketAddr, TcpStream},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicI64, AtomicU64, Ordering::SeqCst},
@@ -171,9 +171,13 @@ impl Client {
     }
 
     pub fn hello(&mut self, device_time: Timestamp) -> ServerMessage {
+        self.hello_as(device_time, "0.0.1")
+    }
+
+    pub fn hello_as(&mut self, device_time: Timestamp, version: &str) -> ServerMessage {
         self.ask(&ClientMessage::Hello {
             protocol: PROTOCOL_VERSION,
-            app_version: "0.0.1".to_owned(),
+            app_version: version.to_owned(),
             device_time,
         })
     }
@@ -269,6 +273,10 @@ pub struct House {
     now: Arc<AtomicI64>,
     steady: Arc<AtomicU64>,
     dir: TempDir,
+    /// A second folder for the backups, from the next start on.
+    pub usb: Option<PathBuf>,
+    /// Where the apps to offer are, from the next start on.
+    pub apk: Option<PathBuf>,
 }
 
 impl House {
@@ -278,6 +286,8 @@ impl House {
             now: Arc::new(AtomicI64::new(START.0)),
             steady: Arc::new(AtomicU64::new(0)),
             dir: tempfile::tempdir().unwrap(),
+            usb: None,
+            apk: None,
         };
         house.restart();
         house
@@ -310,6 +320,8 @@ impl House {
             listen: "127.0.0.1:0".parse().unwrap(),
             address: None,
             clocks: self.clocks(),
+            backup_usb: self.usb.clone(),
+            apk_dir: self.apk.clone(),
         })
         .unwrap();
         let addr = server.addr();
@@ -347,8 +359,13 @@ impl House {
 
     /// A connection that has said hello, with its clock right.
     pub fn connect(&self, fingerprint: &str) -> Client {
+        self.connect_as(fingerprint, "0.0.1")
+    }
+
+    /// The same, for an app of another version.
+    pub fn connect_as(&self, fingerprint: &str, version: &str) -> Client {
         let mut client = Client::open(self.addr(), fingerprint);
-        let hello = client.hello(self.now());
+        let hello = client.hello_as(self.now(), version);
         assert!(matches!(hello, ServerMessage::Hello { .. }), "{hello:?}");
         client
     }

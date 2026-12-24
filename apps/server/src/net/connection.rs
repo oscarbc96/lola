@@ -40,6 +40,8 @@ struct Session {
     clock_offset: i64,
     cut: oneshot::Receiver<Cut>,
     ticket: Ticket,
+    /// The newer app there is to offer, if the device has an older one.
+    update: Option<ServerMessage>,
 }
 
 pub(super) async fn serve(core: Arc<Core>, mut socket: WebSocket) {
@@ -53,11 +55,12 @@ pub(super) async fn serve(core: Arc<Core>, mut socket: WebSocket) {
         clock_offset,
         cut,
         mut ticket,
+        update,
     } = session;
     let device = entry.device;
     let cut = tokio::select! {
         cut = cut => cut.ok(),
-        _ = pump(&core, &mut socket, entry, clock_offset, &mut ticket) => None,
+        _ = pump(&core, &mut socket, entry, clock_offset, &mut ticket, update) => None,
     };
     drop(ticket);
     if cut == Some(Cut::Unlinked) {
@@ -78,16 +81,16 @@ async fn close(mut socket: WebSocket) {
 }
 
 async fn greet(core: &Arc<Core>, socket: &mut WebSocket) -> Result<Session, Gone> {
-    let device_time = match read(socket).await? {
+    let (device_time, app_version) = match read(socket).await? {
         Some(ClientMessage::Hello {
             protocol,
             device_time,
-            ..
+            app_version,
         }) => {
             if !is_accepted(protocol, PROTOCOL_VERSION) {
                 return refuse(socket, ErrorCode::UnsupportedVersion).await;
             }
-            device_time
+            (device_time, app_version)
         }
         _ => return refuse(socket, ErrorCode::BadFrame).await,
     };
@@ -123,6 +126,7 @@ async fn greet(core: &Arc<Core>, socket: &mut WebSocket) -> Result<Session, Gone
                 clock_offset,
                 cut,
                 ticket,
+                update: update_for(core, &app_version),
             })
         }
         Err(refused) => {
@@ -133,6 +137,15 @@ async fn greet(core: &Arc<Core>, socket: &mut WebSocket) -> Result<Session, Gone
     }
 }
 
+/// The offer of the app served here, if it is newer than the device's.
+fn update_for(core: &Core, app_version: &str) -> Option<ServerMessage> {
+    let apk = crate::updates::latest_apk(core.apk_dir.as_deref()?)?;
+    crate::updates::is_older(app_version, &apk.version).then(|| ServerMessage::UpdateOffered {
+        url: format!("https://{}/v1/app.apk", core.address()),
+        app_version: apk.version,
+    })
+}
+
 /// Everything after the greeting, until the connection ends.
 async fn pump(
     core: &Arc<Core>,
@@ -140,10 +153,14 @@ async fn pump(
     entry: Entry,
     clock_offset: i64,
     ticket: &mut Ticket,
+    update: Option<ServerMessage>,
 ) -> Result<(), Gone> {
     let Entry { device, role, key } = entry;
     let mut stations = core.hub.stations();
     send(socket, &ServerMessage::Authenticated { device, role, key }).await?;
+    if let Some(update) = &update {
+        send(socket, update).await?;
+    }
     let mut shown = *stations.borrow_and_update();
     for message in presence(shown) {
         send(socket, &message).await?;
@@ -163,8 +180,8 @@ async fn pump(
                     Message::Close(_) => return Err(Gone),
                 };
                 match message {
-                    Some(ClientMessage::EventsFrom { seq }) => {
-                        feed = Some(Feed::start(core, socket, seq).await?);
+                    Some(ClientMessage::EventsFrom { seq, epoch }) => {
+                        feed = Some(Feed::start(core, socket, seq, epoch).await?);
                     }
                     Some(message) => {
                         let answer = blocking(core, move |core| {
@@ -188,7 +205,7 @@ async fn pump(
                     }
                     // Too slow to follow: it starts again from what it has.
                     Err(broadcast::error::RecvError::Lagged(_)) => {
-                        feed = Some(Feed::start(core, socket, Some(last)).await?);
+                        feed = Some(Feed::start(core, socket, Some(last), None).await?);
                     }
                     Err(broadcast::error::RecvError::Closed) => return Err(Gone),
                 }
@@ -220,12 +237,15 @@ impl Feed {
         core: &Arc<Core>,
         socket: &mut WebSocket,
         seq: Option<u64>,
+        epoch: Option<String>,
     ) -> Result<Self, Gone> {
         let batches = core.engine.subscribe();
         let (last, frame) = blocking(core, move |core| {
+            // Events of another history are no use: it takes everything.
+            let other = epoch.is_some_and(|epoch| epoch != core.engine.epoch());
             let missing = match seq {
-                Some(seq) => core.engine.events_since(seq),
-                None => core.engine.snapshot(),
+                Some(seq) if !other => core.engine.events_since(seq),
+                _ => core.engine.snapshot(),
             };
             match missing {
                 Catchup::Events(events) => {
@@ -234,7 +254,8 @@ impl Feed {
                 }
                 Catchup::Snapshot { seq, state } => {
                     let state = Box::new(Arc::unwrap_or_clone(state));
-                    (seq, text(&ServerMessage::Snapshot { seq, state }))
+                    let epoch = core.engine.epoch().to_owned();
+                    (seq, text(&ServerMessage::Snapshot { seq, epoch, state }))
                 }
             }
         })
@@ -363,6 +384,16 @@ fn try_answer(
             access.check_admin(device)?;
             access.set_wifi(&name, &password)?;
         }
+        ClientMessage::BackupStatus => {
+            access.check_admin(device)?;
+            return Ok(backup_status(core));
+        }
+        ClientMessage::BackupNow => {
+            access.check_admin(device)?;
+            // A failure is in the status the admin gets.
+            let _ = core.backups.run((core.clocks.wall)());
+            return Ok(backup_status(core));
+        }
         // Out of turn. The other two are answered before getting here.
         ClientMessage::Hello { .. }
         | ClientMessage::Authenticate { .. }
@@ -370,6 +401,14 @@ fn try_answer(
         | ClientMessage::SendCommand { .. } => return Err(ErrorCode::BadFrame.into()),
     }
     Ok(ServerMessage::Done)
+}
+
+fn backup_status(core: &Core) -> ServerMessage {
+    let status = core.backups.status();
+    ServerMessage::BackupStatus {
+        last_ok: status.last_ok,
+        failed_at: status.failed_at,
+    }
 }
 
 /// Runs what blocks away from the threads of the network.

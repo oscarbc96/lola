@@ -1,10 +1,11 @@
 ---
 source: crates/core/protocol/tests/messages.rs
-expression: "json(&ServerMessage::Snapshot { seq: 1234, state: Box::new(state), })"
+expression: "json(&ServerMessage::Snapshot { seq: 1234, epoch: \"epoch-a\".to_owned(), state: Box::new(state), })"
 ---
 {
   "type": "snapshot",
   "seq": 1234,
+  "epoch": "epoch-a",
   "state": {
     "articles": {},
     "menus": {},

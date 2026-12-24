@@ -465,9 +465,10 @@ fn events_arrive_in_order_and_without_gaps() {
     let house = House::new();
     let mut admin = house.admin();
     let mut kitchen = house.link(&admin.create_pairing(Role::Kitchen));
-    let ServerMessage::Snapshot { seq, state } =
-        kitchen.ask(&ClientMessage::EventsFrom { seq: None })
-    else {
+    let ServerMessage::Snapshot { seq, state, .. } = kitchen.ask(&ClientMessage::EventsFrom {
+        seq: None,
+        epoch: None,
+    }) else {
         panic!("not a snapshot");
     };
     set_up(&mut admin);
@@ -490,7 +491,10 @@ fn events_arrive_in_order_and_without_gaps() {
     assert_eq!(known.staff.len(), 2);
 
     // The last ones again, and then nothing more.
-    let ask = |seq| ClientMessage::EventsFrom { seq: Some(seq) };
+    let ask = |seq| ClientMessage::EventsFrom {
+        seq: Some(seq),
+        epoch: None,
+    };
     match kitchen.ask(&ask(last - 2)) {
         ServerMessage::Events { events } => {
             let numbers: Vec<_> = events.iter().map(|event| event.seq).collect();
@@ -569,15 +573,19 @@ fn sold_out_from_anywhere() {
     }
 }
 
+/// Every file under `dir`, the backups included.
 fn files(dir: &Path) -> Vec<(String, Vec<u8>)> {
-    std::fs::read_dir(dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .map(|path| {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(files(&path));
+        } else {
             let bytes = std::fs::read(&path).unwrap();
-            (path.display().to_string(), bytes)
-        })
-        .collect()
+            found.push((path.display().to_string(), bytes));
+        }
+    }
+    found
 }
 
 #[test]

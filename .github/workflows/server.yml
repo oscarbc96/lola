@@ -1,0 +1,67 @@
+# The .deb of the server, built and tried on Ubuntu.
+name: Server package
+
+on:
+  pull_request:
+    paths:
+      - "apps/server/**"
+      - "crates/core/**"
+      - "packaging/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "mise.toml"
+      - ".github/actions/setup/**"
+      - ".github/workflows/server.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/server/**"
+      - "crates/core/**"
+      - "packaging/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "mise.toml"
+      - ".github/actions/setup/**"
+      - ".github/workflows/server.yml"
+  workflow_dispatch:
+
+env:
+  MISE_AUTO_INSTALL: "false"
+  MISE_TASK_RUN_AUTO_INSTALL: "false"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  deb:
+    name: deb
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up
+        uses: ./.github/actions/setup
+        with:
+          rust: "true"
+          tools: "rust"
+          rust-cache-key: server-${{ runner.os }}
+          rust-cache-save: "false"
+      - name: Build the server
+        run: mise exec -- cargo build --release --locked -p server
+      - name: Build the package
+        run: packaging/build-deb.sh target/release/lola-server dist
+      - name: Install it and try the service
+        run: sudo packaging/check-install.sh dist/lola-server_*_amd64.deb
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lola-server-deb
+          path: dist/*.deb
+          if-no-files-found: error

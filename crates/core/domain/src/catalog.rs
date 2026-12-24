@@ -89,6 +89,26 @@ pub struct Article {
     pub added_allergens: BTreeMap<Allergen, Presence>,
 }
 
+impl Article {
+    /// What the chosen options add to the price. Each variation counts once;
+    /// options it does not have add nothing.
+    pub fn supplement(&self, choices: &[String]) -> Cents {
+        let mut left: Vec<&Variation> = self.variations.iter().collect();
+        let mut total = 0_i64;
+        for choice in choices {
+            let found = left.iter().enumerate().find_map(|(place, variation)| {
+                let option = variation.options.iter().find(|o| o.name == *choice)?;
+                Some((place, option.supplement.0))
+            });
+            if let Some((place, supplement)) = found {
+                left.remove(place);
+                total = total.saturating_add(supplement);
+            }
+        }
+        Cents(total)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Variation {
     pub name: String,

@@ -155,7 +155,7 @@ pub enum LineItem {
         article: ArticleId,
         /// The price the waiter saw, supplements included. It is the one that counts.
         price: Cents,
-        /// The options chosen, as shown.
+        /// The names of the options chosen, as shown.
         choices: Vec<String>,
         removed: Vec<RemovedComponent>,
     },
@@ -173,6 +173,8 @@ pub enum LineItem {
         /// one menu.
         group: UnitId,
         article: ArticleId,
+        /// The names of the options chosen. The server adds their supplements
+        /// to the price of the menu.
         choices: Vec<String>,
         removed: Vec<RemovedComponent>,
     },

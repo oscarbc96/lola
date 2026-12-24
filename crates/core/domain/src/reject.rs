@@ -5,8 +5,6 @@ use crate::{UnitId, UnitState};
 /// Why a command was refused. Nothing of it was applied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 pub enum Rejection {
-    #[error("not supported yet")]
-    Unsupported,
     #[error("unknown table")]
     UnknownTable,
     #[error("unknown sitting")]

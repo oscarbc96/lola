@@ -1022,22 +1022,28 @@ impl Order<'_> {
                     Some((menu, dish))
                 });
                 match found {
-                    Some((menu, dish)) => take(state, stock, *article).map(|article| Unit {
-                        article: Some(article.id),
-                        name: article.name.clone(),
-                        price: Some(dish.supplement),
-                        station: article.station,
-                        choices: choices.clone(),
-                        removed: removed.clone(),
-                        menu: Some(Box::new(InMenu {
-                            menu: menu.id,
-                            name: menu.name.clone(),
-                            group: *group,
-                            course: dish.course,
-                            supplement: dish.supplement,
-                            prices: menu.prices(),
-                        })),
-                        ..unit
+                    Some((menu, dish)) => take(state, stock, *article).map(|article| {
+                        // Never below zero: one more dish cannot make a bill
+                        // that is already paid cheaper.
+                        let chosen = article.supplement(choices);
+                        let supplement = Cents(dish.supplement.0.saturating_add(chosen.0).max(0));
+                        Unit {
+                            article: Some(article.id),
+                            name: article.name.clone(),
+                            price: Some(supplement),
+                            station: article.station,
+                            choices: choices.clone(),
+                            removed: removed.clone(),
+                            menu: Some(Box::new(InMenu {
+                                menu: menu.id,
+                                name: menu.name.clone(),
+                                group: *group,
+                                course: dish.course,
+                                supplement,
+                                prices: menu.prices(),
+                            })),
+                            ..unit
+                        }
                     }),
                     None => Err(SkipReason::Removed),
                 }

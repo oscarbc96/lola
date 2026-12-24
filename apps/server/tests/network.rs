@@ -466,7 +466,10 @@ fn events_arrive_in_order_and_without_gaps() {
     let mut admin = house.admin();
     let mut kitchen = house.link(&admin.create_pairing(Role::Kitchen));
     let ServerMessage::Snapshot { seq, state } =
-        kitchen.ask(&ClientMessage::EventsFrom { seq: None })
+        kitchen.ask(&ClientMessage::EventsFrom {
+            seq: None,
+            epoch: None,
+        })
     else {
         panic!("not a snapshot");
     };
@@ -490,7 +493,10 @@ fn events_arrive_in_order_and_without_gaps() {
     assert_eq!(known.staff.len(), 2);
 
     // The last ones again, and then nothing more.
-    let ask = |seq| ClientMessage::EventsFrom { seq: Some(seq) };
+    let ask = |seq| ClientMessage::EventsFrom {
+        seq: Some(seq),
+        epoch: None,
+    };
     match kitchen.ask(&ask(last - 2)) {
         ServerMessage::Events { events } => {
             let numbers: Vec<_> = events.iter().map(|event| event.seq).collect();

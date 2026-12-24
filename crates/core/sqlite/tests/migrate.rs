@@ -72,3 +72,29 @@ fn a_failed_migration_leaves_the_version_unchanged() {
     // The failed step is rolled back whole.
     assert_eq!(tables(&conn), ["a"]);
 }
+
+#[test]
+fn two_connections_migrating_together_both_succeed() {
+    // `serveix` and `vincula-admin` open the same new database at once.
+    for _ in 0..20 {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lola.db");
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(4));
+        let threads: Vec<_> = (0..4)
+            .map(|_| {
+                let (path, barrier) = (path.clone(), barrier.clone());
+                std::thread::spawn(move || {
+                    let mut conn = Connection::open(path).unwrap();
+                    conn.busy_timeout(std::time::Duration::from_secs(30))
+                        .unwrap();
+                    barrier.wait();
+                    migrate(&mut conn, SET)
+                })
+            })
+            .collect();
+        for thread in threads {
+            thread.join().unwrap().unwrap();
+        }
+        assert_eq!(version(&Connection::open(&path).unwrap()), 3);
+    }
+}

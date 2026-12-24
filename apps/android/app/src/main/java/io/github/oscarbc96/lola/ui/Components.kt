@@ -1,7 +1,10 @@
 package io.github.oscarbc96.lola.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -11,13 +14,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -59,27 +66,63 @@ internal fun TableTile(tile: TableTile, onClick: () -> Unit, modifier: Modifier 
     }
 }
 
-/** An article of the menu with its price as text. */
+/**
+ * An article of the menu: its price as text, how many are in the order with a way
+ * to take one off, and what clashes with the allergies of the table in words.
+ */
 @Composable
 internal fun ArticleTile(
     name: String,
     detail: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,
+    count: Int = 0,
+    warning: String? = null,
+    removeLabel: String = "",
+    onRemove: () -> Unit = {},
 ) {
     val colors = LolaThemeTokens.colors
+    val shape = RoundedCornerShape(12.dp)
     Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.heightIn(min = 72.dp).testTag("article-tile"),
-        shape = RoundedCornerShape(10.dp),
+        modifier = modifier
+            .heightIn(min = 100.dp)
+            .clip(shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .testTag("article-tile"),
+        shape = shape,
         color = if (enabled) colors.surface else colors.disabled,
         contentColor = if (enabled) colors.ink else colors.onDisabled,
+        border = warning?.let { BorderStroke(3.dp, colors.onDangerContainer) },
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Text(name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Text(detail, fontSize = 13.sp)
+            Row {
+                Text(name, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                if (count > 0) {
+                    Text("$count", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                }
+            }
+            warning?.let {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Warning, contentDescription = null, Modifier.size(16.dp))
+                    Text(it, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(detail, Modifier.weight(1f), fontSize = 15.sp)
+                if (count > 0) {
+                    OutlinedButton(
+                        onClick = onRemove,
+                        modifier = Modifier
+                            .size(LolaMinTouchTarget)
+                            .semantics { contentDescription = removeLabel },
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        Text("\u2212", fontSize = 24.sp)
+                    }
+                }
+            }
         }
     }
 }

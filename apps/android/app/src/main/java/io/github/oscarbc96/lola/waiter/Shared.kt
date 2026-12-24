@@ -1,0 +1,198 @@
+package io.github.oscarbc96.lola.waiter
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.oscarbc96.lola.LolaRepository
+import io.github.oscarbc96.lola.core.Allergen
+import io.github.oscarbc96.lola.core.Clash
+import io.github.oscarbc96.lola.core.Course
+import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
+import io.github.oscarbc96.lola.theme.LolaThemeTokens
+
+internal fun LolaRepository.name(allergen: Allergen): String =
+    text("allergen-" + allergen.name.lowercase())
+
+/** What clashes with the allergies of the table, in words. */
+internal fun LolaRepository.warning(clash: Clash): String? = when (clash) {
+    Clash.NONE -> null
+    Clash.TRACES -> text("clash-traces")
+    Clash.CONTAINS -> text("clash-contains")
+    Clash.UNKNOWN -> text("clash-unknown")
+}
+
+internal fun LolaRepository.courseName(course: Course?): String = text(
+    when (course) {
+        null -> "section-now"
+        Course.FIRST -> "course-first"
+        Course.STARTERS -> "course-starters"
+        Course.MAINS -> "course-mains"
+        Course.EXTRA -> "course-extra"
+        Course.DESSERTS -> "course-desserts"
+    },
+)
+
+/** The choices, what goes without and the note of a line, as one sentence. */
+internal fun LolaRepository.detail(choices: List<String>, removed: List<String>, note: String): String =
+    (choices + removed.map { text("without", "name" to it) } + note)
+        .filter { it.isNotBlank() }
+        .joinToString(", ")
+
+@Composable
+internal fun Header(
+    repository: LolaRepository,
+    title: String,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack, modifier = Modifier.testTag("back")) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, repository.text("back"))
+        }
+        Text(title, Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        actions()
+    }
+}
+
+/** A button of at least a finger. A chosen one has a tick, not only another colour. */
+@Composable
+internal fun Choice(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    chosen: Boolean = false,
+    enabled: Boolean = true,
+    primary: Boolean = false,
+    height: Int = LolaMinTouchTarget.value.toInt(),
+) {
+    val colors = LolaThemeTokens.colors
+    val filled = chosen || primary
+    val background = when {
+        !enabled -> colors.disabled
+        filled -> colors.primary
+        else -> colors.surface
+    }
+    val content = when {
+        !enabled -> colors.onDisabled
+        filled -> colors.onPrimary
+        else -> colors.ink
+    }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = height.dp).semantics { selected = chosen },
+        shape = RoundedCornerShape(12.dp),
+        color = background,
+        contentColor = content,
+        border = BorderStroke(1.dp, colors.outline),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (chosen) Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(18.dp))
+            Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** The allergies of the table, always in sight while there are any. */
+@Composable
+internal fun AllergyBar(repository: LolaRepository, allergies: List<Allergen>, onClick: () -> Unit) {
+    if (allergies.isEmpty()) return
+    val colors = LolaThemeTokens.colors
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = LolaMinTouchTarget).testTag("allergy-bar"),
+        shape = RoundedCornerShape(12.dp),
+        color = colors.allergy,
+        contentColor = colors.onAllergy,
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Warning, contentDescription = null)
+            Text(
+                repository.text("allergies-bar", "names" to allergies.joinToString { repository.name(it) }),
+                Modifier.weight(1f).padding(horizontal = 8.dp),
+                fontWeight = FontWeight.Bold,
+            )
+            Text(repository.text("allergies-change"))
+        }
+    }
+}
+
+/**
+ * A panel over the lower part of the screen. It is part of the same window, so
+ * the keyboard moves it up and a screenshot has it.
+ */
+@Composable
+internal fun Sheet(
+    tag: String,
+    onClose: () -> Unit,
+    buttons: @Composable RowScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BackHandler(onBack = onClose)
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(onClick = onClose))
+    BoxWithConstraints(
+        Modifier.fillMaxSize().statusBarsPadding().imePadding(),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Surface(
+            Modifier.fillMaxWidth().heightIn(max = maxHeight).testTag(tag),
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            color = LolaThemeTokens.colors.ground,
+            contentColor = LolaThemeTokens.colors.ink,
+        ) {
+            Column(Modifier.navigationBarsPadding().padding(16.dp)) {
+                Column(
+                    Modifier.weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = content,
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(PaddingValues(top = 12.dp)),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    content = buttons,
+                )
+            }
+        }
+    }
+}

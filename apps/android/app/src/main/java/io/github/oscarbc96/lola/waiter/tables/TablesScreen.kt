@@ -1,4 +1,4 @@
-package io.github.oscarbc96.lola.screens
+package io.github.oscarbc96.lola.waiter.tables
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,8 +27,9 @@ import io.github.oscarbc96.lola.ui.TableTile
 
 private const val COLUMNS = 5
 
+/** Every table by zone, with its state in words. */
 @Composable
-internal fun TablesScreen(repository: LolaRepository, banner: String?, onOpen: (String) -> Unit) {
+internal fun TablesScreen(repository: LolaRepository, banner: String?, onOpen: (TableTile) -> Unit) {
     val view by repository.tables.collectAsState()
     val tables = view?.tables.orEmpty()
     Scaffold { padding ->
@@ -53,7 +54,7 @@ private fun Zone(
     repository: LolaRepository,
     kind: TableKind,
     tables: List<TableTile>,
-    onOpen: (String) -> Unit,
+    onOpen: (TableTile) -> Unit,
 ) {
     val name = when (kind) {
         TableKind.INSIDE -> "zone-inside"
@@ -67,7 +68,7 @@ private fun Zone(
     }
     tables.chunked(COLUMNS).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { TableTile(it, onClick = { onOpen(it.id) }, Modifier.weight(1f)) }
+            row.forEach { TableTile(it, onClick = { onOpen(it) }, Modifier.weight(1f)) }
             repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }

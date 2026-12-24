@@ -112,6 +112,72 @@ fn a_failed_backup_raises_the_warning_until_the_next_one_works() {
 }
 
 #[test]
+fn an_unplugged_usb_does_not_stop_the_old_backups_from_going() {
+    let server = Server::new();
+    let dir = server.path().parent().unwrap().join("backups");
+    Backups::new(&server.path(), None)
+        .run(Timestamp(START.0 - 31 * DAY))
+        .unwrap();
+
+    let gone = dir.join("no-such-usb");
+    Backups::new(&server.path(), Some(gone))
+        .run(START)
+        .unwrap_err();
+    assert_eq!(files(&dir).len(), 1, "{:?}", files(&dir));
+}
+
+#[test]
+fn a_copy_that_breaks_half_way_leaves_no_partial_file() {
+    let house = tempfile::tempdir().unwrap();
+    let database = house.path().join("demo.db");
+    let conn = Connection::open(&database).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE demo (data BLOB);
+         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
+         INSERT INTO demo SELECT randomblob(1000) FROM n;",
+    )
+    .unwrap();
+    drop(conn);
+    // A damaged last page: the copy starts and cannot end.
+    let mut bytes = fs::read(&database).unwrap();
+    let end = bytes.len();
+    bytes[end - 4096..].fill(0xff);
+    fs::write(&database, bytes).unwrap();
+
+    Backups::new(&database, None).run(START).unwrap_err();
+    let dir = house.path().join("backups");
+    assert_eq!(files(&dir), Vec::<String>::new());
+}
+
+#[test]
+fn a_copy_that_cannot_take_its_name_leaves_no_partial_file() {
+    let server = Server::new();
+    let backups = Backups::new(&server.path(), None);
+    backups.run(START).unwrap();
+    let taken = backups.newest().unwrap();
+    fs::remove_file(&taken).unwrap();
+    fs::create_dir_all(taken.join("in-the-way")).unwrap();
+
+    backups.run(START).unwrap_err();
+    let dir = taken.parent().unwrap();
+    let names = files(dir);
+    assert!(!names.iter().any(|n| n.ends_with(".tmp")), "{names:?}");
+}
+
+#[test]
+fn a_failure_is_told_even_if_it_cannot_be_written_down() {
+    let server = Server::new();
+    // A folder where the status file goes: it cannot be written.
+    let status_file = server.path().with_file_name("backup-status.json");
+    fs::create_dir_all(status_file.join("in-the-way")).unwrap();
+    let not_a_folder = tempfile::NamedTempFile::new().unwrap();
+    let backups = Backups::new(&server.path(), Some(not_a_folder.path().to_owned()));
+
+    backups.run(START).unwrap_err();
+    assert_eq!(backups.status().failed_at, Some(START));
+}
+
+#[test]
 fn the_night_backup_is_at_five() {
     let at_five = |now, offset| server::next_backup(Timestamp(now), offset).0;
     for offset in [0, 60, 120, -300] {

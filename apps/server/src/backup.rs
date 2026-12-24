@@ -344,4 +344,47 @@ mod tests {
         assert_eq!(parse_name("lola-x.db"), None);
         assert_eq!(parse_name("before-restore-19700101T000000Z.db"), None);
     }
+
+    #[test]
+    fn five_copies_of_each_kind_are_kept_and_always_the_new_one() {
+        let house = tempfile::tempdir().unwrap();
+        let database = house.path().join("demo.db");
+        Connection::open(&database)
+            .unwrap()
+            .execute_batch("CREATE TABLE demo (n)")
+            .unwrap();
+        let names = || {
+            let mut names: Vec<String> = fs::read_dir(house.path().join("backups"))
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        };
+        let name = |why: &str, day: i64| format!("{why}-{}.db", stamp(Timestamp(day * DAY)));
+
+        // The schema version changes: still one kind.
+        for day in 10..17 {
+            let why = format!("before-migration-{}", day / 13);
+            before(&database, &why, Timestamp(day * DAY)).unwrap();
+        }
+        for day in 10..17 {
+            before(&database, "before-restore", Timestamp(day * DAY)).unwrap();
+        }
+        let mut kept: Vec<String> = (12..17)
+            .map(|day| name("before-migration-0", day))
+            .take(1)
+            .chain((13..17).map(|day| name("before-migration-1", day)))
+            .chain((12..17).map(|day| name("before-restore", day)))
+            .collect();
+        kept.sort();
+        assert_eq!(names(), kept);
+
+        // A clock gone back: the copy just made looks the oldest.
+        before(&database, "before-restore", Timestamp(DAY)).unwrap();
+        let left = names();
+        assert!(left.contains(&name("before-restore", 1)), "{left:?}");
+        let restores = left.iter().filter(|n| n.starts_with("before-restore"));
+        assert_eq!(restores.count(), 5);
+    }
 }

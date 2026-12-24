@@ -25,6 +25,12 @@ time-days-ago =
 # unused-ok: order-unsent back undo loading pair-title
 # unused-ok: pair-help pair-address pair-code pair-name pair-button
 # unused-ok: pair-bad-code pair-wrong-server pair-unreachable pair-refused pair-failed
+# unused-ok: error-offline error-unsupported-version error-bad-frame
+# unused-ok: error-not-authenticated error-bad-credentials error-bad-pairing-code
+# unused-ok: error-unlinked error-wrong-pin error-no-pin
+# unused-ok: error-invalid-pin error-too-many-attempts error-no-shift
+# unused-ok: error-no-admin-session error-forbidden error-storage-full
+# unused-ok: error-internal
 # (the app and the bridge choose these at run time)
 money = €{ $amount }
 table-free = Free
@@ -70,3 +76,19 @@ pair-wrong-server = It is another server.
 pair-unreachable = There is no server at that address.
 pair-refused = The server did not accept the code.
 pair-failed = Could not link.
+error-offline = The connection was lost before the answer.
+error-unsupported-version = The app and the server have versions that do not work together.
+error-bad-frame = The server did not understand the request.
+error-not-authenticated = The device has not identified itself yet. Try again.
+error-bad-credentials = The server does not recognise this device.
+error-bad-pairing-code = The code is not valid.
+error-unlinked = Administration unlinked this device.
+error-wrong-pin = Wrong PIN.
+error-no-pin = No PIN has been set yet.
+error-invalid-pin = A PIN is 4 to 8 digits.
+error-too-many-attempts = Too many wrong PINs. Wait a few minutes.
+error-no-shift = Start your shift first.
+error-no-admin-session = Enter the administration PIN again.
+error-forbidden = This device is not allowed to do that.
+error-storage-full = The server could not save it: it did not happen.
+error-internal = The server had a problem.

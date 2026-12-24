@@ -637,9 +637,13 @@ fn handle(shared: &Shared, message: ServerMessage, asked: &mut usize) -> Next {
                 inner.save_session();
             }
         }
-        ServerMessage::PairingCreated { pairing, .. } => {
+        ServerMessage::PairingCreated {
+            pairing,
+            expires_at,
+        } => {
             if answered(&mut inner, asked) {
                 inner.session.pairing = Some(pairing);
+                inner.session.pairing_expires = Some(expires_at);
             }
         }
         ServerMessage::Devices { devices } => {

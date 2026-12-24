@@ -214,6 +214,8 @@ pub struct UnitView {
     pub note: String,
     pub state: UnitState,
     pub send: SendState,
+    /// The send state in words, unless the server has it.
+    pub send_label: Option<String>,
     pub staff: Option<String>,
     pub menu: Option<String>,
     pub clash: Clash,
@@ -235,6 +237,7 @@ impl From<source::UnitView> for UnitView {
             note: value.note,
             state: value.state.into(),
             send: value.send.into(),
+            send_label: None,
             staff: value.staff.map(|staff| text(staff.0)),
             menu: value.menu,
             clash: value.clash.into(),
@@ -268,6 +271,8 @@ pub struct TableView {
     pub total: i64,
     pub due: i64,
     pub send: SendState,
+    /// The send state in words, unless the server has it.
+    pub send_label: Option<String>,
     pub can_close: bool,
 }
 
@@ -304,6 +309,7 @@ impl From<source::TableView> for TableView {
             total: value.total.0,
             due: value.due.0,
             send: value.send.into(),
+            send_label: None,
             can_close: value.can_close,
         }
     }

@@ -101,24 +101,19 @@ private fun Section(repository: LolaRepository, title: String, units: List<UnitV
         shape = RoundedCornerShape(12.dp),
         color = LolaThemeTokens.colors.surface,
     ) {
-        Column { units.forEach { UnitRow(repository, it) } }
+        Column { units.forEach { UnitRow(it) } }
     }
 }
 
 @Composable
-private fun UnitRow(repository: LolaRepository, unit: UnitView) {
+private fun UnitRow(unit: UnitView) {
     Column(Modifier.fillMaxWidth().testTag("unit-row").padding(12.dp)) {
         Text(unit.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         val detail = (unit.choices + unit.removed.map { "- $it" } + unit.note)
             .filter { it.isNotBlank() }
             .joinToString(", ")
         if (detail.isNotEmpty()) Text(detail)
-        val state = when (unit.send) {
-            SendState.SENT -> null
-            SendState.SENDING -> "table-sending"
-            SendState.UNSENT -> "table-unsent"
-        }
-        if (state != null) {
+        unit.sendLabel?.let { label ->
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -126,7 +121,7 @@ private fun UnitRow(repository: LolaRepository, unit: UnitView) {
                 if (unit.send == SendState.UNSENT) {
                     Icon(Icons.Filled.Warning, contentDescription = null, Modifier.size(16.dp))
                 }
-                Text(repository.text(state), fontWeight = FontWeight.SemiBold)
+                Text(label, fontWeight = FontWeight.SemiBold)
             }
         }
     }

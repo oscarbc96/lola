@@ -185,6 +185,8 @@ pub struct Session {
     pub last_error: Option<RequestError>,
     /// The last pairing code administration asked for.
     pub pairing: Option<PairingCode>,
+    /// Until when that code is good.
+    pub pairing_expires: Option<Timestamp>,
     pub devices: Vec<DeviceStatus>,
     /// A newer app the server offers: version and address.
     pub update: Option<(String, String)>,

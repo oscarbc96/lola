@@ -10,6 +10,7 @@ use protocol::Secret;
 
 mod actions;
 mod records;
+mod session;
 mod types;
 mod view_records;
 
@@ -18,6 +19,7 @@ pub use records::{
     AllergenLevel, Article, Component, DailyMenu, Device, MenuDish, Staff, Table, Variation,
     VariationOption,
 };
+pub use session::{PairingOffer, RequestError, RequestFailure, SessionView};
 pub use types::*;
 pub use view_records::*;
 
@@ -129,6 +131,16 @@ impl LolaCore {
         Some(self.message(id))
     }
 
+    /// What is not on the server yet, in words.
+    fn send_label(&self, send: SendState) -> Option<String> {
+        let id = match send {
+            SendState::Sent => return None,
+            SendState::Sending => "table-sending",
+            SendState::Unsent => "table-unsent",
+        };
+        Some(self.message(id))
+    }
+
     fn tile(&self, tile: views::TableTile) -> TableTile {
         let status = match tile.send {
             client::SendState::Unsent => TileStatus::Unsent,
@@ -204,8 +216,8 @@ impl LolaCore {
         *self.localizer() = localizer(&pref);
     }
 
-    /// Format the message `id`; numeric `args` select plural forms. An unknown
-    /// id comes back as is.
+    /// Format the message `id`. A numeric `count` selects plural forms; every
+    /// other argument is text, such as a name. An unknown id comes back as is.
     pub fn localize(&self, id: String, args: HashMap<String, String>) -> String {
         let localizer = self.localizer();
         if !localizer.has(CATALOG, &id) {
@@ -214,7 +226,7 @@ impl LolaCore {
         let mut fluent = i18n::FluentArgs::new();
         for (name, value) in args {
             match value.parse::<f64>() {
-                Ok(number) if number.is_finite() => fluent.set(name, number),
+                Ok(number) if name == "count" && number.is_finite() => fluent.set(name, number),
                 _ => fluent.set(name, value),
             }
         }
@@ -269,6 +281,30 @@ impl LolaCore {
         self.client.subscribe(Arc::new(Relay(listener)));
     }
 
+    /// The answers of the server to what was asked.
+    pub fn session(&self) -> SessionView {
+        let session = self.client.look(|look| look.session.clone());
+        SessionView {
+            answers: session.answers,
+            error: session.last_error.map(|error| {
+                let error = RequestError::from(error);
+                RequestFailure {
+                    error,
+                    message: self.message(error.message_id()),
+                }
+            }),
+            pairing: session
+                .pairing
+                .zip(session.pairing_expires)
+                .map(|(pairing, expires_at)| PairingOffer {
+                    code: pairing.code.expose().to_owned(),
+                    expires_at: expires_at.0,
+                    qr: pairing.to_qr(),
+                    role: pairing.role.into(),
+                }),
+        }
+    }
+
     pub fn connection(&self) -> ConnectionView {
         let view = self.client.look(views::connection);
         let banner = self.banner(&view);
@@ -289,9 +325,17 @@ impl LolaCore {
     /// `None` if there is no such table.
     pub fn table(&self, table: String) -> Option<TableView> {
         let table = domain::TableId(uuid(&table).ok()?);
-        self.client
-            .look(|look| views::table(look, table))
-            .map(Into::into)
+        let view = self.client.look(|look| views::table(look, table))?;
+        let mut view = TableView::from(view);
+        view.send_label = self.send_label(view.send);
+        let sections = view
+            .sections
+            .iter_mut()
+            .flat_map(|section| &mut section.units);
+        for unit in view.now.iter_mut().chain(sections) {
+            unit.send_label = self.send_label(unit.send);
+        }
+        Some(view)
     }
 
     /// The menu for a table, with what clashes with its allergies.

@@ -13,6 +13,7 @@ import io.github.oscarbc96.lola.core.LolaCore
 import io.github.oscarbc96.lola.core.MenuView
 import io.github.oscarbc96.lola.core.ReviewView
 import io.github.oscarbc96.lola.core.ServeView
+import io.github.oscarbc96.lola.core.SessionView
 import io.github.oscarbc96.lola.core.SoldOutView
 import io.github.oscarbc96.lola.core.Staff
 import io.github.oscarbc96.lola.core.Station
@@ -54,6 +55,8 @@ class LolaRepository(
     }
 
     val connection: StateFlow<ConnectionView?> = view { connection() }
+    /** The answers of the server. It holds pairing codes: never log it. */
+    val session: StateFlow<SessionView?> = view { session() }
     val tables: StateFlow<TablesView?> = view { tables() }
     val serve: StateFlow<ServeView?> = view { serve() }
     val kitchen: StateFlow<StationView?> = view { station(Station.KITCHEN) }

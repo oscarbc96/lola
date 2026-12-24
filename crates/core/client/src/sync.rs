@@ -624,7 +624,10 @@ fn handle(shared: &Shared, message: ServerMessage, asked: &mut usize) -> Next {
                 end_requests(&mut inner, 1, RequestError::Server(code));
             }
         }
-        ServerMessage::Hello { .. } | ServerMessage::Authenticated { .. } => {}
+        // This app does not ask for the state of the backups yet.
+        ServerMessage::Hello { .. }
+        | ServerMessage::Authenticated { .. }
+        | ServerMessage::BackupStatus { .. } => {}
     }
     shared.notify(inner);
     next

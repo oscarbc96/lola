@@ -301,7 +301,7 @@ class StationTest {
         val held = Devices.waiter.table(id(16))!!
         Devices.waiter.ok(Action.March(held.sitting!!, held.sections.first().id))
         wait(hasText("Marxen", substring = true) and hasAnyAncestor(ticket("16")))
-        wait(hasText("passa de", substring = true))
+        wait(hasText("passa d'entrants", substring = true))
         compose.onNode(ticket("13")).performScrollTo()
         compose.screenshot("19-kitchen-states")
         compose.onNode(ticket("16")).performScrollTo()

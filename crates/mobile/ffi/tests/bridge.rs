@@ -27,6 +27,8 @@ impl House {
             listen: "127.0.0.1:0".parse().expect("address"),
             address: None,
             clocks: Clocks::default(),
+            apk_dir: None,
+            backup_usb: None,
         })
         .expect("bind");
         let address = server.addr().to_string();

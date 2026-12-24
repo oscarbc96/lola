@@ -33,6 +33,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         listen: format!("0.0.0.0:{port}").parse()?,
         address: None,
         clocks: Clocks::default(),
+        apk_dir: None,
+        backup_usb: None,
     })?;
     let serving = std::thread::spawn(move || {
         let runtime = tokio::runtime::Runtime::new().expect("a runtime");

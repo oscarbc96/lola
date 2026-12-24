@@ -19,7 +19,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +37,7 @@ import io.github.oscarbc96.lola.core.TileStatus
 import io.github.oscarbc96.lola.core.UnitView
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.ui.ConnectionBanner
+import io.github.oscarbc96.lola.ui.collectOnMain
 import io.github.oscarbc96.lola.waiter.AllergyBar
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Header
@@ -55,7 +55,7 @@ internal fun TableScreen(
     onMove: (Action) -> Unit,
 ) {
     val flow = remember(table) { repository.table(table) }
-    val view by flow.collectAsState()
+    val view by flow.collectOnMain()
     var moving by remember { mutableStateOf(false) }
     Scaffold(
         Modifier.testTag("table-screen"),
@@ -128,7 +128,7 @@ internal fun TableScreen(
 
 @Composable
 private fun FreeTables(repository: LolaRepository, onPick: (String) -> Unit) {
-    val view by repository.tables.collectAsState()
+    val view by repository.tables.collectOnMain()
     val free = view?.tables.orEmpty().filter { it.status == TileStatus.FREE }
     if (view != null && free.isEmpty()) Text(repository.text("move-none"))
     free.chunked(3).forEach { row ->

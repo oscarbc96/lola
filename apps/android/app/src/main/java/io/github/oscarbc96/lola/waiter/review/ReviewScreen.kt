@@ -14,7 +14,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -31,6 +30,7 @@ import io.github.oscarbc96.lola.core.DraftLineView
 import io.github.oscarbc96.lola.core.Release
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.ui.ConnectionBanner
+import io.github.oscarbc96.lola.ui.collectOnMain
 import io.github.oscarbc96.lola.waiter.AllergyBar
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Header
@@ -47,8 +47,8 @@ internal fun ReviewScreen(
     onBack: () -> Unit,
     onSend: (Action) -> Unit,
 ) {
-    val view by remember(table) { repository.table(table) }.collectAsState()
-    val review by remember(table) { repository.review(table) }.collectAsState()
+    val view by remember(table) { repository.table(table) }.collectOnMain()
+    val review by remember(table) { repository.review(table) }.collectOnMain()
     Scaffold(
         Modifier.testTag("review-screen"),
         bottomBar = {

@@ -12,7 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -24,13 +23,14 @@ import io.github.oscarbc96.lola.core.TableTile
 import io.github.oscarbc96.lola.core.TileStatus
 import io.github.oscarbc96.lola.ui.ConnectionBanner
 import io.github.oscarbc96.lola.ui.TableTile
+import io.github.oscarbc96.lola.ui.collectOnMain
 
 private const val COLUMNS = 5
 
 /** Every table by zone, with its state in words. */
 @Composable
 internal fun TablesScreen(repository: LolaRepository, banner: String?, onOpen: (TableTile) -> Unit) {
-    val view by repository.tables.collectAsState()
+    val view by repository.tables.collectOnMain()
     val tables = view?.tables.orEmpty()
     Scaffold { padding ->
         // Not a lazy grid: a room has few tables and all of them are kept at hand.

@@ -43,10 +43,12 @@ import io.github.oscarbc96.lola.core.DraftLineView
 import io.github.oscarbc96.lola.core.Release
 import io.github.oscarbc96.lola.ui.ArticleTile
 import io.github.oscarbc96.lola.ui.ConnectionBanner
+import io.github.oscarbc96.lola.ui.collectOnMain
 import io.github.oscarbc96.lola.waiter.AllergyBar
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Header
 import io.github.oscarbc96.lola.waiter.warning
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 
 private const val MENU_TAB = "\u0000menu"
@@ -72,15 +74,15 @@ internal fun OrderScreen(
     onReview: () -> Unit,
     onSend: (Action) -> Unit,
 ) {
-    val view by remember(table) { repository.table(table) }.collectAsState()
-    val menu by remember(table) { repository.menu(table) }.collectAsState()
-    val draft by remember(table) { repository.draft(table) }.collectAsState()
+    val view by remember(table) { repository.table(table) }.collectOnMain()
+    val menu by remember(table) { repository.menu(table) }.collectOnMain()
+    val draft by remember(table) { repository.draft(table) }.collectOnMain()
     var panel by remember { mutableStateOf<Panel?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val found by remember(table, query, searching) {
         if (searching) repository.search(table, query) else flowOf(emptyList())
-    }.collectAsState(emptyList())
+    }.collectAsState(emptyList(), Dispatchers.Main.immediate)
 
     val categories = menu?.categories.orEmpty()
     val menus = menu?.menus.orEmpty()

@@ -2,7 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use domain::{Command, CommandEnvelope, CommandId, DeviceId, State, UnitId, decide};
+use domain::{
+    Command, CommandEnvelope, CommandId, DeviceId, SectionId, SittingId, State, UnitId, decide,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,47 +115,114 @@ impl Queue {
         state
     }
 
-    /// The units an unanswered command touches.
-    pub fn pending_units(&self, state: &State) -> BTreeSet<UnitId> {
-        let mut units = BTreeSet::new();
+    /// What the unanswered commands touch.
+    pub fn pending(&self, state: &State) -> Pending {
+        let mut pending = Pending::default();
         for envelope in self.unanswered() {
-            touched(state, &envelope.command, &mut units);
+            pending.add(state, &envelope.command);
         }
-        units
+        pending
     }
 }
 
-fn touched(state: &State, command: &Command, units: &mut BTreeSet<UnitId>) {
-    match command {
-        Command::SendOrder { lines, .. } => units.extend(lines.iter().map(|line| line.unit)),
-        Command::March { sitting, section }
-        | Command::UndoMarch {
-            sitting, section, ..
-        } => {
-            if let Some(sitting) = state.sitting(*sitting) {
-                let section = *sitting.merged_sections.get(section).unwrap_or(section);
-                let inside = sitting
-                    .units
-                    .values()
-                    .filter(|unit| unit.section == Some(section));
-                units.extend(inside.map(|unit| unit.id));
+/// What the server does not have yet: units, sections and whole sittings.
+/// A table shows "not sent" if any of them is on it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Pending {
+    pub units: BTreeSet<UnitId>,
+    pub sections: BTreeSet<SectionId>,
+    pub sittings: BTreeSet<SittingId>,
+}
+
+impl Pending {
+    fn sitting(&mut self, state: &State, sitting: SittingId) {
+        let id = state.sitting(sitting).map_or(sitting, |found| found.id);
+        self.sittings.insert(id);
+    }
+
+    fn section(&mut self, state: &State, sitting: SittingId, section: SectionId) {
+        let found = state.sitting(sitting);
+        let id = found
+            .and_then(|found| found.merged_sections.get(&section))
+            .copied()
+            .unwrap_or(section);
+        self.sections.insert(id);
+        if let Some(found) = found {
+            let inside = found.units.values().filter(|unit| unit.section == Some(id));
+            self.units.extend(inside.map(|unit| unit.id));
+        }
+    }
+
+    /// Every command is named, so a new one cannot be left out.
+    fn add(&mut self, state: &State, command: &Command) {
+        match command {
+            Command::SendOrder {
+                sitting,
+                sections,
+                lines,
+                ..
+            } => {
+                self.sitting(state, *sitting);
+                self.sections
+                    .extend(sections.iter().map(|section| section.id));
+                self.units.extend(lines.iter().map(|line| line.unit));
             }
+            Command::March { sitting, section }
+            | Command::UndoMarch {
+                sitting, section, ..
+            }
+            | Command::AddSection {
+                sitting, section, ..
+            } => {
+                self.sitting(state, *sitting);
+                self.section(state, *sitting, *section);
+            }
+            Command::MoveUnit {
+                sitting,
+                unit,
+                section,
+            } => {
+                self.sitting(state, *sitting);
+                self.units.insert(*unit);
+                if let Some(section) = section {
+                    self.sections.insert(*section);
+                }
+            }
+            Command::CancelUnit { sitting, unit }
+            | Command::SetUnitState { sitting, unit, .. }
+            | Command::MarkServed { sitting, unit }
+            | Command::SetSpecialPrice { sitting, unit, .. }
+            | Command::RemoveServed { sitting, unit } => {
+                self.sitting(state, *sitting);
+                self.units.insert(*unit);
+            }
+            Command::SetTableAllergies { sitting, .. }
+            | Command::MoveSitting { sitting, .. }
+            | Command::Pay { sitting, .. }
+            | Command::UndoPayment { sitting, .. }
+            | Command::CloseSitting { sitting }
+            | Command::ReopenSitting { sitting } => self.sitting(state, *sitting),
+            Command::AcknowledgeNotice { notice } => {
+                if let Some(found) = state.notices.iter().find(|found| found.id == *notice) {
+                    self.sitting(state, found.sitting);
+                }
+            }
+            // The menu and the house: no table shows them.
+            Command::SetSoldOut { .. }
+            | Command::UpsertArticle(_)
+            | Command::RemoveArticle(_)
+            | Command::UpsertDailyMenu(_)
+            | Command::UpsertTable(_)
+            | Command::RemoveTable(_)
+            | Command::UpsertStaff(_)
+            | Command::RemoveStaff(_) => {}
         }
-        Command::MoveUnit { unit, .. }
-        | Command::CancelUnit { unit, .. }
-        | Command::SetUnitState { unit, .. }
-        | Command::MarkServed { unit, .. }
-        | Command::SetSpecialPrice { unit, .. }
-        | Command::RemoveServed { unit, .. } => {
-            units.insert(*unit);
-        }
-        _ => {}
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use domain::{SittingId, Timestamp};
+    use domain::Timestamp;
     use uuid::Uuid;
 
     use super::*;

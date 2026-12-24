@@ -8,15 +8,15 @@ mod admin;
 mod kitchen;
 mod order;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use domain::{
     Allergen, Clash, Command, CommandEnvelope, CommandId, Notice, NoticeId, NoticeKind, Role,
-    SittingId, StaffId, State, Station, TableId, TableKind, Timestamp, UnitId, allergens, clash,
-    decide,
+    SectionId, SittingId, StaffId, State, Station, TableId, TableKind, Timestamp, UnitId,
+    allergens, clash, decide,
 };
 
-use crate::{Draft, LinkState, Problem, Queue, Session, Why};
+use crate::{Draft, LinkState, Pending, Problem, Queue, Session, Why};
 
 pub use admin::{admin_articles, admin_devices, admin_menus, admin_staff, admin_tables};
 pub use kitchen::{
@@ -37,8 +37,8 @@ pub struct Look<'a> {
     pub queue: &'a Queue,
     pub drafts: &'a BTreeMap<TableId, Draft>,
     pub problems: &'a [Problem],
-    /// Units touched by a command without an answer.
-    pub pending: &'a BTreeSet<UnitId>,
+    /// What commands without an answer touch.
+    pub pending: &'a Pending,
     pub now: Timestamp,
 }
 
@@ -57,7 +57,20 @@ impl Look<'_> {
     /// The send state of one unit. Without a connection nothing pending is
     /// ever shown as sent.
     pub(crate) fn send(&self, unit: UnitId) -> SendState {
-        if !self.pending.contains(&unit) {
+        self.state_of(self.pending.units.contains(&unit))
+    }
+
+    /// The send state of a sitting as a whole: allergies, a move, a payment.
+    pub(crate) fn sitting_send(&self, sitting: SittingId) -> SendState {
+        self.state_of(self.pending.sittings.contains(&sitting))
+    }
+
+    pub(crate) fn section_send(&self, section: SectionId) -> SendState {
+        self.state_of(self.pending.sections.contains(&section))
+    }
+
+    fn state_of(&self, pending: bool) -> SendState {
+        if !pending {
             SendState::Sent
         } else if self.session.link == LinkState::Online {
             SendState::Sending
@@ -171,12 +184,19 @@ pub fn tables(look: &Look) -> TablesView {
                 .occupied
                 .get(&table.id)
                 .and_then(|id| look.state.sitting(*id));
-            let send = sitting
-                .into_iter()
-                .flat_map(|found| found.units.keys())
-                .map(|unit| look.send(*unit))
-                .max()
-                .unwrap_or(SendState::Sent);
+            let send = sitting.map_or(SendState::Sent, |found| {
+                found
+                    .units
+                    .keys()
+                    .map(|unit| look.send(*unit))
+                    .chain(
+                        found
+                            .sections
+                            .iter()
+                            .map(|section| look.section_send(section.id)),
+                    )
+                    .fold(look.sitting_send(found.id), SendState::max)
+            });
             TableTile {
                 id: table.id,
                 name: table.name.clone(),

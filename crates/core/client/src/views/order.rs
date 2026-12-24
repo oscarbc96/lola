@@ -128,17 +128,16 @@ pub fn table(look: &Look, table: TableId) -> Option<TableView> {
                     section: section.id,
                 }),
             can_undo,
-            send: worst(&units),
+            send: worst(&units).max(look.section_send(section.id)),
             units,
         });
     }
-    view.send = worst(&view.now).max(
-        view.sections
-            .iter()
-            .map(|section| section.send)
-            .max()
-            .unwrap_or(SendState::Sent),
-    );
+    view.send = view
+        .sections
+        .iter()
+        .map(|section| section.send)
+        .fold(worst(&view.now), SendState::max)
+        .max(look.sitting_send(sitting.id));
     view.notices = look
         .state
         .notices

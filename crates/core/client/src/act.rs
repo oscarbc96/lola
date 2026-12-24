@@ -132,6 +132,15 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
         Action::March { sitting, section } => {
             queue(inner, Command::March { sitting, section }, now)
         }
+        Action::AddSection { sitting, course } => queue(
+            inner,
+            Command::AddSection {
+                sitting,
+                section: SectionId(new_uuid(now)),
+                course,
+            },
+            now,
+        ),
         Action::UndoMarch { sitting, section } => {
             let march = inner
                 .state
@@ -550,6 +559,8 @@ fn named(article: &Article, removed: &[ComponentId]) -> Vec<RemovedComponent> {
 
 /// Takes a refused command again with a new name. An order for a table that
 /// was closed in the meantime opens it again.
+/// It goes under the shift started now on this device, not the original
+/// author: whoever takes it again answers for it.
 fn retake(inner: &mut Inner, command: CommandId, now: Timestamp) -> ActResult {
     let Some(problem) = inner
         .problems

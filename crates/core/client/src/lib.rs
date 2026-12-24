@@ -36,7 +36,7 @@ use protocol::{ClientMessage, DeviceStatus, ErrorCode, PairingCode, Secret};
 use serde::{Deserialize, Serialize};
 
 pub use draft::{Draft, DraftItem, DraftLine};
-pub use queue::{Entry, Queue};
+pub use queue::{Entry, Pending, Queue};
 pub use sync::{ConnectError, Connection, Tls, Transport};
 pub use views::{
     ArticleTile, BillLineView, BillView, ConnectionView, DailyMenuTile, DraftLineView, DraftView,
@@ -49,6 +49,8 @@ pub use views::{
 pub type Clock = Arc<dyn Fn() -> Timestamp + Send + Sync>;
 
 /// How long to wait before connecting again: from `first`, doubling up to `max`.
+/// It starts at `first` again only after a connection caught up and stayed up
+/// for `max`; a server that cannot save keeps doubling it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Backoff {
     pub first: Duration,
@@ -257,6 +259,11 @@ pub enum Action {
     UndoMarch {
         sitting: SittingId,
         section: SectionId,
+    },
+    /// An empty section to move units into.
+    AddSection {
+        sitting: SittingId,
+        course: Course,
     },
     MoveUnit {
         sitting: SittingId,
@@ -599,7 +606,7 @@ impl Client {
     pub fn look<R>(&self, f: impl FnOnce(&Look) -> R) -> R {
         let now = self.shared.now();
         let inner = self.shared.lock();
-        let pending = inner.queue.pending_units(&inner.state);
+        let pending = inner.queue.pending(&inner.state);
         let look = Look {
             state: &inner.state,
             session: &inner.session,

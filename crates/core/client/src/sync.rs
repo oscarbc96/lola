@@ -291,8 +291,13 @@ enum End {
     Failed,
     WrongServer,
     Unlinked,
-    /// Was in and lost it.
-    Lost,
+    /// Was in and lost it. `steady` if it had caught up and stayed up for
+    /// the longest wait: only then the wait starts small again.
+    Lost {
+        steady: bool,
+    },
+    /// The server could not save a command: wait longer each time.
+    Retry,
     /// Starts again at once: a new pairing or a clock jump.
     Again,
 }
@@ -316,12 +321,12 @@ pub(crate) fn run(shared: &Shared) {
                 sleep(shared, wait, generation);
                 wait = (wait * 2).min(shared.backoff.max);
             }
-            End::Failed => {
+            End::Failed | End::Retry | End::Lost { steady: false } => {
                 set_link(shared, LinkState::Offline);
                 sleep(shared, wait, generation);
                 wait = (wait * 2).min(shared.backoff.max);
             }
-            End::Lost => {
+            End::Lost { steady: true } => {
                 set_link(shared, LinkState::Offline);
                 wait = shared.backoff.first;
                 sleep(shared, wait, generation);
@@ -455,7 +460,10 @@ fn serve(shared: &Shared, conn: &mut dyn Connection, generation: u64) -> End {
     let started = (shared.now(), Instant::now());
     let mut written: BTreeSet<CommandId> = BTreeSet::new();
     let mut asked = 0_usize;
-    let mut synced = false;
+    let mut synced: Option<Instant> = None;
+    let lost = |synced: Option<Instant>| End::Lost {
+        steady: synced.is_some_and(|at| at.elapsed() >= shared.backoff.max),
+    };
     let ended = loop {
         if shared.stopped() {
             break End::Stopped;
@@ -493,11 +501,11 @@ fn serve(shared: &Shared, conn: &mut dyn Connection, generation: u64) -> End {
             asked += 1;
         }
         if sent.is_err() {
-            break End::Lost;
+            break lost(synced);
         }
         let message = match conn.recv(POLL) {
             Ok(message) => message,
-            Err(_) => break End::Lost,
+            Err(_) => break lost(synced),
         };
         if let Some(message) = message {
             // Online once the copy has caught up, so a screen never shows
@@ -507,8 +515,8 @@ fn serve(shared: &Shared, conn: &mut dyn Connection, generation: u64) -> End {
                 ServerMessage::Events { .. } | ServerMessage::Snapshot { .. }
             );
             let next = handle(shared, message, &mut asked);
-            if catchup && !synced {
-                synced = true;
+            if catchup && synced.is_none() {
+                synced = Some(Instant::now());
                 set_link(shared, LinkState::Online);
             }
             match next {
@@ -516,10 +524,10 @@ fn serve(shared: &Shared, conn: &mut dyn Connection, generation: u64) -> End {
                 Next::Resubscribe => {
                     let seq = shared.lock().session.seq;
                     if conn.send(&ClientMessage::EventsFrom { seq }).is_err() {
-                        break End::Lost;
+                        break lost(synced);
                     }
                 }
-                Next::Retry => break End::Lost,
+                Next::Retry => break End::Retry,
                 Next::Unlinked => break End::Unlinked,
             }
         }

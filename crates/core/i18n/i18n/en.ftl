@@ -172,6 +172,28 @@ shift-channel = Shift on
 shift-on = Shift of { $name }
 ready-title = Ready to serve
 ready-line = { $name }, table { $table }
+
+# Administration on Android.
+# unused-ok: nav-role admin-nav-articles admin-nav-menu admin-nav-staff admin-nav-devices
+# unused-ok: admin-menu-title article-search article-all article-none article-add
+# unused-ok: article-available article-sold-out article-left article-missing-allergens
+# unused-ok: article-new article-edit article-name article-price article-units
+# unused-ok: article-no-limit article-family article-goes-to article-goes-bar
+# unused-ok: article-goes-first article-goes-second article-goes-third article-components
+# unused-ok: article-component-new article-component-hint article-component-add
+# unused-ok: article-component-allergens article-component-remove article-allergens
+# unused-ok: article-allergens-change article-allergens-unreviewed article-allergens-none
+# unused-ok: article-variations article-variation-name article-variation-hint
+# unused-ok: article-variation-remove article-variation-add article-variation-required
+# unused-ok: article-option article-option-supplement article-option-add
+# unused-ok: article-option-remove article-delete article-delete-title article-delete-text
+# unused-ok: article-delete-yes admin-save admin-cancel admin-leave-title admin-leave-text
+# unused-ok: admin-leave-new admin-leave-yes admin-not-saved admin-understood
+# unused-ok: allergen-help allergen-close allergen-done allergen-contains allergen-traces
+# unused-ok: allergen-gluten allergen-milk allergen-eggs allergen-nuts allergen-peanuts
+# unused-ok: allergen-fish allergen-crustaceans allergen-molluscs allergen-soybeans
+# unused-ok: allergen-celery allergen-mustard allergen-sesame allergen-sulphites
+# unused-ok: allergen-lupin
 nav-role = Role
 admin-nav-articles = Carte
 admin-nav-menu = Menu

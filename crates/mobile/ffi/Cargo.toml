@@ -36,3 +36,5 @@ uniffi.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+server = { path = "../../../apps/server" }
+tokio.workspace = true

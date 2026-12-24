@@ -7,6 +7,11 @@ on:
     paths:
       - "crates/mobile/ffi/**"
       - "crates/core/i18n/**"
+      - "crates/core/client/**"
+      - "crates/core/domain/**"
+      - "crates/core/protocol/**"
+      - "crates/core/sqlite/**"
+      - "apps/server/**"
       - "i18n/locales.toml"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -21,6 +26,11 @@ on:
     paths:
       - "crates/mobile/ffi/**"
       - "crates/core/i18n/**"
+      - "crates/core/client/**"
+      - "crates/core/domain/**"
+      - "crates/core/protocol/**"
+      - "crates/core/sqlite/**"
+      - "apps/server/**"
       - "i18n/locales.toml"
       - "Cargo.toml"
       - "Cargo.lock"

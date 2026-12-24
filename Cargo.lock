@@ -1488,8 +1488,10 @@ name = "lola_ffi"
 version = "0.0.1"
 dependencies = [
  "i18n",
+ "server",
  "tempfile",
  "thiserror",
+ "tokio",
  "uniffi",
 ]
 

@@ -58,3 +58,5 @@ fn localizes_in_the_chosen_language_falling_back_to_english() {
     assert_eq!(ago("5"), "5 minutes ago");
     assert_eq!(core.localize("nope".into(), HashMap::new()), "nope");
 }
+
+mod bridge;

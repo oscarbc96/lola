@@ -85,6 +85,8 @@ impl Backups {
             }
             let tmp = usb.join(format!("{name}.tmp"));
             fs::copy(self.dir.join(&name), &tmp)?;
+            // Some drives have no owners: it is only a precaution there.
+            let _ = private(&tmp);
             fs::rename(&tmp, usb.join(&name))?;
             forget_old(usb, now);
         }
@@ -113,6 +115,7 @@ impl Backups {
 
     fn save(&self, status: &BackupStatus) -> Result<(), Error> {
         let tmp = self.status.with_extension("tmp");
+        sqlite::create_private_file(&tmp)?;
         fs::write(&tmp, serde_json::to_string(status)?)?;
         fs::rename(tmp, &self.status)?;
         Ok(())
@@ -128,7 +131,20 @@ fn online_copy(from: &Path, to: &Path) -> Result<(), Error> {
     conn.busy_timeout(std::time::Duration::from_secs(30))?;
     conn.execute("VACUUM INTO ?1", [path_text(&tmp)?])?;
     drop(conn);
+    private(&tmp)?;
     fs::rename(&tmp, to)?;
+    Ok(())
+}
+
+/// Readable by the owner only: a backup has everything the database has.
+fn private(path: &Path) -> Result<(), Error> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+    }
+    #[cfg(not(unix))]
+    let _ = path;
     Ok(())
 }
 
@@ -176,11 +192,7 @@ pub fn restore(database: &Path, file: &Path) -> Result<(), Error> {
 }
 
 fn prepare(copy: &Path) -> Result<(), Error> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(copy, fs::Permissions::from_mode(0o600))?;
-    }
+    private(copy)?;
     let conn = Connection::open(copy)?;
     let check: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
     if check != "ok" {
@@ -204,6 +216,7 @@ fn prepare(copy: &Path) -> Result<(), Error> {
 
 /// Held while the server runs or a backup is restored: not both.
 pub(crate) fn lock(dir: &Path) -> Result<File, Error> {
+    sqlite::create_private_file(&dir.join("lola.lock"))?;
     let file = File::options()
         .create(true)
         .truncate(false)

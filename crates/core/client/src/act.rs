@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use domain::{
     Article, Cents, Command, CommandEnvelope, CommandId, ComponentId, Course, LineItem, MenuCourse,
-    NewSection, OrderLine, PaymentId, RemovedComponent, Role, SectionId, SittingId, State, TableId,
-    Timestamp, UnitId, bill, decide,
+    NewSection, OrderLine, PaymentId, RemovedComponent, Role, SectionId, SittingId, State, Station,
+    TableId, Timestamp, UnitId, bill, decide,
 };
 use protocol::ClientMessage;
 
@@ -56,7 +56,8 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
                     station,
                     price,
                 },
-                course,
+                // A kitchen dish needs a turn: the main one, unless told.
+                course: course.or((station == Station::Kitchen).then_some(Course::Mains)),
                 note: String::new(),
             };
             edit_draft(inner, table, |draft| {

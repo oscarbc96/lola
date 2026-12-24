@@ -5,14 +5,21 @@ import android.app.LocaleManager
 import android.content.Context
 import android.os.Build
 import android.os.LocaleList
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTextExactly
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
@@ -98,8 +105,14 @@ internal fun ComposeTestRule.typeKeys(digits: String) = digits.forEach { tap("ke
 internal fun ComposeTestRule.pairByCode(code: String) {
     tap("pair-type")
     waitForTag("pair-address")
-    onNodeWithTag("pair-address").performTextInput(DemoHouse.ADDRESS)
-    typeKeys(code)
+    // Without focus: the system keyboard coming and going moves the keys under a tap.
+    onNodeWithTag("pair-address").performSemanticsAction(SemanticsActions.SetText) {
+        it(AnnotatedString(DemoHouse.ADDRESS))
+    }
+    typeKeys(code.dropLast(1))
+    val typed = hasAnyAncestor(hasTestTag("pair-code")) and !hasTextExactly("")
+    onAllNodes(typed and hasText("", substring = true), useUnmergedTree = true).assertCountEquals(code.length - 1)
+    typeKeys(code.takeLast(1))
     waitForTag("pair-ready")
     onNodeWithTag("pair-start").assertIsEnabled()
 }

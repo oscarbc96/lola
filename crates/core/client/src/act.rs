@@ -1,0 +1,589 @@
+//! What a tap does: checked with the rules, kept on disk and painted before
+//! anything goes out.
+
+use std::collections::BTreeMap;
+
+use domain::{
+    Article, Cents, Command, CommandEnvelope, CommandId, ComponentId, Course, LineItem, MenuCourse,
+    NewSection, OrderLine, PaymentId, RemovedComponent, Role, SectionId, SittingId, State, TableId,
+    Timestamp, UnitId, bill, decide,
+};
+use protocol::ClientMessage;
+
+use crate::{
+    ActResult, Action, Draft, DraftItem, DraftLine, Entry, Inner, Refusal, Topic, ids::new_uuid,
+};
+
+pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResult {
+    match action {
+        Action::DraftAdd {
+            table,
+            article,
+            choices,
+            removed,
+            note,
+        } => {
+            let Some(found) = inner.state.articles.get(&article) else {
+                return refused(Refusal::Unknown);
+            };
+            let line = DraftLine {
+                unit: UnitId(new_uuid(now)),
+                item: DraftItem::Article {
+                    article,
+                    choices,
+                    removed,
+                },
+                course: found.course,
+                note,
+            };
+            edit_draft(inner, table, |draft| {
+                draft.lines.push(line);
+                true
+            })
+        }
+        Action::DraftAddSpecial {
+            table,
+            text,
+            station,
+            price,
+            course,
+        } => {
+            let line = DraftLine {
+                unit: UnitId(new_uuid(now)),
+                item: DraftItem::Special {
+                    text,
+                    station,
+                    price,
+                },
+                course,
+                note: String::new(),
+            };
+            edit_draft(inner, table, |draft| {
+                draft.lines.push(line);
+                true
+            })
+        }
+        Action::DraftAddMenuDish {
+            table,
+            menu,
+            person,
+            article,
+            choices,
+            removed,
+        } => {
+            let Some(dish) = inner
+                .state
+                .menus
+                .get(&menu)
+                .and_then(|found| found.dishes.iter().find(|dish| dish.article == article))
+            else {
+                return refused(Refusal::Unknown);
+            };
+            let course = match dish.course {
+                MenuCourse::Starter => Some(Course::Starters),
+                MenuCourse::Main => Some(Course::Mains),
+                MenuCourse::Dessert => Some(Course::Desserts),
+                MenuCourse::Drink => None,
+            };
+            let unit = UnitId(new_uuid(now));
+            let line = DraftLine {
+                unit,
+                item: DraftItem::MenuDish {
+                    menu,
+                    group: person.unwrap_or(unit),
+                    article,
+                    choices,
+                    removed,
+                },
+                course,
+                note: String::new(),
+            };
+            edit_draft(inner, table, |draft| {
+                draft.lines.push(line);
+                true
+            })
+        }
+        Action::DraftSetCourse {
+            table,
+            unit,
+            course,
+        } => edit_line(inner, table, unit, |line| line.course = course),
+        Action::DraftSetNote { table, unit, note } => {
+            edit_line(inner, table, unit, |line| line.note = note)
+        }
+        Action::DraftRemove { table, unit } => edit_draft(inner, table, |draft| {
+            let before = draft.lines.len();
+            draft.lines.retain(|line| line.unit != unit);
+            draft.lines.len() != before
+        }),
+        Action::DraftClear { table } => {
+            inner.drafts.remove(&table);
+            if inner.store.delete_draft(table).is_err() {
+                return refused(Refusal::Storage);
+            }
+            inner.touch(&[Topic::Drafts]);
+            ActResult::Done
+        }
+        Action::DraftAllergies { table, allergies } => edit_draft(inner, table, |draft| {
+            draft.allergies = Some(allergies);
+            true
+        }),
+        Action::SendDraft { table, release } => send_draft(inner, table, release, now),
+        Action::March { sitting, section } => {
+            queue(inner, Command::March { sitting, section }, now)
+        }
+        Action::AddSection { sitting, course } => queue(
+            inner,
+            Command::AddSection {
+                sitting,
+                section: SectionId(new_uuid(now)),
+                course,
+            },
+            now,
+        ),
+        Action::UndoMarch { sitting, section } => {
+            let march = inner
+                .state
+                .sitting(sitting)
+                .and_then(|found| found.section(section))
+                .and_then(|found| found.march.as_ref())
+                .map(|march| march.command);
+            match march {
+                Some(march) => queue(
+                    inner,
+                    Command::UndoMarch {
+                        sitting,
+                        section,
+                        march,
+                    },
+                    now,
+                ),
+                None => refused(Refusal::Unknown),
+            }
+        }
+        Action::MoveUnit {
+            sitting,
+            unit,
+            section,
+        } => queue(
+            inner,
+            Command::MoveUnit {
+                sitting,
+                unit,
+                section,
+            },
+            now,
+        ),
+        Action::CancelUnit { sitting, unit } => {
+            queue(inner, Command::CancelUnit { sitting, unit }, now)
+        }
+        Action::Tap { sitting, unit } => {
+            let next = inner
+                .state
+                .sitting(sitting)
+                .and_then(|found| found.units.get(&unit))
+                .map(|found| found.station.tap(found.state));
+            match next {
+                Some(Some(state)) => queue(
+                    inner,
+                    Command::SetUnitState {
+                        sitting,
+                        unit,
+                        state,
+                    },
+                    now,
+                ),
+                Some(None) => refused(Refusal::NotAllowed),
+                None => refused(Refusal::Unknown),
+            }
+        }
+        Action::MarkServed { sitting, unit } => {
+            queue(inner, Command::MarkServed { sitting, unit }, now)
+        }
+        Action::AcknowledgeNotice { notice } => {
+            queue(inner, Command::AcknowledgeNotice { notice }, now)
+        }
+        Action::SetTableAllergies { sitting, allergies } => queue(
+            inner,
+            Command::SetTableAllergies { sitting, allergies },
+            now,
+        ),
+        Action::MoveSitting { sitting, table } => {
+            queue(inner, Command::MoveSitting { sitting, table }, now)
+        }
+        Action::SetSoldOut {
+            article,
+            availability,
+        } => queue(
+            inner,
+            Command::SetSoldOut {
+                article,
+                availability,
+            },
+            now,
+        ),
+        Action::SetSpecialPrice {
+            sitting,
+            unit,
+            price,
+        } => queue(
+            inner,
+            Command::SetSpecialPrice {
+                sitting,
+                unit,
+                price,
+            },
+            now,
+        ),
+        Action::RemoveServed { sitting, unit } => {
+            queue(inner, Command::RemoveServed { sitting, unit }, now)
+        }
+        Action::Pay { sitting, split } => {
+            if !inner.online() {
+                return refused(Refusal::Offline);
+            }
+            let shown = bill(&inner.state, sitting);
+            let charge = match shown.charge(&split) {
+                Ok(charge) => charge,
+                Err(rejection) => return refused(Refusal::Rules(rejection)),
+            };
+            let command = Command::Pay {
+                sitting,
+                payment: PaymentId(new_uuid(now)),
+                split,
+                amount: charge.amount,
+                due: shown.due,
+            };
+            queue(inner, command, now)
+        }
+        Action::UndoPayment { sitting, payment } => {
+            online_queue(inner, Command::UndoPayment { sitting, payment }, now)
+        }
+        Action::CloseSitting { sitting } => {
+            online_queue(inner, Command::CloseSitting { sitting }, now)
+        }
+        Action::ReopenSitting { sitting } => {
+            online_queue(inner, Command::ReopenSitting { sitting }, now)
+        }
+        Action::Admin(command) => match command {
+            Command::UpsertArticle(_)
+            | Command::RemoveArticle(_)
+            | Command::UpsertDailyMenu(_)
+            | Command::UpsertTable(_)
+            | Command::RemoveTable(_)
+            | Command::UpsertStaff(_)
+            | Command::RemoveStaff(_) => online_queue(inner, command, now),
+            _ => refused(Refusal::NotAllowed),
+        },
+        Action::StartShift { staff, pin } => {
+            request(inner, ClientMessage::StartShift { staff, pin })
+        }
+        Action::EndShift => {
+            inner.session.staff = None;
+            inner.save_session();
+            ActResult::Done
+        }
+        Action::ChangeRole { role, pin } => {
+            if inner.queue.waiting() > 0 {
+                return refused(Refusal::QueueNotEmpty);
+            }
+            request(inner, ClientMessage::ChangeRole { role, pin })
+        }
+        Action::SetAdminPin { pin } => request(inner, ClientMessage::SetAdminPin { pin }),
+        Action::SetStaffPin { staff, pin } => {
+            request(inner, ClientMessage::SetStaffPin { staff, pin })
+        }
+        Action::CreatePairing { role } => request(inner, ClientMessage::CreatePairing { role }),
+        Action::ListDevices => request(inner, ClientMessage::ListDevices),
+        Action::UnlinkDevice { device } => request(inner, ClientMessage::UnlinkDevice { device }),
+        Action::SetWifi { name, password } => {
+            request(inner, ClientMessage::SetWifi { name, password })
+        }
+        Action::Retake { command } => retake(inner, command, now),
+        Action::Dismiss { command } => {
+            let before = inner.problems.len();
+            inner
+                .problems
+                .retain(|problem| problem.envelope.id != command);
+            if inner.problems.len() == before {
+                return refused(Refusal::Unknown);
+            }
+            let _ = inner.store.remove_problem(command);
+            inner.touch(&[Topic::Connection, Topic::Tables]);
+            ActResult::Done
+        }
+    }
+}
+
+fn refused(refusal: Refusal) -> ActResult {
+    ActResult::Refused(refusal)
+}
+
+fn edit_draft(
+    inner: &mut Inner,
+    table: TableId,
+    edit: impl FnOnce(&mut Draft) -> bool,
+) -> ActResult {
+    if !inner.state.tables.contains_key(&table) {
+        return refused(Refusal::Unknown);
+    }
+    let draft = inner.drafts.entry(table).or_default();
+    if !edit(draft) {
+        return refused(Refusal::Unknown);
+    }
+    let saved = inner.store.save_draft(table, draft);
+    inner.touch(&[Topic::Drafts]);
+    match saved {
+        Ok(()) => ActResult::Done,
+        Err(_) => refused(Refusal::Storage),
+    }
+}
+
+fn edit_line(
+    inner: &mut Inner,
+    table: TableId,
+    unit: UnitId,
+    edit: impl FnOnce(&mut DraftLine),
+) -> ActResult {
+    edit_draft(inner, table, |draft| {
+        match draft.lines.iter_mut().find(|line| line.unit == unit) {
+            Some(line) => {
+                edit(line);
+                true
+            }
+            None => false,
+        }
+    })
+}
+
+/// Commands that only make sense with the server there: money and the menu.
+fn online_queue(inner: &mut Inner, command: Command, now: Timestamp) -> ActResult {
+    if !inner.online() {
+        return refused(Refusal::Offline);
+    }
+    queue(inner, command, now)
+}
+
+/// Checks a command, keeps it and applies it to the local copy.
+fn queue(inner: &mut Inner, command: Command, now: Timestamp) -> ActResult {
+    let Some(device) = inner.session.device.filter(|_| inner.pairing.is_some()) else {
+        return refused(Refusal::NotPaired);
+    };
+    let waiter = inner.session.role == Some(Role::Waiter);
+    if waiter && inner.session.staff.is_none() {
+        return refused(Refusal::NoShift);
+    }
+    let envelope = CommandEnvelope {
+        id: CommandId(new_uuid(now)),
+        device,
+        staff: if waiter { inner.session.staff } else { None },
+        taken_at: now,
+        command,
+    };
+    let events = match decide(&inner.state, &envelope, now) {
+        Ok(events) => events,
+        Err(rejection) => return refused(Refusal::Rules(rejection)),
+    };
+    let entry = Entry {
+        envelope,
+        accepted: None,
+    };
+    if inner.store.push(&entry).is_err() {
+        return refused(Refusal::Storage);
+    }
+    let id = entry.envelope.id;
+    inner.queue.push(entry.envelope);
+    for event in &events {
+        inner.state.evolve(event);
+    }
+    inner.touch(&[
+        Topic::Tables,
+        Topic::Orders,
+        Topic::Station,
+        Topic::Menu,
+        Topic::Admin,
+        Topic::Connection,
+    ]);
+    ActResult::Queued(id)
+}
+
+/// Something only the server answers. Needs the connection.
+fn request(inner: &mut Inner, message: ClientMessage) -> ActResult {
+    if inner.pairing.is_none() {
+        return refused(Refusal::NotPaired);
+    }
+    if !inner.online() {
+        return refused(Refusal::Offline);
+    }
+    inner.requests.push_back(message);
+    ActResult::Requested
+}
+
+fn send_draft(
+    inner: &mut Inner,
+    table: TableId,
+    release: domain::Release,
+    now: Timestamp,
+) -> ActResult {
+    let Some(draft) = inner
+        .drafts
+        .get(&table)
+        .filter(|draft| !draft.lines.is_empty())
+    else {
+        return refused(Refusal::EmptyDraft);
+    };
+    let Some(command) = order(&inner.state, table, draft, release, now) else {
+        return refused(Refusal::Unknown);
+    };
+    let result = queue(inner, command, now);
+    if matches!(result, ActResult::Queued(_)) {
+        inner.drafts.remove(&table);
+        let _ = inner.store.delete_draft(table);
+        inner.touch(&[Topic::Drafts]);
+    }
+    result
+}
+
+/// The `SendOrder` of a draft. `None` if it names an article that is gone.
+fn order(
+    state: &State,
+    table: TableId,
+    draft: &Draft,
+    release: domain::Release,
+    now: Timestamp,
+) -> Option<Command> {
+    let open = state
+        .occupied
+        .get(&table)
+        .and_then(|sitting| state.sitting(*sitting));
+    let sitting = open.map_or_else(|| SittingId(new_uuid(now)), |found| found.id);
+    let mut sections: BTreeMap<Course, SectionId> = BTreeMap::new();
+    let mut lines = Vec::with_capacity(draft.lines.len());
+    for line in &draft.lines {
+        let section = line.course.map(|course| {
+            *sections.entry(course).or_insert_with(|| {
+                open.and_then(|found| {
+                    found
+                        .sections
+                        .iter()
+                        .find(|section| {
+                            section.course == course
+                                && (course != Course::Extra || found.is_waiting(section.id))
+                        })
+                        .map(|section| section.id)
+                })
+                .unwrap_or_else(|| SectionId(new_uuid(now)))
+            })
+        });
+        let item = match &line.item {
+            DraftItem::Article {
+                article,
+                choices,
+                removed,
+            } => {
+                let found = state.articles.get(article)?;
+                let price = found.price.0.saturating_add(found.supplement(choices).0);
+                LineItem::Article {
+                    article: *article,
+                    price: Cents(price),
+                    choices: choices.clone(),
+                    removed: named(found, removed),
+                }
+            }
+            DraftItem::Special {
+                text,
+                station,
+                price,
+            } => LineItem::Special {
+                text: text.clone(),
+                station: *station,
+                price: *price,
+            },
+            DraftItem::MenuDish {
+                menu,
+                group,
+                article,
+                choices,
+                removed,
+            } => {
+                let found = state.articles.get(article)?;
+                LineItem::MenuDish {
+                    menu: *menu,
+                    group: *group,
+                    article: *article,
+                    choices: choices.clone(),
+                    removed: named(found, removed),
+                }
+            }
+        };
+        lines.push(OrderLine {
+            unit: line.unit,
+            item,
+            section,
+            note: line.note.clone(),
+        });
+    }
+    let allergies = match &draft.allergies {
+        Some(allergies) => allergies.clone(),
+        None => open
+            .map(|found| found.allergies.iter().copied().collect())
+            .unwrap_or_default(),
+    };
+    Some(Command::SendOrder {
+        table,
+        sitting,
+        allergies,
+        sections: sections
+            .into_iter()
+            .map(|(course, id)| NewSection { id, course })
+            .collect(),
+        lines,
+        release,
+    })
+}
+
+fn named(article: &Article, removed: &[ComponentId]) -> Vec<RemovedComponent> {
+    removed
+        .iter()
+        .map(|id| RemovedComponent {
+            id: *id,
+            name: article
+                .components
+                .iter()
+                .find(|component| component.id == *id)
+                .map(|component| component.name.clone())
+                .unwrap_or_default(),
+        })
+        .collect()
+}
+
+/// Takes a refused command again with a new name. An order for a table that
+/// was closed in the meantime opens it again.
+/// It goes under the shift started now on this device, not the original
+/// author: whoever takes it again answers for it.
+fn retake(inner: &mut Inner, command: CommandId, now: Timestamp) -> ActResult {
+    let Some(problem) = inner
+        .problems
+        .iter()
+        .find(|problem| problem.envelope.id == command)
+    else {
+        return refused(Refusal::Unknown);
+    };
+    let mut again = problem.envelope.command.clone();
+    if let Command::SendOrder { table, sitting, .. } = &mut again {
+        *sitting = inner
+            .state
+            .occupied
+            .get(&*table)
+            .copied()
+            .unwrap_or_else(|| SittingId(new_uuid(now)));
+    }
+    let result = queue(inner, again, now);
+    if matches!(result, ActResult::Queued(_)) {
+        inner
+            .problems
+            .retain(|problem| problem.envelope.id != command);
+        let _ = inner.store.remove_problem(command);
+    }
+    result
+}

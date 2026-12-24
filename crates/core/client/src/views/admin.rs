@@ -1,0 +1,41 @@
+//! Administration: lists in the order the screens show them.
+
+use domain::{Article, DailyMenu, Staff, Table};
+use protocol::DeviceStatus;
+
+use super::Look;
+
+/// By category, then in their place.
+pub fn admin_articles(look: &Look) -> Vec<Article> {
+    let mut articles: Vec<_> = look.state.articles.values().cloned().collect();
+    articles.sort_by(|a, b| (&a.category, a.position, a.id).cmp(&(&b.category, b.position, b.id)));
+    articles
+}
+
+/// In their place on the screen.
+pub fn admin_tables(look: &Look) -> Vec<Table> {
+    let mut tables: Vec<_> = look.state.tables.values().cloned().collect();
+    tables.sort_by_key(|table| (table.position, table.id));
+    tables
+}
+
+/// By name.
+pub fn admin_staff(look: &Look) -> Vec<Staff> {
+    let mut staff: Vec<_> = look.state.staff.values().cloned().collect();
+    staff.sort_by(|a, b| (&a.name, a.id).cmp(&(&b.name, b.id)));
+    staff
+}
+
+/// By name.
+pub fn admin_menus(look: &Look) -> Vec<DailyMenu> {
+    let mut menus: Vec<_> = look.state.menus.values().cloned().collect();
+    menus.sort_by(|a, b| (&a.name, a.id).cmp(&(&b.name, b.id)));
+    menus
+}
+
+/// The last list the server gave, by name.
+pub fn admin_devices(look: &Look) -> Vec<DeviceStatus> {
+    let mut devices = look.session.devices.clone();
+    devices.sort_by(|a, b| (&a.name, a.device).cmp(&(&b.name, b.device)));
+    devices
+}

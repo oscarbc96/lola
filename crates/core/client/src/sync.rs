@@ -1,0 +1,730 @@
+//! The link: connects with the certificate of the pairing only, sends the queue
+//! in order, follows the events from the last one it has and connects again
+//! with a growing wait when the connection goes.
+
+use std::{
+    collections::BTreeSet,
+    io::{self, ErrorKind},
+    net::{TcpStream, ToSocketAddrs},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use domain::{CommandId, DeviceId, Event, Role, Station};
+use protocol::{
+    ClientMessage, CommandOutcome, Credential, ErrorCode, NumberedEvent, PROTOCOL_VERSION,
+    PairingCode, Secret, ServerMessage,
+};
+use ring::digest;
+use rustls::{
+    ClientConfig, ClientConnection, DigitallySignedStruct, SignatureScheme, StreamOwned,
+    client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
+    crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature},
+    pki_types::{CertificateDer, ServerName, UnixTime},
+};
+use tungstenite::{HandshakeError, Message, WebSocket};
+
+use crate::{Inner, LinkState, PairError, Pairing, Problem, RequestError, Shared, Topic, Why};
+
+/// How long to wait for the server to answer the greeting.
+const GREETING: Duration = Duration::from_secs(10);
+const CONNECT: Duration = Duration::from_secs(5);
+/// How long the link listens before looking at the queue again.
+const POLL: Duration = Duration::from_millis(20);
+/// A jump of the device clock this big makes the link say hello again, so the
+/// server measures the clock again.
+const CLOCK_JUMP_MILLIS: i64 = 30_000;
+
+/// A way to reach the server. The app uses [`Tls`]; tests wrap it.
+pub trait Transport: Send + Sync {
+    fn connect(&self, server: &str, fingerprint: &str)
+    -> Result<Box<dyn Connection>, ConnectError>;
+}
+
+/// One open connection, one message per frame.
+pub trait Connection: Send {
+    fn send(&mut self, message: &ClientMessage) -> io::Result<()>;
+    /// The next message, or `None` if nothing came within `wait`.
+    fn recv(&mut self, wait: Duration) -> io::Result<Option<ServerMessage>>;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConnectError {
+    /// The certificate is not the one of the pairing.
+    #[error("another server")]
+    WrongServer,
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
+/// A WebSocket over TLS that accepts only the certificate whose SHA-256 the
+/// pairing gave.
+pub struct Tls;
+
+impl Transport for Tls {
+    fn connect(
+        &self,
+        server: &str,
+        fingerprint: &str,
+    ) -> Result<Box<dyn Connection>, ConnectError> {
+        let addr = server
+            .to_socket_addrs()?
+            .next()
+            .ok_or_else(|| io::Error::from(ErrorKind::NotFound))?;
+        let tcp = TcpStream::connect_timeout(&addr, CONNECT)?;
+        tcp.set_nodelay(true)?;
+        tcp.set_read_timeout(Some(GREETING))?;
+        let refused = Arc::new(AtomicBool::new(false));
+        let config = only_this(fingerprint, Arc::clone(&refused));
+        let name = ServerName::try_from("lola.local").map_err(io::Error::other)?;
+        let tls = ClientConnection::new(config, name).map_err(io::Error::other)?;
+        let stream = StreamOwned::new(tls, tcp);
+        match tungstenite::client("wss://lola.local/v1/ws", stream) {
+            Ok((socket, _)) => Ok(Box::new(Socket { socket })),
+            Err(_) if refused.load(Ordering::SeqCst) => Err(ConnectError::WrongServer),
+            Err(HandshakeError::Failure(error)) => Err(io::Error::other(error).into()),
+            Err(HandshakeError::Interrupted(_)) => Err(io::Error::from(ErrorKind::TimedOut).into()),
+        }
+    }
+}
+
+#[expect(
+    deprecated,
+    reason = "it only lacks the key exchange that resists quantum computers"
+)]
+fn only_this(fingerprint: &str, refused: Arc<AtomicBool>) -> Arc<ClientConfig> {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let verifier = OnlyThis {
+        fingerprint: fingerprint.to_ascii_lowercase(),
+        provider: Arc::clone(&provider),
+        refused,
+    };
+    let config = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap_or_else(|_| unreachable!("ring supports the default versions"))
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(verifier))
+        .with_no_client_auth();
+    Arc::new(config)
+}
+
+#[derive(Debug)]
+struct OnlyThis {
+    fingerprint: String,
+    provider: Arc<CryptoProvider>,
+    refused: Arc<AtomicBool>,
+}
+
+impl ServerCertVerifier for OnlyThis {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: &ServerName<'_>,
+        _: &[u8],
+        _: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        if sha256(end_entity) == self.fingerprint {
+            Ok(ServerCertVerified::assertion())
+        } else {
+            self.refused.store(true, Ordering::SeqCst);
+            Err(rustls::Error::General("another certificate".to_owned()))
+        }
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        let algorithms = &self.provider.signature_verification_algorithms;
+        verify_tls12_signature(message, cert, dss, algorithms)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        let algorithms = &self.provider.signature_verification_algorithms;
+        verify_tls13_signature(message, cert, dss, algorithms)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    digest::digest(&digest::SHA256, bytes)
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+struct Socket {
+    socket: WebSocket<StreamOwned<ClientConnection, TcpStream>>,
+}
+
+impl Connection for Socket {
+    fn send(&mut self, message: &ClientMessage) -> io::Result<()> {
+        let text = serde_json::to_string(message).map_err(io::Error::other)?;
+        self.socket
+            .send(Message::from(text))
+            .map_err(io::Error::other)
+    }
+
+    fn recv(&mut self, wait: Duration) -> io::Result<Option<ServerMessage>> {
+        let wait = wait.max(Duration::from_millis(1));
+        self.socket.get_mut().sock.set_read_timeout(Some(wait))?;
+        loop {
+            match self.socket.read() {
+                // A frame of a newer server that this app does not know is skipped.
+                Ok(Message::Text(text)) => {
+                    if let Ok(message) = serde_json::from_str(&text) {
+                        return Ok(Some(message));
+                    }
+                }
+                Ok(Message::Close(_)) => return Err(ErrorKind::ConnectionAborted.into()),
+                Ok(_) => {}
+                Err(tungstenite::Error::Io(error))
+                    if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
+                {
+                    return Ok(None);
+                }
+                Err(error) => return Err(io::Error::other(error)),
+            }
+        }
+    }
+}
+
+/// The next message within `wait`, skipping what does not matter yet.
+fn expect(conn: &mut dyn Connection, wait: Duration) -> Result<ServerMessage, io::Error> {
+    let start = Instant::now();
+    loop {
+        let left = wait.saturating_sub(start.elapsed());
+        if left.is_zero() {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        match conn.recv(left)? {
+            Some(ServerMessage::StationPresence { .. } | ServerMessage::UpdateOffered { .. })
+            | None => {}
+            Some(message) => return Ok(message),
+        }
+    }
+}
+
+fn hello(shared: &Shared, conn: &mut dyn Connection) -> Result<(), Greeting> {
+    conn.send(&ClientMessage::Hello {
+        protocol: PROTOCOL_VERSION,
+        app_version: shared.app_version.clone(),
+        device_time: shared.now(),
+    })?;
+    match expect(conn, GREETING)? {
+        ServerMessage::Hello { .. } => Ok(()),
+        ServerMessage::Error { code } => Err(Greeting::Refused(code)),
+        _ => Err(Greeting::Protocol),
+    }
+}
+
+enum Greeting {
+    Io,
+    Refused(ErrorCode),
+    Protocol,
+}
+
+impl From<io::Error> for Greeting {
+    fn from(_: io::Error) -> Self {
+        Self::Io
+    }
+}
+
+/// Links a new device: the one-use code buys a key.
+pub(crate) fn pair(
+    shared: &Shared,
+    code: &PairingCode,
+    name: &str,
+) -> Result<(DeviceId, Role, Secret), PairError> {
+    let mut conn = shared
+        .transport
+        .connect(&code.server, &code.fingerprint)
+        .map_err(|error| match error {
+            ConnectError::WrongServer => PairError::WrongServer,
+            ConnectError::Io(_) => PairError::Unreachable,
+        })?;
+    let refused = |greeting| match greeting {
+        Greeting::Io => PairError::Unreachable,
+        Greeting::Refused(code) => PairError::Refused(code),
+        Greeting::Protocol => PairError::Protocol,
+    };
+    hello(shared, conn.as_mut()).map_err(refused)?;
+    conn.send(&ClientMessage::Authenticate {
+        credential: Credential::Pairing {
+            code: code.code.clone(),
+            name: name.to_owned(),
+        },
+    })
+    .map_err(|_| PairError::Unreachable)?;
+    match expect(conn.as_mut(), GREETING).map_err(|_| PairError::Unreachable)? {
+        ServerMessage::Authenticated {
+            device,
+            role,
+            key: Some(key),
+        } => Ok((device, role, key)),
+        ServerMessage::Error { code } => Err(PairError::Refused(code)),
+        _ => Err(PairError::Protocol),
+    }
+}
+
+/// How a connection ended.
+enum End {
+    Stopped,
+    /// Never got in.
+    Failed,
+    WrongServer,
+    Unlinked,
+    /// Was in and lost it. `steady` if it had caught up and stayed up for
+    /// the longest wait: only then the wait starts small again.
+    Lost {
+        steady: bool,
+    },
+    /// The server could not save a command: wait longer each time.
+    Retry,
+    /// Starts again at once: a new pairing or a clock jump.
+    Again,
+}
+
+/// The thread of the link, until the client is dropped.
+pub(crate) fn run(shared: &Shared) {
+    let mut wait = shared.backoff.first;
+    loop {
+        let Some((pairing, generation)) = wait_for_pairing(shared) else {
+            return;
+        };
+        set_link(shared, LinkState::Connecting);
+        let end = connect(shared, &pairing, generation);
+        fail_requests(shared);
+        match end {
+            End::Stopped => return,
+            End::Again => continue,
+            End::Unlinked => set_link(shared, LinkState::Unlinked),
+            End::WrongServer => {
+                set_link(shared, LinkState::WrongServer);
+                sleep(shared, wait, generation);
+                wait = (wait * 2).min(shared.backoff.max);
+            }
+            End::Failed | End::Retry | End::Lost { steady: false } => {
+                set_link(shared, LinkState::Offline);
+                sleep(shared, wait, generation);
+                wait = (wait * 2).min(shared.backoff.max);
+            }
+            End::Lost { steady: true } => {
+                set_link(shared, LinkState::Offline);
+                wait = shared.backoff.first;
+                sleep(shared, wait, generation);
+            }
+        }
+    }
+}
+
+/// Blocks while there is no pairing to use. `None` when the client is dropped.
+fn wait_for_pairing(shared: &Shared) -> Option<(Pairing, u64)> {
+    let mut inner = shared.lock();
+    loop {
+        if shared.stopped() {
+            return None;
+        }
+        if inner.session.link != LinkState::Unlinked
+            && let Some(pairing) = inner.pairing.clone()
+        {
+            return Some((pairing, inner.generation));
+        }
+        inner = shared
+            .wake
+            .wait(inner)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+    }
+}
+
+/// Waits `wait`, or less if the client is dropped or paired again.
+fn sleep(shared: &Shared, wait: Duration, generation: u64) {
+    let until = Instant::now() + wait;
+    let mut inner = shared.lock();
+    while !shared.stopped() && inner.generation == generation {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return;
+        }
+        inner = shared
+            .wake
+            .wait_timeout(inner, left)
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .0;
+    }
+}
+
+fn set_link(shared: &Shared, link: LinkState) {
+    let mut inner = shared.lock();
+    if inner.session.link != link {
+        inner.session.link = link;
+        if link != LinkState::Online {
+            inner.session.kitchen_connected = false;
+            inner.session.bar_connected = false;
+        }
+        inner.touch(&[Topic::Connection, Topic::Tables, Topic::Orders]);
+    }
+    shared.notify(inner);
+}
+
+/// Requests without an answer end with the connection.
+fn fail_requests(shared: &Shared) {
+    let mut inner = shared.lock();
+    let left = inner.requests.len();
+    inner.requests.clear();
+    end_requests(&mut inner, left, RequestError::Offline);
+    shared.notify(inner);
+}
+
+fn end_requests(inner: &mut Inner, count: usize, error: RequestError) {
+    if count > 0 {
+        inner.session.answers += u64::try_from(count).unwrap_or(u64::MAX);
+        inner.session.last_error = Some(error);
+        inner.touch(&[Topic::Session, Topic::Admin]);
+    }
+}
+
+/// One connection, from the greeting to its end.
+fn connect(shared: &Shared, pairing: &Pairing, generation: u64) -> End {
+    let mut conn = match shared
+        .transport
+        .connect(&pairing.server, &pairing.fingerprint)
+    {
+        Ok(conn) => conn,
+        Err(ConnectError::WrongServer) => return End::WrongServer,
+        Err(ConnectError::Io(_)) => return End::Failed,
+    };
+    if hello(shared, conn.as_mut()).is_err() {
+        return End::Failed;
+    }
+    let login = ClientMessage::Authenticate {
+        credential: Credential::Key {
+            device: pairing.device,
+            key: pairing.key.clone(),
+        },
+    };
+    if conn.send(&login).is_err() {
+        return End::Failed;
+    }
+    let role = match expect(conn.as_mut(), GREETING) {
+        Ok(ServerMessage::Authenticated { role, .. }) => role,
+        Ok(ServerMessage::Error {
+            code: ErrorCode::Unlinked | ErrorCode::BadCredentials,
+        }) => return End::Unlinked,
+        _ => return End::Failed,
+    };
+    let seq = {
+        let mut inner = shared.lock();
+        if inner.session.role != Some(role) {
+            inner.session.role = Some(role);
+            inner.save_session();
+        }
+        let seq = inner.session.seq;
+        shared.notify(inner);
+        seq
+    };
+    if conn
+        .send(&ClientMessage::EventsFrom { seq, epoch: None })
+        .is_err()
+    {
+        return End::Failed;
+    }
+    serve(shared, conn.as_mut(), generation)
+}
+
+/// What the connection has to do after a message.
+enum Next {
+    Go,
+    /// The events had a gap: ask again from what the copy has.
+    Resubscribe,
+    /// The server could not save a command: try later.
+    Retry,
+    Unlinked,
+}
+
+fn serve(shared: &Shared, conn: &mut dyn Connection, generation: u64) -> End {
+    let started = (shared.now(), Instant::now());
+    let mut written: BTreeSet<CommandId> = BTreeSet::new();
+    let mut asked = 0_usize;
+    let mut synced: Option<Instant> = None;
+    let lost = |synced: Option<Instant>| End::Lost {
+        steady: synced.is_some_and(|at| at.elapsed() >= shared.backoff.max),
+    };
+    let ended = loop {
+        if shared.stopped() {
+            break End::Stopped;
+        }
+        let (commands, requests) = {
+            let mut inner = shared.lock();
+            if inner.generation != generation {
+                break End::Again;
+            }
+            let commands: Vec<_> = inner
+                .queue
+                .unanswered()
+                .filter(|envelope| !written.contains(&envelope.id))
+                .cloned()
+                .collect();
+            let requests: Vec<_> = inner.requests.drain(..).collect();
+            (commands, requests)
+        };
+        let mut sent = Ok(());
+        for command in commands {
+            let id = command.id;
+            sent = conn.send(&ClientMessage::SendCommand { command });
+            if sent.is_err() {
+                break;
+            }
+            written.insert(id);
+        }
+        for request in requests {
+            if sent.is_err() {
+                // Counted as asked, so it ends as unanswered.
+                asked += 1;
+                continue;
+            }
+            sent = conn.send(&request);
+            asked += 1;
+        }
+        if sent.is_err() {
+            break lost(synced);
+        }
+        let message = match conn.recv(POLL) {
+            Ok(message) => message,
+            Err(_) => break lost(synced),
+        };
+        if let Some(message) = message {
+            // Online once the copy has caught up, so a screen never shows
+            // "online" with tables it has not heard of yet.
+            let catchup = matches!(
+                message,
+                ServerMessage::Events { .. } | ServerMessage::Snapshot { .. }
+            );
+            let next = handle(shared, message, &mut asked);
+            if catchup && synced.is_none() {
+                synced = Some(Instant::now());
+                set_link(shared, LinkState::Online);
+            }
+            match next {
+                Next::Go => {}
+                Next::Resubscribe => {
+                    let seq = shared.lock().session.seq;
+                    if conn
+                        .send(&ClientMessage::EventsFrom { seq, epoch: None })
+                        .is_err()
+                    {
+                        break lost(synced);
+                    }
+                }
+                Next::Retry => break End::Retry,
+                Next::Unlinked => break End::Unlinked,
+            }
+        }
+        let wall = shared.now().millis_since(started.0);
+        let steady = i64::try_from(started.1.elapsed().as_millis()).unwrap_or(i64::MAX);
+        if (wall - steady).abs() > CLOCK_JUMP_MILLIS {
+            break End::Again;
+        }
+    };
+    let mut inner = shared.lock();
+    end_requests(&mut inner, asked, RequestError::Offline);
+    shared.notify(inner);
+    ended
+}
+
+/// Counts the answer to the oldest request. `false` if none was asked.
+fn answered(inner: &mut Inner, asked: &mut usize) -> bool {
+    if *asked == 0 {
+        return false;
+    }
+    *asked -= 1;
+    inner.session.answers += 1;
+    inner.session.last_error = None;
+    inner.touch(&[Topic::Session, Topic::Admin]);
+    true
+}
+
+fn handle(shared: &Shared, message: ServerMessage, asked: &mut usize) -> Next {
+    let mut inner = shared.lock();
+    let mut next = Next::Go;
+    match message {
+        ServerMessage::Events { events } => {
+            if !apply_events(&mut inner, &events) {
+                next = Next::Resubscribe;
+            }
+        }
+        ServerMessage::Snapshot { seq, state, .. } => {
+            inner.confirmed = *state;
+            inner.session.seq = Some(seq);
+            caught_up(&mut inner, seq);
+            inner.touch(&[Topic::Menu, Topic::Admin]);
+        }
+        ServerMessage::CommandResult { id, outcome } => {
+            next = answer(&mut inner, id, outcome);
+        }
+        ServerMessage::StationPresence { station, connected } => {
+            match station {
+                Station::Kitchen => inner.session.kitchen_connected = connected,
+                Station::Bar => inner.session.bar_connected = connected,
+            }
+            inner.touch(&[Topic::Connection]);
+        }
+        ServerMessage::SoldOut { .. } => inner.touch(&[Topic::Menu]),
+        ServerMessage::UpdateOffered { app_version, url } => {
+            inner.session.update = Some((app_version, url));
+            inner.touch(&[Topic::Session]);
+        }
+        ServerMessage::RoleChanged { role } => {
+            if answered(&mut inner, asked) {
+                inner.session.role = Some(role);
+                inner.save_session();
+            }
+        }
+        ServerMessage::ShiftStarted { staff } => {
+            if answered(&mut inner, asked) {
+                inner.session.staff = Some(staff);
+                inner.save_session();
+            }
+        }
+        ServerMessage::PairingCreated { pairing, .. } => {
+            if answered(&mut inner, asked) {
+                inner.session.pairing = Some(pairing);
+            }
+        }
+        ServerMessage::Devices { devices } => {
+            if answered(&mut inner, asked) {
+                inner.session.devices = devices;
+            }
+        }
+        ServerMessage::Done => {
+            answered(&mut inner, asked);
+        }
+        ServerMessage::Error { code } => {
+            if code == ErrorCode::Unlinked {
+                next = Next::Unlinked;
+            } else if *asked > 0 {
+                *asked -= 1;
+                end_requests(&mut inner, 1, RequestError::Server(code));
+            }
+        }
+        ServerMessage::Hello { .. } | ServerMessage::Authenticated { .. } => {}
+    }
+    shared.notify(inner);
+    next
+}
+
+/// Adds the events to the confirmed copy. `false` if one is missing.
+fn apply_events(inner: &mut Inner, events: &[NumberedEvent]) -> bool {
+    let mut seq = inner.session.seq.unwrap_or(0);
+    let mut topics: BTreeSet<Topic> = BTreeSet::new();
+    for numbered in events {
+        if numbered.seq <= seq {
+            continue;
+        }
+        if numbered.seq != seq + 1 {
+            return false;
+        }
+        inner.confirmed.evolve(&numbered.event);
+        topics.extend(topics_of(&numbered.event).iter().copied());
+        seq = numbered.seq;
+    }
+    if inner.session.seq != Some(seq) && !(seq == 0 && inner.session.seq.is_none()) {
+        inner.session.seq = Some(seq);
+        inner.changed.extend(topics);
+        caught_up(inner, seq);
+    }
+    true
+}
+
+/// Saves the confirmed copy and drops what it now has from the queue.
+fn caught_up(inner: &mut Inner, seq: u64) {
+    // Losing it only means asking for these events again.
+    let _ = inner.store.save_confirmed(seq, &inner.confirmed);
+    for id in inner.queue.caught_up(seq) {
+        let _ = inner.store.remove(id);
+    }
+    inner.rebuild();
+}
+
+fn topics_of(event: &Event) -> &'static [Topic] {
+    match event {
+        Event::ArticleUpserted(_)
+        | Event::ArticleRemoved(_)
+        | Event::DailyMenuUpserted(_)
+        | Event::StockSet { .. } => &[Topic::Menu, Topic::Admin, Topic::Station],
+        Event::TableUpserted(_) | Event::TableRemoved(_) => &[Topic::Tables, Topic::Admin],
+        Event::StaffUpserted(_) | Event::StaffRemoved(_) => &[Topic::Admin, Topic::Session],
+        _ => &[Topic::Tables, Topic::Orders, Topic::Station],
+    }
+}
+
+fn answer(inner: &mut Inner, id: CommandId, outcome: CommandOutcome) -> Next {
+    let Some(entry) = inner.queue.find(id).cloned() else {
+        // Answered before: a repeat changes nothing.
+        return Next::Go;
+    };
+    if entry.accepted.is_some() {
+        return Next::Go;
+    }
+    let why = match outcome {
+        CommandOutcome::Accepted { seq } => {
+            if inner.session.seq.is_some_and(|have| have >= seq) {
+                inner.queue.remove(id);
+                let _ = inner.store.remove(id);
+            } else {
+                inner.queue.accept(id, seq);
+                let _ = inner.store.accept(id, seq);
+            }
+            inner.touch(&[Topic::Tables, Topic::Orders, Topic::Connection]);
+            return Next::Go;
+        }
+        CommandOutcome::Failed {
+            error: ErrorCode::StorageFull | ErrorCode::Internal,
+        } => return Next::Retry,
+        CommandOutcome::Failed {
+            error: ErrorCode::Unlinked,
+        } => return Next::Unlinked,
+        CommandOutcome::Rejected { rejection } => Why::Rejected(rejection),
+        CommandOutcome::Failed { error } => Why::Failed(error),
+    };
+    inner.queue.remove(id);
+    let _ = inner.store.remove(id);
+    let problem = Problem {
+        envelope: entry.envelope,
+        why,
+    };
+    let _ = inner.store.add_problem(&problem);
+    inner.problems.push(problem);
+    inner.rebuild();
+    Next::Go
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fingerprint_is_lowercase_hex() {
+        assert_eq!(
+            sha256(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+    }
+}

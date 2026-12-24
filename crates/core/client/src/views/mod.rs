@@ -1,0 +1,303 @@
+//! What each screen paints, worked out here so the app decides nothing. Every
+//! function is pure: the same [`Look`] gives the same view.
+//!
+//! Views carry ids, enums, amounts and flags. Words are put in by the app from
+//! its catalogs.
+
+mod admin;
+mod kitchen;
+mod order;
+
+use std::collections::BTreeMap;
+
+use domain::{
+    Allergen, Clash, Command, CommandEnvelope, CommandId, Notice, NoticeId, NoticeKind, Role,
+    SectionId, SittingId, StaffId, State, Station, TableId, TableKind, Timestamp, UnitId,
+    allergens, clash, decide,
+};
+
+use crate::{Draft, LinkState, Pending, Problem, Queue, Session, Why};
+
+pub use admin::{admin_articles, admin_devices, admin_menus, admin_staff, admin_tables};
+pub use kitchen::{
+    ServeItem, ServeView, SoldOutItem, SoldOutView, StationItem, StationView, serve, sold_out,
+    station,
+};
+pub use order::{
+    ArticleTile, BillLineView, BillView, DailyMenuTile, DraftLineView, DraftView, MenuCategory,
+    MenuDishTile, MenuView, PaymentView, ReviewSection, ReviewView, SectionView, TableView,
+    UnitView, bill, draft, menu, review, table,
+};
+
+/// Everything the views read, borrowed from the client for one call.
+pub struct Look<'a> {
+    /// The local copy: confirmed events with the queue on top.
+    pub state: &'a State,
+    pub session: &'a Session,
+    pub queue: &'a Queue,
+    pub drafts: &'a BTreeMap<TableId, Draft>,
+    pub problems: &'a [Problem],
+    /// What commands without an answer touch.
+    pub pending: &'a Pending,
+    pub now: Timestamp,
+}
+
+/// Spec section 6: what the server has of a change. Worst last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SendState {
+    /// The server has it: "enviada".
+    Sent,
+    /// On its way, the connection is up: "enviant".
+    Sending,
+    /// Only on this device: "no enviada".
+    Unsent,
+}
+
+impl Look<'_> {
+    /// The send state of one unit. Without a connection nothing pending is
+    /// ever shown as sent.
+    pub(crate) fn send(&self, unit: UnitId) -> SendState {
+        self.state_of(self.pending.units.contains(&unit))
+    }
+
+    /// The send state of a sitting as a whole: allergies, a move, a payment.
+    pub(crate) fn sitting_send(&self, sitting: SittingId) -> SendState {
+        self.state_of(self.pending.sittings.contains(&sitting))
+    }
+
+    pub(crate) fn section_send(&self, section: SectionId) -> SendState {
+        self.state_of(self.pending.sections.contains(&section))
+    }
+
+    fn state_of(&self, pending: bool) -> SendState {
+        if !pending {
+            SendState::Sent
+        } else if self.session.link == LinkState::Online {
+            SendState::Sending
+        } else {
+            SendState::Unsent
+        }
+    }
+
+    /// Whether the rules would take `command` from this device now.
+    pub(crate) fn allowed(&self, command: Command) -> bool {
+        let Some(device) = self.session.device else {
+            return false;
+        };
+        let envelope = CommandEnvelope {
+            id: CommandId(uuid::Uuid::nil()),
+            device,
+            staff: self.staff(),
+            taken_at: self.now,
+            command,
+        };
+        decide(self.state, &envelope, self.now).is_ok()
+    }
+
+    fn staff(&self) -> Option<StaffId> {
+        if self.session.role == Some(Role::Waiter) {
+            self.session.staff
+        } else {
+            None
+        }
+    }
+
+    /// How an article goes with a list of allergies.
+    pub(crate) fn clash(
+        &self,
+        article: Option<domain::ArticleId>,
+        removed: &[domain::ComponentId],
+        table: &[Allergen],
+    ) -> Clash {
+        let Some(found) = article.and_then(|id| self.state.articles.get(&id)) else {
+            return if table.is_empty() {
+                Clash::None
+            } else {
+                Clash::Unknown
+            };
+        };
+        clash(&allergens(found, removed), table)
+    }
+
+    /// The notices this device has to show.
+    pub(crate) fn mine(&self, notice: &Notice) -> bool {
+        match notice.audience {
+            domain::Audience::Device(device) => self.session.device == Some(device),
+            domain::Audience::Station(station) => matches!(
+                (self.session.role, station),
+                (Some(Role::Kitchen), Station::Kitchen) | (Some(Role::Bar), Station::Bar)
+            ),
+        }
+    }
+
+    pub(crate) fn notice(&self, notice: &Notice) -> NoticeView {
+        NoticeView {
+            id: notice.id,
+            sitting: notice.sitting,
+            table: self.state.sitting(notice.sitting).map(|found| found.table),
+            at: notice.at,
+            kind: notice.kind.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoticeView {
+    pub id: NoticeId,
+    pub sitting: SittingId,
+    pub table: Option<TableId>,
+    pub at: Timestamp,
+    pub kind: NoticeKind,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TablesView {
+    /// In their place on the screen.
+    pub tables: Vec<TableTile>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TableTile {
+    pub id: TableId,
+    pub name: String,
+    pub kind: TableKind,
+    pub sitting: Option<SittingId>,
+    /// The worst send state of what is on it.
+    pub send: SendState,
+    /// Units ready to take to the table.
+    pub ready: usize,
+    /// Notices for this device about the table.
+    pub notices: usize,
+    pub allergies: bool,
+    /// An order is being written on this device.
+    pub draft: bool,
+}
+
+pub fn tables(look: &Look) -> TablesView {
+    let mut tables: Vec<_> = look.state.tables.values().collect();
+    tables.sort_by_key(|table| (table.position, table.id));
+    let tables = tables
+        .into_iter()
+        .map(|table| {
+            let sitting = look
+                .state
+                .occupied
+                .get(&table.id)
+                .and_then(|id| look.state.sitting(*id));
+            let send = sitting.map_or(SendState::Sent, |found| {
+                found
+                    .units
+                    .keys()
+                    .map(|unit| look.send(*unit))
+                    .chain(
+                        found
+                            .sections
+                            .iter()
+                            .map(|section| look.section_send(section.id)),
+                    )
+                    .fold(look.sitting_send(found.id), SendState::max)
+            });
+            TableTile {
+                id: table.id,
+                name: table.name.clone(),
+                kind: table.kind,
+                sitting: sitting.map(|found| found.id),
+                send,
+                ready: sitting.map_or(0, |found| found.to_serve().len()),
+                notices: sitting.map_or(0, |found| {
+                    look.state
+                        .notices
+                        .iter()
+                        .filter(|notice| notice.sitting == found.id && look.mine(notice))
+                        .count()
+                }),
+                allergies: sitting.is_some_and(|found| !found.allergies.is_empty()),
+                draft: look
+                    .drafts
+                    .get(&table.id)
+                    .is_some_and(|draft| !draft.lines.is_empty()),
+            }
+        })
+        .collect();
+    TablesView { tables }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConnectionView {
+    pub link: LinkState,
+    pub role: Option<Role>,
+    pub staff: Option<StaffId>,
+    pub staff_name: Option<String>,
+    /// Commands only on this device, while there is no connection.
+    pub unsent: usize,
+    /// Commands on their way, while there is.
+    pub sending: usize,
+    pub kitchen_connected: bool,
+    pub bar_connected: bool,
+    pub problems: Vec<ProblemView>,
+    /// A newer app: version and address.
+    pub update: Option<(String, String)>,
+}
+
+/// A command the server did not take.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProblemView {
+    pub command: CommandId,
+    pub table: Option<TableId>,
+    pub why: Why,
+    pub taken_at: Timestamp,
+}
+
+pub fn connection(look: &Look) -> ConnectionView {
+    let waiting = look.queue.waiting();
+    let online = look.session.link == LinkState::Online;
+    ConnectionView {
+        link: look.session.link,
+        role: look.session.role,
+        staff: look.session.staff,
+        staff_name: look
+            .session
+            .staff
+            .and_then(|id| look.state.staff.get(&id))
+            .map(|staff| staff.name.clone()),
+        unsent: if online { 0 } else { waiting },
+        sending: if online { waiting } else { 0 },
+        kitchen_connected: look.session.kitchen_connected,
+        bar_connected: look.session.bar_connected,
+        problems: look
+            .problems
+            .iter()
+            .map(|problem| ProblemView {
+                command: problem.envelope.id,
+                table: table_of(look.state, &problem.envelope.command),
+                why: problem.why,
+                taken_at: problem.envelope.taken_at,
+            })
+            .collect(),
+        update: look.session.update.clone(),
+    }
+}
+
+fn table_of(state: &State, command: &Command) -> Option<TableId> {
+    let sitting = match command {
+        Command::SendOrder { table, .. } | Command::MoveSitting { table, .. } => {
+            return Some(*table);
+        }
+        Command::March { sitting, .. }
+        | Command::UndoMarch { sitting, .. }
+        | Command::AddSection { sitting, .. }
+        | Command::MoveUnit { sitting, .. }
+        | Command::CancelUnit { sitting, .. }
+        | Command::SetUnitState { sitting, .. }
+        | Command::MarkServed { sitting, .. }
+        | Command::SetTableAllergies { sitting, .. }
+        | Command::SetSpecialPrice { sitting, .. }
+        | Command::RemoveServed { sitting, .. }
+        | Command::Pay { sitting, .. }
+        | Command::UndoPayment { sitting, .. }
+        | Command::CloseSitting { sitting }
+        | Command::ReopenSitting { sitting } => sitting,
+        _ => return None,
+    };
+    state.sitting(*sitting).map(|found| found.table)
+}

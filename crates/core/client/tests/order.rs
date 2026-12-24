@@ -3,14 +3,15 @@
 
 use std::collections::BTreeMap;
 
-use client::{ActResult, Action, views};
+use client::{ActResult, Action, Refusal, Why, views};
 use domain::{
     Article, ArticleId, Cents, Command, Component, ComponentId, Course, DailyMenu, MenuCourse,
-    MenuDish, MenuId, Release, Station, TableKind, Variation, VariationOption,
+    MenuDish, MenuId, Release, Role, Station, TableId, TableKind, Variation, VariationOption,
 };
+use protocol::ErrorCode;
 use uuid::Uuid;
 
-use crate::support::{ANNA, BEER, House, Phone, STEAK, T1, T2, article, table_named};
+use crate::support::{ANNA, BEER, House, Phone, STEAK, T1, T2, article, eventually, table_named};
 
 const BREAD: ArticleId = ArticleId(Uuid::from_u128(20));
 const ONION: ComponentId = ComponentId(Uuid::from_u128(1));
@@ -276,4 +277,163 @@ fn a_special_dish_for_the_kitchen_is_sent_without_choosing_a_course() {
     assert_eq!(sections.len(), 1);
     assert_eq!(sections[0].course, Course::Mains);
     assert_eq!(sections[0].units[0].name, "White rice");
+}
+
+/// A device of the bar, which orders only at its own table (T2 of the house).
+fn bar(admin: &Phone) -> Phone {
+    let pairing = admin.pairing(Role::Bar);
+    let phone = Phone::new();
+    phone.client.pair_with(&pairing, "Bar").unwrap();
+    phone.idle();
+    phone
+}
+
+fn add_at(phone: &Phone, table: TableId, article: ArticleId) {
+    done(
+        phone,
+        Action::DraftAdd {
+            table,
+            article,
+            choices: Vec::new(),
+            removed: Vec::new(),
+            note: String::new(),
+        },
+    );
+}
+
+#[test]
+fn a_device_that_takes_no_orders_there_queues_nothing_and_keeps_the_draft() {
+    let house = House::new();
+    let admin = house.admin();
+    let bar = bar(&admin);
+    for (phone, table) in [(&admin, T1), (&admin, T2), (&bar, T1)] {
+        add_at(phone, table, BEER);
+        let result = phone.act(Action::SendDraft {
+            table,
+            release: Release::Hold,
+        });
+        assert_eq!(result, ActResult::Refused(Refusal::NotAllowed));
+        assert_eq!(phone.client.queued(), 0);
+        let draft = phone.look(|look| views::draft(look, table));
+        assert_eq!(draft.lines.len(), 1);
+        done(phone, Action::DraftClear { table });
+    }
+}
+
+#[test]
+fn an_order_the_server_refuses_goes_back_to_the_draft_and_says_so() {
+    let house = House::new();
+    let admin = house.admin();
+    let bar = bar(&admin);
+    bar.gate.close();
+    add_at(&bar, T2, BEER);
+    add_at(&bar, T2, STEAK);
+    let before = bar.look(|look| views::draft(look, T2));
+    done(
+        &bar,
+        Action::SendDraft {
+            table: T2,
+            release: Release::Hold,
+        },
+    );
+    // While it was away, the table stopped being the bar's.
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Inside,
+    ))));
+    admin.idle();
+    bar.gate.open();
+    eventually("refused", || {
+        !bar.look(views::connection).problems.is_empty()
+    });
+
+    assert_eq!(bar.look(|look| views::draft(look, T2)), before);
+    let problem = bar.look(views::connection).problems[0].clone();
+    assert_eq!(problem.why, Why::Failed(ErrorCode::Forbidden));
+    assert_eq!(problem.table, Some(T2));
+    assert!(problem.held);
+
+    // Nothing of it left to send: nothing left to warn about.
+    done(&bar, Action::DraftClear { table: T2 });
+    assert!(!bar.look(views::connection).problems[0].held);
+}
+
+#[test]
+fn a_refused_order_taken_again_leaves_no_second_copy_in_the_draft() {
+    let house = House::new();
+    let admin = house.admin();
+    let bar = bar(&admin);
+    bar.gate.close();
+    add_at(&bar, T2, BEER);
+    done(
+        &bar,
+        Action::SendDraft {
+            table: T2,
+            release: Release::Hold,
+        },
+    );
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Inside,
+    ))));
+    admin.idle();
+    bar.gate.open();
+    eventually("refused", || {
+        !bar.look(views::connection).problems.is_empty()
+    });
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Bar,
+    ))));
+    admin.idle();
+    eventually("the table is the bar's again", || {
+        bar.look(|look| look.state.tables[&T2].kind == TableKind::Bar)
+    });
+
+    let command = bar.look(views::connection).problems[0].command;
+    done(&bar, Action::Retake { command });
+    assert!(bar.look(|look| views::draft(look, T2)).lines.is_empty());
+    assert!(bar.look(views::connection).problems.is_empty());
+}
+
+#[test]
+fn sending_a_refused_order_again_from_the_draft_drops_its_problem() {
+    let house = House::new();
+    let admin = house.admin();
+    let bar = bar(&admin);
+    bar.gate.close();
+    add_at(&bar, T2, BEER);
+    done(
+        &bar,
+        Action::SendDraft {
+            table: T2,
+            release: Release::Hold,
+        },
+    );
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Inside,
+    ))));
+    admin.idle();
+    bar.gate.open();
+    eventually("refused", || {
+        !bar.look(views::connection).problems.is_empty()
+    });
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Bar,
+    ))));
+    admin.idle();
+    eventually("the table is the bar's again", || {
+        bar.look(|look| look.state.tables[&T2].kind == TableKind::Bar)
+    });
+
+    done(
+        &bar,
+        Action::SendDraft {
+            table: T2,
+            release: Release::Hold,
+        },
+    );
+    assert!(bar.look(views::connection).problems.is_empty());
 }

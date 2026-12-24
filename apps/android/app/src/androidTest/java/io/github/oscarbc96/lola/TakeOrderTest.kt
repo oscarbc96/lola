@@ -215,6 +215,26 @@ class TakeOrderTest {
         compose.awaitCount(hasTestTag("unit-row"), 2)
     }
 
+    @Test
+    fun aDeviceThatTakesNoOrdersSaysSoAndKeepsTheLines() {
+        compose.waitForTables()
+        compose.tap("who")
+        compose.tap("open-roles")
+        compose.tap("role-BAR")
+        compose.waitForTables()
+        compose.openTable("13")
+        compose.tap(article("Canya"))
+        compose.tap("send")
+        compose.await(hasTestTag("banner") and hasText("no pot fer això", substring = true))
+        compose.await(article("Canya") and hasText("1"))
+        compose.screenshot("refused-order")
+
+        compose.tap("back")
+        compose.tap("who")
+        compose.tap("role-WAITER")
+        compose.startShift()
+    }
+
     companion object {
         @BeforeClass
         @JvmStatic

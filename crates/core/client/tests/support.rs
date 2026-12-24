@@ -116,6 +116,11 @@ impl House {
         self.running = Some(Running { stop, thread });
     }
 
+    /// The database of the server.
+    pub fn database(&self) -> std::path::PathBuf {
+        self.dir.path().join("lola.db")
+    }
+
     /// What `lola-server vincula-admin` prints.
     pub fn admin_pairing(&self) -> PairingCode {
         let address = self.addr.to_string();

@@ -1,0 +1,10 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ClientMessage::Hello\n{\n    protocol: PROTOCOL_VERSION, app_version: \"0.0.1\".to_owned(), device_time:\n    Timestamp(1_800_000_000_000),\n})"
+---
+{
+  "type": "hello",
+  "protocol": 1,
+  "app_version": "0.0.1",
+  "device_time": 1800000000000
+}

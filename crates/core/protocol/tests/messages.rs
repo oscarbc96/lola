@@ -1,0 +1,245 @@
+use domain::{
+    ArticleId, Command, CommandEnvelope, CommandId, DeviceId, Event, Rejection, Role, SectionId,
+    SittingId, StaffId, State, Station, Table, TableId, TableKind, Timestamp,
+};
+use protocol::{
+    ClientMessage, CommandOutcome, Credential, ErrorCode, NumberedEvent, PROTOCOL_VERSION, Secret,
+    ServerMessage,
+};
+use serde::{Serialize, de::DeserializeOwned};
+use uuid::Uuid;
+
+fn id(n: u128) -> Uuid {
+    Uuid::from_u128(n)
+}
+
+/// The JSON of a frame, after checking that it reads back the same.
+fn json<T: Serialize + DeserializeOwned + PartialEq + std::fmt::Debug>(message: &T) -> String {
+    let text = serde_json::to_string(message).unwrap();
+    assert_eq!(&serde_json::from_str::<T>(&text).unwrap(), message);
+    serde_json::to_string_pretty(message).unwrap()
+}
+
+fn envelope() -> CommandEnvelope {
+    CommandEnvelope {
+        id: CommandId(id(1)),
+        device: DeviceId(id(2)),
+        staff: Some(StaffId(id(3))),
+        taken_at: Timestamp(1_800_000_000_000),
+        command: Command::March {
+            sitting: SittingId(id(4)),
+            section: SectionId(id(5)),
+        },
+    }
+}
+
+fn table() -> Table {
+    Table {
+        id: TableId(id(6)),
+        name: "1".to_owned(),
+        kind: TableKind::Inside,
+        position: 0,
+    }
+}
+
+fn opened() -> Event {
+    Event::SittingOpened {
+        sitting: SittingId(id(4)),
+        table: TableId(id(6)),
+        device: DeviceId(id(2)),
+        at: Timestamp(1_800_000_000_000),
+    }
+}
+
+#[test]
+fn client_hello() {
+    insta::assert_snapshot!(json(&ClientMessage::Hello {
+        protocol: PROTOCOL_VERSION,
+        app_version: "0.0.1".to_owned(),
+        device_time: Timestamp(1_800_000_000_000),
+    }));
+}
+
+#[test]
+fn client_authenticate_with_pairing_code() {
+    insta::assert_snapshot!(json(&ClientMessage::Authenticate {
+        credential: Credential::Pairing {
+            code: Secret::new("12345678"),
+            name: "Phone 1".to_owned(),
+        },
+    }));
+}
+
+#[test]
+fn client_authenticate_with_key() {
+    insta::assert_snapshot!(json(&ClientMessage::Authenticate {
+        credential: Credential::Key {
+            device: DeviceId(id(2)),
+            key: Secret::new("invented-key"),
+        },
+    }));
+}
+
+#[test]
+fn client_start_shift() {
+    insta::assert_snapshot!(json(&ClientMessage::StartShift {
+        staff: StaffId(id(3)),
+        pin: Secret::new("0000"),
+    }));
+}
+
+#[test]
+fn client_send_command() {
+    insta::assert_snapshot!(json(&ClientMessage::SendCommand {
+        command: envelope()
+    }));
+}
+
+#[test]
+fn client_events_from() {
+    insta::assert_snapshot!(json(&ClientMessage::EventsFrom { seq: Some(1234) }));
+}
+
+#[test]
+fn client_events_from_nothing() {
+    insta::assert_snapshot!(json(&ClientMessage::EventsFrom { seq: None }));
+}
+
+#[test]
+fn server_hello() {
+    insta::assert_snapshot!(json(&ServerMessage::Hello {
+        protocol: PROTOCOL_VERSION,
+        server_version: "0.0.1".to_owned(),
+        server_time: Timestamp(1_800_000_600_000),
+    }));
+}
+
+#[test]
+fn server_authenticated_after_pairing() {
+    insta::assert_snapshot!(json(&ServerMessage::Authenticated {
+        device: DeviceId(id(2)),
+        role: Role::Waiter,
+        key: Some(Secret::new("invented-key")),
+    }));
+}
+
+#[test]
+fn server_authenticated_with_key() {
+    insta::assert_snapshot!(json(&ServerMessage::Authenticated {
+        device: DeviceId(id(2)),
+        role: Role::Kitchen,
+        key: None,
+    }));
+}
+
+#[test]
+fn server_shift_started() {
+    insta::assert_snapshot!(json(&ServerMessage::ShiftStarted {
+        staff: StaffId(id(3))
+    }));
+}
+
+#[test]
+fn server_command_accepted() {
+    insta::assert_snapshot!(json(&ServerMessage::CommandResult {
+        id: CommandId(id(1)),
+        outcome: CommandOutcome::Accepted { seq: 1235 },
+    }));
+}
+
+#[test]
+fn server_command_rejected() {
+    insta::assert_snapshot!(json(&ServerMessage::CommandResult {
+        id: CommandId(id(1)),
+        outcome: CommandOutcome::Rejected {
+            rejection: Rejection::SittingClosed,
+        },
+    }));
+}
+
+#[test]
+fn server_command_failed() {
+    insta::assert_snapshot!(json(&ServerMessage::CommandResult {
+        id: CommandId(id(1)),
+        outcome: CommandOutcome::Failed {
+            error: ErrorCode::StorageFull,
+        },
+    }));
+}
+
+#[test]
+fn server_events() {
+    insta::assert_snapshot!(json(&ServerMessage::Events {
+        events: vec![NumberedEvent {
+            seq: 1235,
+            event: opened(),
+        }],
+    }));
+}
+
+#[test]
+fn server_snapshot() {
+    let mut state = State::default();
+    state.evolve(&Event::TableUpserted(table()));
+    state.evolve(&opened());
+    insta::assert_snapshot!(json(&ServerMessage::Snapshot {
+        seq: 1234,
+        state: Box::new(state),
+    }));
+}
+
+#[test]
+fn server_station_presence() {
+    insta::assert_snapshot!(json(&ServerMessage::StationPresence {
+        station: Station::Kitchen,
+        connected: false,
+    }));
+}
+
+#[test]
+fn server_sold_out() {
+    insta::assert_snapshot!(json(&ServerMessage::SoldOut {
+        article: ArticleId(id(7)),
+        left: Some(0),
+    }));
+}
+
+#[test]
+fn server_update_offered() {
+    insta::assert_snapshot!(json(&ServerMessage::UpdateOffered {
+        app_version: "0.0.2".to_owned(),
+        url: "https://192.0.2.10:7420/app.apk".to_owned(),
+    }));
+}
+
+#[test]
+fn server_error() {
+    insta::assert_snapshot!(json(&ServerMessage::Error {
+        code: ErrorCode::UnsupportedVersion,
+    }));
+}
+
+#[test]
+fn secrets_not_in_debug_output() {
+    let messages = [
+        format!(
+            "{:?}",
+            ClientMessage::StartShift {
+                staff: StaffId(id(3)),
+                pin: Secret::new("s3cr3t"),
+            }
+        ),
+        format!(
+            "{:?}",
+            ClientMessage::Authenticate {
+                credential: Credential::Key {
+                    device: DeviceId(id(2)),
+                    key: Secret::new("s3cr3t"),
+                },
+            }
+        ),
+    ];
+    for output in messages {
+        assert!(!output.contains("s3cr3t"), "{output}");
+    }
+}

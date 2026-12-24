@@ -1,0 +1,12 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ServerMessage::CommandResult\n{\n    id: CommandId(id(1)), outcome: CommandOutcome::Failed\n    { error: ErrorCode::StorageFull, },\n})"
+---
+{
+  "type": "command_result",
+  "id": "00000000-0000-0000-0000-000000000001",
+  "outcome": {
+    "type": "failed",
+    "error": "storage_full"
+  }
+}

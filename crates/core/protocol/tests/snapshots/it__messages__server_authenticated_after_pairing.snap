@@ -1,0 +1,10 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ServerMessage::Authenticated\n{\n    device: DeviceId(id(2)), role: Role::Waiter, key:\n    Some(Secret::new(\"invented-key\")),\n})"
+---
+{
+  "type": "authenticated",
+  "device": "00000000-0000-0000-0000-000000000002",
+  "role": "Waiter",
+  "key": "invented-key"
+}

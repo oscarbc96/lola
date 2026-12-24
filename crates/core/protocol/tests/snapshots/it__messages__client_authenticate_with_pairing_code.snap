@@ -1,0 +1,12 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ClientMessage::Authenticate\n{\n    credential: Credential::Pairing\n    { code: Secret::new(\"12345678\"), name: \"Phone 1\".to_owned(), },\n})"
+---
+{
+  "type": "authenticate",
+  "credential": {
+    "type": "pairing",
+    "code": "12345678",
+    "name": "Phone 1"
+  }
+}

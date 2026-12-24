@@ -1,0 +1,8 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ClientMessage::EventsFrom { seq: None })"
+---
+{
+  "type": "events_from",
+  "seq": null
+}

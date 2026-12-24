@@ -1,0 +1,9 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ServerMessage::SoldOut { article: ArticleId(id(7)), left: Some(0), })"
+---
+{
+  "type": "sold_out",
+  "article": "00000000-0000-0000-0000-000000000007",
+  "left": 0
+}

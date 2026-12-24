@@ -1,0 +1,10 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ServerMessage::Authenticated\n{ device: DeviceId(id(2)), role: Role::Kitchen, key: None, })"
+---
+{
+  "type": "authenticated",
+  "device": "00000000-0000-0000-0000-000000000002",
+  "role": "Kitchen",
+  "key": null
+}

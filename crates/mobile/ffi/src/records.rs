@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::{Allergen, Course, MenuCourse, Presence, Station, TableKind};
 
 /// An id that is not a UUID: nothing has it.
-pub(crate) struct BadId;
+pub struct BadId;
 
 pub(crate) fn uuid(text: &str) -> Result<Uuid, BadId> {
     Uuid::parse_str(text).map_err(|_| BadId)

@@ -222,7 +222,6 @@ impl LolaCore {
     }
 
     /// A new identifier, for what administration creates.
-    #[expect(clippy::unused_self, reason = "the bridge exports methods of the core")]
     pub fn new_id(&self) -> String {
         text(client::new_id())
     }

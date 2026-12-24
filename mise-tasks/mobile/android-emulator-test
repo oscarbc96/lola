@@ -1,0 +1,61 @@
+#!/bin/sh
+#MISE description="Run the Compose tests on a running emulator against a demo server"
+# Needs: the debug and androidTest APKs built, an emulator up, and the demo
+# house (`cargo build -p client --example demo_house`).
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+cargo_out=${CARGO_TARGET_DIR:-target}
+package=io.github.oscarbc96.lola
+apks=apps/android/app/build/outputs/apk
+shots=${LOLA_SCREENSHOTS:-target/screenshots}
+work=$(mktemp -d)
+server=
+
+stop_server() {
+  if [ -n "$server" ]; then
+    kill "$server" 2>/dev/null || true
+    wait "$server" 2>/dev/null || true
+    server=
+  fi
+}
+
+# Whatever happens, keep the screenshots and the logs.
+finish() {
+  stop_server
+  mkdir -p "$shots"
+  adb exec-out run-as "$package" tar -C files -c screenshots 2>/dev/null |
+    tar -C "$shots" -x 2>/dev/null || true
+  adb logcat -d >"$shots/logcat.txt" 2>/dev/null || true
+  cp "$work/server.log" "$shots/server.log" 2>/dev/null || true
+  rm -rf "$work"
+}
+trap finish EXIT
+
+"$cargo_out/debug/examples/demo_house" "$work/data" 7420 "$work/code" \
+  >"$work/server.log" 2>&1 &
+server=$!
+waited=0
+while [ ! -s "$work/code" ]; do
+  kill -0 "$server" 2>/dev/null && [ "$waited" -lt 120 ] || {
+    echo "the demo server did not start:" >&2
+    cat "$work/server.log" >&2
+    exit 1
+  }
+  sleep 1
+  waited=$((waited + 1))
+done
+
+adb install -r "$apks/debug/app-debug.apk"
+adb install -r "$apks/androidTest/debug/app-debug-androidTest.apk"
+
+# `am instrument` exits with 0 even when a test fails: read what it says.
+instrument() {
+  adb shell am instrument -w "$@" "$package.test/androidx.test.runner.AndroidJUnitRunner" |
+    tee "$work/result"
+  grep -q '^OK (' "$work/result"
+}
+
+instrument -e class "$package.PairAndSeeTablesTest" -e lolaCode "$(cat "$work/code")"
+stop_server
+adb shell am force-stop "$package"
+instrument -e class "$package.ReopenWithoutServerTest"

@@ -6,3 +6,4 @@ mod send_state;
 mod speed;
 mod support;
 mod sync;
+mod typed;

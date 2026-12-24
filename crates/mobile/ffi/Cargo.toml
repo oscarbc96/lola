@@ -30,9 +30,16 @@ name = "it"
 path = "tests/it.rs"
 
 [dependencies]
+client.path = "../../core/client"
+domain.path = "../../core/domain"
+fixed_decimal.workspace = true
 i18n.path = "../../core/i18n"
+protocol.path = "../../core/protocol"
+uuid.workspace = true
 thiserror.workspace = true
 uniffi.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+server = { path = "../../../apps/server" }
+tokio.workspace = true

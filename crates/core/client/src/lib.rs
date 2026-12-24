@@ -85,6 +85,11 @@ impl Default for Options {
     }
 }
 
+/// A new identifier made on this device, for what administration creates.
+pub fn new_id() -> uuid::Uuid {
+    ids::new_uuid(system_time())
+}
+
 fn system_time() -> Timestamp {
     let since = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -180,6 +185,8 @@ pub struct Session {
     pub last_error: Option<RequestError>,
     /// The last pairing code administration asked for.
     pub pairing: Option<PairingCode>,
+    /// Until when that code is good.
+    pub pairing_expires: Option<Timestamp>,
     pub devices: Vec<DeviceStatus>,
     /// A newer app the server offers: version and address.
     pub update: Option<(String, String)>,
@@ -557,6 +564,23 @@ impl Client {
     /// Links the device with the text of a pairing QR. Needs the server.
     pub fn pair(&self, qr: &str, name: &str) -> Result<(), PairError> {
         let code = PairingCode::from_qr(qr).map_err(|_| PairError::BadCode)?;
+        self.pair_with(&code, name)
+    }
+
+    /// Links the device with an address and a code typed by hand. There is no
+    /// fingerprint to compare, so the certificate of this first contact is the
+    /// one kept.
+    pub fn pair_typed(&self, address: &str, code: &Secret, name: &str) -> Result<(), PairError> {
+        let fingerprint = sync::first_fingerprint(address).map_err(|_| PairError::Unreachable)?;
+        let code = PairingCode {
+            wifi_name: String::new(),
+            wifi_password: Secret::new(""),
+            server: address.to_owned(),
+            fingerprint,
+            code: code.clone(),
+            // The server says the role of the code.
+            role: Role::Waiter,
+        };
         self.pair_with(&code, name)
     }
 

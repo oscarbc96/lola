@@ -166,6 +166,10 @@ class StationTest {
         wait(hasTestTag("restock-$CROQUETTES"))
         tap(hasTestTag("restock-$CROQUETTES"))
         eventually("back again") { availability(CROQUETTES) is Availability.Available }
+
+        // Three steaks would run out under the tests that follow.
+        tap(hasTestTag("restock-$STEAK"))
+        eventually("steak back") { availability(STEAK) == Availability.Available }
     }
 
     @Test

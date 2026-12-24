@@ -172,6 +172,16 @@ shift-channel = Shift on
 shift-on = Shift of { $name }
 ready-title = Ready to serve
 ready-line = { $name }, table { $table }
+# unused-ok: update-notice update-install update-downloading update-failed
+# unused-ok: update-storage update-permission update-permission-open update-later
+update-notice = A new version is available
+update-install = Update
+update-downloading = Downloading…
+update-failed = Could not download it. Try again.
+update-storage = Could not save it. Free some space on the phone.
+update-permission = To update, Android has to let Lola install apps. Turn it on in the settings and come back: Android will ask you to confirm.
+update-permission-open = Open settings
+update-later = Not now
 
 # Administration on Android.
 # unused-ok: nav-role admin-nav-articles admin-nav-menu admin-nav-staff admin-nav-devices

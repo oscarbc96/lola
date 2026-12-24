@@ -1,12 +1,62 @@
 #!/bin/sh
 #MISE description="Install the Android platform, build-tools and NDK with the mise SDK"
+# Skips what is already installed. A download that fails or hangs is retried:
+# each try is limited to LOLA_SDK_TIMEOUT seconds (where `timeout` exists).
 set -eu
 : "${ANDROID_NDK_VERSION:?set in mise.toml [env]}"
 : "${ANDROID_PLATFORM:?set in mise.toml [env]}"
 : "${ANDROID_BUILD_TOOLS:?set in mise.toml [env]}"
+sdk=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}
+: "${sdk:?ANDROID_HOME is not set}"
 ndk=$ANDROID_NDK_VERSION
-platform=$ANDROID_PLATFORM
-build_tools=$ANDROID_BUILD_TOOLS
-# cmdline-tools 24 removed `--licenses`; older SDKs still need it accepted.
-sdkmanager --licenses >/dev/null 2>&1 || true
-sdkmanager "platform-tools" "platforms;${platform}" "build-tools;${build_tools}" "ndk;${ndk}"
+limit=${LOLA_SDK_TIMEOUT:-300}
+tries=3
+
+# Every installed SDK package has a source.properties file.
+missing() {
+  for package in "platform-tools" "platforms;${ANDROID_PLATFORM}" \
+    "build-tools;${ANDROID_BUILD_TOOLS}" "ndk;${ndk}"; do
+    dir=$(printf '%s' "$package" | tr ';' '/')
+    [ -f "$sdk/$dir/source.properties" ] || printf '%s ' "$package"
+  done
+}
+
+# macOS has no `timeout`; coreutils installs it as `gtimeout`.
+timer=$(command -v timeout || command -v gtimeout || true)
+limited() {
+  if [ -n "$timer" ]; then
+    "$timer" -k 10 "$limit" "$@"
+  else
+    "$@"
+  fi
+}
+
+wanted=$(missing)
+if [ -z "$wanted" ]; then
+  echo "Android SDK: everything is already installed in $sdk"
+  exit 0
+fi
+
+try=1
+while :; do
+  echo "Android SDK: installing ${wanted}(try $try of $tries)"
+  # cmdline-tools 24 removed `--licenses`; older SDKs still need it accepted.
+  limited sdkmanager --licenses >/dev/null 2>&1 || true
+  status=0
+  # shellcheck disable=SC2086 # one argument per package
+  limited sdkmanager $wanted || status=$?
+  wanted=$(missing)
+  if [ "$status" -eq 0 ] && [ -z "$wanted" ]; then
+    exit 0
+  fi
+  echo "Android SDK: try $try failed (sdkmanager exit status $status)" >&2
+  # A half unpacked NDK would be taken as installed.
+  rm -rf "${sdk:?}/ndk/$ndk"
+  wanted=$(missing)
+  if [ "$try" -ge "$tries" ]; then
+    echo "error: Android SDK install failed after $tries tries; still missing: ${wanted:-nothing, but sdkmanager failed}" >&2
+    exit 1
+  fi
+  try=$((try + 1))
+  sleep 10
+done

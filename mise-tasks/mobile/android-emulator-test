@@ -62,6 +62,7 @@ instrument -e class "$package.ServerQrTest" \
 instrument -e class "$package.PairAndSeeTablesTest" -e lolaCode "$(cat "$work/code")"
 instrument -e class "$package.AdminCartaTest"
 instrument -e class "$package.ReadyInBackgroundTest"
+instrument -e class "$package.UpdateNoticeTest"
 stop_server
 adb shell am force-stop "$package"
 instrument -e class "$package.ReopenWithoutServerTest"

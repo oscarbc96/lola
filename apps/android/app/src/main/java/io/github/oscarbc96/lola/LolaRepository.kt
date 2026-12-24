@@ -9,10 +9,12 @@ import io.github.oscarbc96.lola.core.CoreListener
 import io.github.oscarbc96.lola.core.DailyMenu
 import io.github.oscarbc96.lola.core.Device
 import io.github.oscarbc96.lola.core.DraftView
+import io.github.oscarbc96.lola.core.ErrorCode
 import io.github.oscarbc96.lola.core.LinkedServer
 import io.github.oscarbc96.lola.core.LolaCore
 import io.github.oscarbc96.lola.core.MenuView
 import io.github.oscarbc96.lola.core.Refusal
+import io.github.oscarbc96.lola.core.RequestError
 import io.github.oscarbc96.lola.core.ReviewView
 import io.github.oscarbc96.lola.core.ScannedCode
 import io.github.oscarbc96.lola.core.ServeView
@@ -37,6 +39,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+
+/** Why something was not done, in words; `reason` when the server says no. */
+internal data class Refused(val message: String, val reason: ErrorCode? = null)
 
 /**
  * The core as flows: every view is read again after a change. A flow holds
@@ -88,12 +93,17 @@ class LolaRepository(
      * Does what only the server answers and waits for it. Gives back why not,
      * in words, or `null` when it is done. Never log the action: it may hold a PIN.
      */
-    suspend fun ask(action: Action): String? = withContext(Dispatchers.IO) {
+    suspend fun ask(action: Action): String? = request(action)?.message
+
+    /** [ask], with the reason of the server too. */
+    internal suspend fun request(action: Action): Refused? = withContext(Dispatchers.IO) {
         val before = core.session().answers
         when (val result = core.act(action)) {
-            is ActResult.Refused -> text(refusalText(result.refusal))
+            is ActResult.Refused -> Refused(text(refusalText(result.refusal)))
             is ActResult.Requested ->
-                changes.map { core.session() }.first { it.answers > before }.error?.message
+                changes.map { core.session() }.first { it.answers > before }.error?.let {
+                    Refused(it.message, (it.error as? RequestError.Server)?.reason)
+                }
 
             else -> null
         }

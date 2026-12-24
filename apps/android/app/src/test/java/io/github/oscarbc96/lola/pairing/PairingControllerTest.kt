@@ -5,7 +5,14 @@ import io.github.oscarbc96.lola.core.PairingException
 import io.github.oscarbc96.lola.network.LocalNetworkGate
 import io.github.oscarbc96.lola.network.PermissionMemory
 import io.github.oscarbc96.lola.network.WifiAnswer
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -25,8 +32,15 @@ class PairingControllerTest {
 
         override suspend fun pairTyped(address: String, code: String) = answer("$address $code")
 
-        private fun answer(what: String) {
+        /** The next call hangs until this is completed; like the real one, it cannot be cancelled. */
+        var hanging: CompletableDeferred<Unit>? = null
+
+        private suspend fun answer(what: String) {
             asked += what
+            hanging?.let {
+                hanging = null
+                withContext(NonCancellable) { it.await() }
+            }
             failures.removeFirstOrNull()?.let { throw it }
         }
     }
@@ -139,6 +153,70 @@ class PairingControllerTest {
         pairing.wifiAnswered(WifiAnswer.JOINED)
         assertEquals(PairingStep.LINKED, step)
         assertEquals(3, link.asked.size)
+    }
+
+    /** Scans a code without wifi and leaves while the server does not answer. */
+    private suspend fun CoroutineScope.leaveWhileLinking(leave: () -> Unit): CompletableDeferred<Unit> {
+        val server = CompletableDeferred<Unit>()
+        link.wifi = WifiOffer("", "")
+        link.hanging = server
+        launch { pairing.scanned(QR) }
+        repeat(5) { yield() }
+        assertEquals(PairingStep.LINKING, step)
+        assertEquals(listOf("scanned"), link.asked)
+        leave()
+        return server
+    }
+
+    @Test
+    fun aFailureAfterLeavingDoesNotCloseTheCodeScreen() = runBlocking {
+        repeat(5) { link.failures += PairingException.Unreachable() }
+        coroutineScope {
+            val server = leaveWhileLinking {
+                pairing.scanInstead()
+                pairing.typeInstead()
+            }
+            server.complete(Unit)
+        }
+        assertEquals(PairingState(PairingStep.CODE), pairing.state.value)
+        assertEquals("it stops trying", listOf("scanned"), link.asked)
+    }
+
+    @Test
+    fun aSuccessAfterLeavingDoesNotCloseTheCodeScreen() = runBlocking {
+        coroutineScope { leaveWhileLinking { pairing.typeInstead() }.complete(Unit) }
+        assertEquals(PairingState(PairingStep.CODE), pairing.state.value)
+    }
+
+    @Test
+    fun aCodeTypedAfterLeavingIsTheOnlyAttempt() = runBlocking {
+        link.failures += PairingException.Unreachable()
+        coroutineScope {
+            val server = leaveWhileLinking { pairing.typeInstead() }
+            launch { pairing.typed("192.0.2.7:7420", "12345678") }
+            repeat(5) { yield() }
+            assertEquals(PairingStep.LINKING, step)
+            assertEquals("not beside the first", listOf("scanned"), link.asked)
+            server.complete(Unit)
+        }
+        assertEquals(PairingState(PairingStep.LINKED), pairing.state.value)
+        assertEquals(listOf("scanned", "192.0.2.7:7420 12345678"), link.asked)
+    }
+
+    @Test
+    fun leavingWhileTheWifiComesUpStopsThere() = runBlocking {
+        val wifi = CompletableDeferred<Unit>()
+        val slow = PairingController(link, LocalNetworkGate(memory), wifiReady = { wifi.await() }, pause = {})
+        coroutineScope {
+            slow.scanned(QR)
+            launch { slow.wifiAnswered(WifiAnswer.JOINED) }
+            repeat(5) { yield() }
+            assertEquals(PairingStep.LINKING, slow.state.value.step)
+            slow.typeInstead()
+            wifi.complete(Unit)
+        }
+        assertEquals(PairingState(PairingStep.CODE), slow.state.value)
+        assertEquals(emptyList<String>(), link.asked)
     }
 
     @Test

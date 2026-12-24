@@ -28,6 +28,7 @@ import io.github.oscarbc96.lola.core.Table
 import io.github.oscarbc96.lola.core.TableView
 import io.github.oscarbc96.lola.core.TablesView
 import io.github.oscarbc96.lola.core.Topic
+import io.github.oscarbc96.lola.core.UpdateDownload
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -150,6 +151,9 @@ class LolaRepository(
 
     /** Tries to connect now instead of waiting. */
     suspend fun reconnect() = withContext(Dispatchers.IO) { core.reconnect() }
+
+    /** The app the server offers, saved whole in the private files. */
+    suspend fun downloadUpdate(): UpdateDownload = withContext(Dispatchers.IO) { core.downloadUpdate() }
 
     /** Throws `PairingException`. */
     suspend fun pair(qr: String, name: String) = withContext(Dispatchers.IO) { core.pair(qr, name) }

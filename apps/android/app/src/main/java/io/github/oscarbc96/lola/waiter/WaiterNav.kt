@@ -26,6 +26,7 @@ internal fun WaiterNav(
     repository: LolaRepository,
     banner: String?,
     who: @Composable () -> Unit = {},
+    frame: @Composable (onList: Boolean, content: @Composable () -> Unit) -> Unit = { _, content -> content() },
 ) {
     var table by rememberSaveable { mutableStateOf<String?>(null) }
     var step by rememberSaveable { mutableStateOf(Step.ORDER) }
@@ -50,45 +51,47 @@ internal fun WaiterNav(
     val actThenLeave = { action: Action -> actThen(action) { table = null } }
     val told = refused ?: banner
     val open = table
-    if (open == null) {
-        TablesScreen(repository, banner, who) { tile ->
-            table = tile.id
-            step = if (tile.sitting == null) Step.ORDER else Step.TABLE
-            fromTable = tile.sitting != null
-            tab = null
+    frame(open == null) {
+        if (open == null) {
+            TablesScreen(repository, banner, who) { tile ->
+                table = tile.id
+                step = if (tile.sitting == null) Step.ORDER else Step.TABLE
+                fromTable = tile.sitting != null
+                tab = null
+            }
+            return@frame
         }
-        return
-    }
-    val back: () -> Unit = {
-        when {
-            step == Step.REVIEW -> step = Step.ORDER
-            step == Step.ORDER && fromTable -> step = Step.TABLE
-            else -> table = null
+        val back: () -> Unit = {
+            when {
+                step == Step.REVIEW -> step = Step.ORDER
+                step == Step.ORDER && fromTable -> step = Step.TABLE
+                else -> table = null
+            }
         }
-    }
-    BackHandler { back() }
-    when (step) {
-        Step.TABLE -> TableScreen(
-            repository,
-            open,
-            told,
-            onBack = back,
-            onOrder = { step = Step.ORDER },
-            onMove = actThenLeave,
-            onRepeat = { actThen(Action.RepeatRound(open)) {} },
-        )
+        BackHandler { back() }
+        when (step) {
+            Step.TABLE -> TableScreen(
+                repository,
+                open,
+                told,
+                onBack = back,
+                onOrder = { step = Step.ORDER },
+                onMove = actThenLeave,
+                onRepeat = { actThen(Action.RepeatRound(open)) {} },
+            )
 
-        Step.ORDER -> OrderScreen(
-            repository,
-            open,
-            told,
-            tab = tab,
-            onTab = { tab = it },
-            onBack = back,
-            onReview = { step = Step.REVIEW },
-            onSend = actThenLeave,
-        )
+            Step.ORDER -> OrderScreen(
+                repository,
+                open,
+                told,
+                tab = tab,
+                onTab = { tab = it },
+                onBack = back,
+                onReview = { step = Step.REVIEW },
+                onSend = actThenLeave,
+            )
 
-        Step.REVIEW -> ReviewScreen(repository, open, told, onBack = back, onSend = actThenLeave)
+            Step.REVIEW -> ReviewScreen(repository, open, told, onBack = back, onSend = actThenLeave)
+        }
     }
 }

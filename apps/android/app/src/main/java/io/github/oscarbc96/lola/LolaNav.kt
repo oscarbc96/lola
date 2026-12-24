@@ -2,7 +2,6 @@ package io.github.oscarbc96.lola
 
 import android.Manifest
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.runtime.Composable
@@ -29,6 +28,7 @@ import io.github.oscarbc96.lola.pairing.has
 import io.github.oscarbc96.lola.shift.ShiftService
 import io.github.oscarbc96.lola.shift.shiftOn
 import io.github.oscarbc96.lola.ui.collectOnMain
+import io.github.oscarbc96.lola.update.WithUpdate
 import io.github.oscarbc96.lola.waiter.WaiterNav
 
 /** What is open over the start screen of the role. */
@@ -80,7 +80,9 @@ private fun StartScreen(
     onWaiter: () -> Unit,
 ) {
     when (connection.role) {
-        Role.ADMIN -> LinkDeviceScreen(repository, connection, onRoles)
+        Role.ADMIN -> WithUpdate(repository, connection) {
+            LinkDeviceScreen(repository, connection, onRoles)
+        }
         Role.WAITER -> Tables(repository, connection, onWaiter)
         // They have no screen of their own yet.
         Role.KITCHEN, Role.BAR, null -> Tables(repository, connection, onRoles)
@@ -90,7 +92,13 @@ private fun StartScreen(
 @Composable
 private fun Tables(repository: LolaRepository, connection: ConnectionView, onWho: () -> Unit) {
     val name = connection.staffName ?: repository.text("role-title")
-    WaiterNav(repository, connection.banner, who = { WhoButton(repository, name, onWho) })
+    WaiterNav(
+        repository,
+        connection.banner,
+        who = { WhoButton(repository, name, onWho) },
+        // The notice of a newer app shows on the list only, never while an order is taken.
+        frame = { onList, content -> WithUpdate(repository, connection, shown = onList, content) },
+    )
 }
 
 /** The service of the shift starts while the app is in front; it ends on its own. */

@@ -27,7 +27,11 @@ class LolaApplication : Application() {
         scope.async(Dispatchers.IO) {
             runCatching {
                 val keychain = KeystoreKeychain(File(filesDir, "keys"), AesGcmCipher.androidKeystore())
-                val core = LolaCore.withVault(filesDir.absolutePath, KeystoreVault(keychain))
+                val core = LolaCore.withVault(
+                    filesDir.absolutePath,
+                    KeystoreVault(keychain),
+                    packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
+                )
                 val repository = LolaRepository(core, scope)
                 Opened(repository, HouseNetwork(this@LolaApplication, repository, scope).apply { start() })
             }

@@ -73,6 +73,9 @@ jobs:
           rust-cache-key: ci-${{ runner.os }}
       - name: Test
         run: mise run test
+        env:
+          # Every failing test, not only the first.
+          NEXTEST_PROFILE: ci
 
   deny:
     name: deny

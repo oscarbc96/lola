@@ -7,6 +7,7 @@ expression: "json(&ServerMessage::Snapshot { seq: 1234, state: Box::new(state), 
   "seq": 1234,
   "state": {
     "articles": {},
+    "menus": {},
     "tables": {
       "00000000-0000-0000-0000-000000000006": {
         "id": "00000000-0000-0000-0000-000000000006",

@@ -1,0 +1,10 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ServerMessage::Hello\n{\n    protocol: PROTOCOL_VERSION, server_version: \"0.0.1\".to_owned(),\n    server_time: Timestamp(1_800_000_600_000),\n})"
+---
+{
+  "type": "hello",
+  "protocol": 1,
+  "server_version": "0.0.1",
+  "server_time": 1800000600000
+}

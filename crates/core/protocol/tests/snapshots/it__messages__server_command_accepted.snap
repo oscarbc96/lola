@@ -1,0 +1,12 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ServerMessage::CommandResult\n{ id: CommandId(id(1)), outcome: CommandOutcome::Accepted { seq: 1235 }, })"
+---
+{
+  "type": "command_result",
+  "id": "00000000-0000-0000-0000-000000000001",
+  "outcome": {
+    "type": "accepted",
+    "seq": 1235
+  }
+}

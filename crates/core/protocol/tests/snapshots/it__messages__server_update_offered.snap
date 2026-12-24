@@ -1,0 +1,9 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ServerMessage::UpdateOffered\n{\n    app_version: \"0.0.2\".to_owned(), url:\n    \"https://192.0.2.10:7420/app.apk\".to_owned(),\n})"
+---
+{
+  "type": "update_offered",
+  "app_version": "0.0.2",
+  "url": "https://192.0.2.10:7420/app.apk"
+}

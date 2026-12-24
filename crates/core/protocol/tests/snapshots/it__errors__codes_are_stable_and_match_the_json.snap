@@ -1,0 +1,16 @@
+---
+source: crates/core/protocol/tests/errors.rs
+expression: "lines.join(\"\\n\")"
+---
+unsupported_version
+bad_frame
+not_authenticated
+bad_credentials
+bad_pairing_code
+unlinked
+wrong_pin
+too_many_attempts
+no_shift
+forbidden
+storage_full
+internal

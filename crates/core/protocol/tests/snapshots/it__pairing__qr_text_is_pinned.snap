@@ -1,0 +1,5 @@
+---
+source: crates/core/protocol/tests/pairing.rs
+expression: "pairing(\"Racó; \\\"1\\\" 🍷\").to_qr()"
+---
+lola:1:{"wifi_name":"Racó; \"1\" 🍷","wifi_password":"example wifi password","server":"192.0.2.10:7420","fingerprint":"abababababababababababababababababababababababababababababababab","code":"12345678","role":"Waiter"}

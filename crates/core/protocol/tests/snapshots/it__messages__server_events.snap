@@ -1,0 +1,20 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ServerMessage::Events\n{ events: vec![NumberedEvent { seq: 1235, event: opened(), }], })"
+---
+{
+  "type": "events",
+  "events": [
+    {
+      "seq": 1235,
+      "event": {
+        "SittingOpened": {
+          "sitting": "00000000-0000-0000-0000-000000000004",
+          "table": "00000000-0000-0000-0000-000000000006",
+          "device": "00000000-0000-0000-0000-000000000002",
+          "at": 1800000000000
+        }
+      }
+    }
+  ]
+}

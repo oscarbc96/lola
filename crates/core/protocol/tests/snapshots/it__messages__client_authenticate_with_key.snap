@@ -1,0 +1,12 @@
+---
+source: crates/core/protocol/tests/messages.rs
+expression: "json(&ClientMessage::Authenticate\n{\n    credential: Credential::Key\n    { device: DeviceId(id(2)), key: Secret::new(\"invented-key\"), },\n})"
+---
+{
+  "type": "authenticate",
+  "credential": {
+    "type": "key",
+    "device": "00000000-0000-0000-0000-000000000002",
+    "key": "invented-key"
+  }
+}

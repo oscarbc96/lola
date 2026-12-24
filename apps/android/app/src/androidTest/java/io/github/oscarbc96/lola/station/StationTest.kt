@@ -144,6 +144,18 @@ class StationTest {
     }
 
     @Test
+    fun theRoleCanBeChangedFromTheStation() {
+        open(Role.KITCHEN)
+        wait(hasTestTag("open-roles"))
+        compose.screenshot("25-station-change-role")
+        compose.onNodeWithTag("open-roles").performClick()
+        compose.waitForIdle()
+        wait(hasTestTag("role-BAR"))
+        tap(hasTestTag("back"))
+        wait(hasTestTag("station-screen"))
+    }
+
+    @Test
     fun theScreenStaysOn() {
         open(Role.KITCHEN)
         fun View.keepsOn(): Boolean =

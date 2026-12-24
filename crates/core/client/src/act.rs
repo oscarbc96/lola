@@ -325,9 +325,10 @@ fn charge(inner: &mut Inner, sitting: SittingId, now: Timestamp) -> ActResult {
     let mut payment = None;
     if bill(&inner.state, sitting).due.0 > 0 {
         let paid = |inner: &Inner| -> Vec<PaymentId> {
-            inner.state.sitting(sitting).map_or_else(Vec::new, |found| {
-                found.payments.iter().map(|payment| payment.id).collect()
-            })
+            inner
+                .state
+                .sitting(sitting)
+                .map_or_else(Vec::new, |found| found.payments.keys().copied().collect())
         };
         let before = paid(inner);
         let all = Action::Pay {

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -62,7 +63,7 @@ internal fun TableScreen(
             Choice(
                 repository.text("add"),
                 onOrder,
-                Modifier.fillMaxWidth().padding(12.dp).testTag("table-add"),
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp).testTag("table-add"),
                 primary = true,
                 height = 60,
             )

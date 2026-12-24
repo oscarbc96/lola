@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -93,7 +94,7 @@ internal fun OrderScreen(
         Scaffold(
             Modifier.imePadding(),
             bottomBar = {
-                Column {
+                Column(Modifier.navigationBarsPadding()) {
                     if (!searching) {
                         Tabs(repository, tabs, current, onTab)
                     }

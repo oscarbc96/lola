@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,7 +58,7 @@ internal fun ReviewScreen(
                     review?.let { repository.money(it.total) },
                 ).joinToString(" · "),
                 { onSend(Action.SendDraft(table, Release.FIRST)) },
-                Modifier.fillMaxWidth().padding(12.dp).testTag("send"),
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp).testTag("send"),
                 enabled = review?.canSend == true,
                 primary = true,
                 height = 60,

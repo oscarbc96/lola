@@ -2,7 +2,7 @@ package io.github.oscarbc96.lola.station
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -32,9 +32,11 @@ class BarWithoutTableTest {
     private fun openAndClose() {
         compose.waitUntilAtLeastOneExists(hasTestTag("bar-order-open"), 60_000)
         compose.onNodeWithTag("bar-order-open").performScrollTo().performClick()
+        compose.waitForIdle()
         compose.waitUntilAtLeastOneExists(hasTestTag("bar-no-table"), 60_000)
         compose.screenshot("24-bar-no-table")
         compose.onNodeWithTag("bar-close").performClick()
+        compose.waitForIdle()
         compose.waitUntilAtLeastOneExists(hasTestTag("bar-order-open"), 60_000)
     }
 }

@@ -12,7 +12,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -52,8 +52,15 @@ class StationTest {
         wait(hasTestTag("station-screen"))
     }
 
-    private fun tap(matcher: SemanticsMatcher) =
+    private fun tap(matcher: SemanticsMatcher) {
         compose.onNode(matcher).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    /** Waiting through the rule keeps the screen's coroutines running. */
+    private fun eventually(what: String, check: () -> Boolean) =
+        compose.waitUntil(what, 60_000, check)
+        compose.waitForIdle()
 
     private fun ticket(table: String) = hasTestTag("ticket-$table")
 
@@ -160,11 +167,13 @@ class StationTest {
         wait(hasTestTag("sold-out-confirm"))
         compose.screenshot("14-sold-out-confirm")
         compose.onNodeWithTag("sold-out-gone").performClick()
+        compose.waitForIdle()
         eventually("the waiter sees it") { availability(CROQUETTES) is Availability.SoldOut }
 
         tap(hasTestTag("article-$STEAK"))
         wait(hasTestTag("sold-out-confirm"))
         compose.onNodeWithTag("left-3").performClick()
+        compose.waitForIdle()
         eventually("three left") { availability(STEAK) == Availability.Left(3u) }
 
         tap(hasTestTag("sold-out-done"))
@@ -193,6 +202,7 @@ class StationTest {
         // A drink not taken to the table yet asks first.
         wait(hasTestTag("pending-confirm"))
         compose.onNodeWithTag("pending-confirm").performClick()
+        compose.waitForIdle()
         eventually("closed") { Devices.waiter.table(id(11))!!.sitting == null }
         gone(hasTestTag("pending-11"))
     }
@@ -207,6 +217,7 @@ class StationTest {
         wait(hasTestTag("bar-draft-line"))
         compose.screenshot("16-bar-order")
         compose.onNodeWithTag("bar-order-send").performClick()
+        compose.waitForIdle()
         eventually("ordered") { state(BAR_TABLE, "Canya") == UnitState.TO_PREPARE }
         wait(ticket("Barra"))
         compose.onAllNodesWithTag("line")
@@ -231,6 +242,7 @@ class StationTest {
         tap(hasTestTag("pending-close"))
         wait(hasTestTag("pending-confirm"))
         compose.onNodeWithTag("pending-confirm").performClick()
+        compose.waitForIdle()
         eventually("closed") { Devices.waiter.table(id(12))!!.sitting == null }
         wait(hasTestTag("pending-undo"))
         compose.onNodeWithTag("pending-undo").performScrollTo()

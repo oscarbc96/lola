@@ -10,7 +10,7 @@ use domain::{
 };
 use uuid::Uuid;
 
-use crate::support::{BEER, House, Phone, STEAK, T1, article, table_named};
+use crate::support::{BEER, House, Phone, STEAK, T1, T2, article, table_named};
 
 const BREAD: ArticleId = ArticleId(Uuid::from_u128(20));
 const ONION: ComponentId = ComponentId(Uuid::from_u128(1));
@@ -230,4 +230,29 @@ fn a_line_is_written_once_more() {
     let unit = admin.look(|look| views::draft(look, T1)).lines[0].unit;
     done(&admin, Action::DraftDuplicate { table: T1, unit });
     assert_eq!(draft_names(&admin), ["Beer", "Beer"]);
+}
+
+#[test]
+fn a_half_written_order_moves_with_its_table() {
+    let house = House::new();
+    let admin = restaurant(&house);
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Inside,
+    ))));
+    add(&admin, BEER);
+    send(&admin);
+    add(&admin, STEAK);
+    let sitting = admin
+        .look(|look| views::table(look, T1))
+        .unwrap()
+        .sitting
+        .unwrap();
+
+    done(&admin, Action::MoveSitting { sitting, table: T2 });
+    admin.idle();
+
+    assert!(draft_names(&admin).is_empty());
+    let moved = admin.look(|look| views::draft(look, T2));
+    assert_eq!(moved.lines.len(), 1);
 }

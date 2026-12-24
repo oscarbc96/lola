@@ -201,13 +201,14 @@ class TakeOrderTest {
         compose.tap("repeat-round")
         compose.awaitCount(hasTestTag("unit-row"), 2)
         compose.tap("edit-round")
-        compose.await(article("Canya") and hasText("2"))
+        compose.await(article("Canya") and hasText("1"))
         compose.tap("back")
 
         compose.tap("move-table", scroll = true)
         compose.tap("move-to-16", scroll = true)
         compose.waitForTables()
-        compose.await(tile("16") and hasText("Ocupada"))
+        // What was half written goes with the people.
+        compose.await(tile("16") and hasText("A mitges"))
         compose.await(tile("15") and hasText("Lliure"))
         compose.openTable("16")
         compose.awaitCount(hasTestTag("unit-row"), 2)

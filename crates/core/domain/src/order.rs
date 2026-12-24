@@ -4,10 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
     Allergen, Article, ArticleId, Audience, Availability, Cents, Command, CommandEnvelope,
-    CommandId, Course, DeviceId, Event, LineItem, March, NewSection, Notice, NoticeId, NoticeKind,
-    OrderLine, Payment, PaymentId, Rejection, Release, SectionId, Sitting, SittingId, SkipReason,
-    SkippedLine, Split, State, Station, TableId, TakenOff, Timestamp, Unit, UnitId, UnitState,
-    bill,
+    CommandId, Course, DailyMenu, DeviceId, Event, InMenu, LineItem, March, NewSection, Notice,
+    NoticeId, NoticeKind, OrderLine, Payment, PaymentId, Rejection, Release, SectionId, Sitting,
+    SittingId, SkipReason, SkippedLine, Split, State, Station, TableId, TakenOff, Timestamp, Unit,
+    UnitId, UnitState, bill,
 };
 
 /// How long a march can be undone.
@@ -101,6 +101,7 @@ pub fn decide(
         }
         Command::UpsertArticle(article) => Ok(vec![Event::ArticleUpserted(article.clone())]),
         Command::RemoveArticle(article) => Ok(vec![Event::ArticleRemoved(*article)]),
+        Command::UpsertDailyMenu(menu) => upsert_menu(menu),
         Command::UpsertTable(table) => Ok(vec![Event::TableUpserted(table.clone())]),
         Command::RemoveTable(table) => {
             if state.occupied.contains_key(table) {
@@ -142,8 +143,8 @@ pub fn decide(
         }
         Command::CloseSitting { sitting } => close(state, now, *sitting),
         Command::ReopenSitting { sitting } => reopen(state, *sitting),
-        Command::SetTableAllergies { .. } | Command::UpsertDailyMenu(_) => {
-            Err(Rejection::Unsupported)
+        Command::SetTableAllergies { sitting, allergies } => {
+            set_allergies(state, cmd, now, *sitting, allergies)
         }
     }
 }
@@ -284,6 +285,70 @@ fn undo_march(
     Ok(events)
 }
 
+fn upsert_menu(menu: &DailyMenu) -> Result<Vec<Event>, Rejection> {
+    let prices = [menu.full, menu.half, menu.extra_dish];
+    let supplements = menu.dishes.iter().map(|dish| dish.supplement);
+    if prices
+        .into_iter()
+        .chain(supplements)
+        .any(|price| price.0 < 0)
+    {
+        return Err(Rejection::NegativePrice(None));
+    }
+    Ok(vec![Event::DailyMenuUpserted(menu.clone())])
+}
+
+/// Replaces the allergies of the table.
+fn set_allergies(
+    state: &State,
+    cmd: &CommandEnvelope,
+    now: Timestamp,
+    sitting: SittingId,
+    allergies: &[Allergen],
+) -> Result<Vec<Event>, Rejection> {
+    let sitting = open_sitting(state, sitting)?;
+    let allergies: BTreeSet<Allergen> = allergies.iter().copied().collect();
+    if allergies == sitting.allergies {
+        return Ok(Vec::new());
+    }
+    let added: Vec<_> = allergies.difference(&sitting.allergies).copied().collect();
+    let mut events = vec![Event::AllergiesSet {
+        sitting: sitting.id,
+        allergies: allergies.into_iter().collect(),
+    }];
+    events.extend(warn_allergies(
+        sitting,
+        &added,
+        &mut Notices::new(cmd, sitting.id, now),
+    ));
+    Ok(events)
+}
+
+/// Tells every station that still has units of the sitting about the new
+/// allergies.
+fn warn_allergies(sitting: &Sitting, added: &[Allergen], notices: &mut Notices) -> Vec<Event> {
+    if added.is_empty() {
+        return Vec::new();
+    }
+    let stations: BTreeSet<Station> = sitting
+        .units
+        .values()
+        .filter(|unit| !matches!(unit.state, UnitState::Served | UnitState::Cancelled))
+        .map(|unit| unit.station)
+        .collect();
+    stations
+        .into_iter()
+        .map(|station| {
+            notices.raise(
+                Audience::Station(station),
+                NoticeKind::AllergiesAdded {
+                    allergies: added.to_vec(),
+                },
+            )
+        })
+        .collect()
+}
+
 /// `None` when the sitting already has it. Only the extra course can be there
 /// several times: any other becomes another name of the one there is.
 fn add_section(sitting: &Sitting, id: SectionId, course: Course) -> Option<Event> {
@@ -383,7 +448,7 @@ fn cancel_unit(
         return Ok(Vec::new());
     }
     check_changeable(sitting, unit)?;
-    check_covered(state, sitting, unit, Cents(0))?;
+    check_covered(sitting, unit.id, |unit| unit.state = UnitState::Cancelled)?;
     Ok(vec![
         Event::UnitCancelled {
             sitting: sitting.id,
@@ -396,16 +461,20 @@ fn cancel_unit(
     ])
 }
 
-/// What is left of the bill has to cover what was charged when a unit starts
-/// to cost `price`: no negative balances.
+/// What has been charged has to stay covered when a unit changes: no negative
+/// balances. The bill is worked out again, as a dish changes the price of its
+/// whole menu.
 fn check_covered(
-    state: &State,
     sitting: &Sitting,
-    unit: &Unit,
-    price: Cents,
+    unit: UnitId,
+    change: impl FnOnce(&mut Unit),
 ) -> Result<(), Rejection> {
-    let less = unit.price.map_or(0, |old| old.0.saturating_sub(price.0));
-    if less > bill(state, sitting.id).due.0 {
+    let mut after = sitting.clone();
+    if let Some(unit) = after.units.get_mut(&unit) {
+        change(unit);
+    }
+    let after = bill::of(&after);
+    if after.total < after.paid {
         return Err(Rejection::UnitPaid);
     }
     Ok(())
@@ -425,7 +494,7 @@ fn set_price(
         return Err(Rejection::UnitCancelled);
     }
     if price.0 < 0 {
-        return Err(Rejection::NegativePrice(unit.id));
+        return Err(Rejection::NegativePrice(Some(unit.id)));
     }
     if unit.price == Some(price) {
         return Ok(Vec::new());
@@ -433,7 +502,7 @@ fn set_price(
     if sitting.is_paid(unit.id) {
         return Err(Rejection::UnitPaid);
     }
-    check_covered(state, sitting, unit, price)?;
+    check_covered(sitting, unit.id, |unit| unit.price = Some(price))?;
     Ok(vec![Event::PriceSet {
         sitting: sitting.id,
         unit: unit.id,
@@ -463,7 +532,7 @@ fn remove_served(
     if sitting.is_paid(unit.id) {
         return Err(Rejection::UnitPaid);
     }
-    check_covered(state, sitting, unit, Cents(0))?;
+    check_covered(sitting, unit.id, |unit| unit.state = UnitState::Cancelled)?;
     Ok(vec![Event::ServedRemoved {
         sitting: sitting.id,
         unit: unit.id,
@@ -656,11 +725,19 @@ impl Order<'_> {
             }
         };
 
-        if self
+        let added: Vec<_> = self
             .allergies
             .iter()
-            .any(|allergy| !sitting.allergies.contains(allergy))
-        {
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .difference(&sitting.allergies)
+            .copied()
+            .collect();
+        // The sitting does not hold the units of this order yet: those leave
+        // with the allergies.
+        let mut notices = Notices::new(cmd, sitting.id, now);
+        let warnings = warn_allergies(&sitting, &added, &mut notices);
+        if !added.is_empty() {
             let mut allergies = sitting.allergies.clone();
             allergies.extend(self.allergies);
             events.push(Event::AllergiesSet {
@@ -675,6 +752,7 @@ impl Order<'_> {
             }
         }
 
+        self.check_groups(&sitting)?;
         let released = self.released(state, &sitting)?;
         let mut stock: BTreeMap<ArticleId, u32> = BTreeMap::new();
         let mut skipped = Vec::new();
@@ -690,6 +768,17 @@ impl Order<'_> {
                     continue;
                 }
             };
+            // A later dish joins its menu at the prices the first one had.
+            if let Some(menu) = &mut unit.menu
+                && let Some(kept) = sitting
+                    .units
+                    .values()
+                    .filter_map(|other| other.menu.as_deref())
+                    .find(|other| other.group == menu.group)
+            {
+                menu.name.clone_from(&kept.name);
+                menu.prices = kept.prices;
+            }
             unit.section = section;
             if section.is_none_or(|section| released.contains(&section)) {
                 unit.state = UnitState::ToPrepare;
@@ -710,7 +799,7 @@ impl Order<'_> {
             });
         }
 
-        let mut notices = Notices::new(cmd, sitting.id, now);
+        events.extend(warnings);
         if let Some(first) = merged_with {
             for device in BTreeSet::from([first, cmd.device]) {
                 events.push(notices.raise(Audience::Device(device), NoticeKind::OrdersMerged));
@@ -747,16 +836,49 @@ impl Order<'_> {
                     }
                     price.as_ref()
                 }
-                LineItem::MenuDish { .. } => return Err(Rejection::Unsupported),
+                LineItem::MenuDish { .. } => None,
             };
             if price.is_some_and(|price| price.0 < 0) {
-                return Err(Rejection::NegativePrice(line.unit));
+                return Err(Rejection::NegativePrice(Some(line.unit)));
             }
             if line.section.is_none() && station(state, line) == Some(Station::Kitchen) {
                 return Err(Rejection::NeedsSection(line.unit));
             }
         }
         Ok(())
+    }
+
+    /// The dishes of a group make one menu, and its identifier belongs to no
+    /// ordinary unit: the bill names a menu by it.
+    fn check_groups(&self, sitting: &Sitting) -> Result<(), Rejection> {
+        let mut groups = BTreeMap::new();
+        let mut ordinary = BTreeSet::new();
+        for unit in sitting.units.values() {
+            match &unit.menu {
+                Some(kept) => {
+                    groups.insert(kept.group, kept.menu);
+                }
+                None => {
+                    ordinary.insert(unit.id);
+                }
+            }
+        }
+        for line in self.lines {
+            match &line.item {
+                LineItem::MenuDish { menu, group, .. } => {
+                    if *groups.entry(*group).or_insert(*menu) != *menu {
+                        return Err(Rejection::BadGroup(*group));
+                    }
+                }
+                LineItem::Article { .. } | LineItem::Special { .. } => {
+                    ordinary.insert(line.unit);
+                }
+            }
+        }
+        match groups.keys().find(|group| ordinary.contains(group)) {
+            Some(group) => Err(Rejection::BadGroup(*group)),
+            None => Ok(()),
+        }
     }
 
     fn target<'s>(
@@ -857,6 +979,7 @@ impl Order<'_> {
             sent_at: Timestamp::default(),
             out_at: None,
             taken_off: None,
+            menu: None,
         };
         Ok(match &line.item {
             LineItem::Article {
@@ -886,7 +1009,39 @@ impl Order<'_> {
                 station: *station,
                 ..unit
             }),
-            LineItem::MenuDish { .. } => return Err(Rejection::Unsupported),
+            LineItem::MenuDish {
+                menu,
+                group,
+                article,
+                choices,
+                removed,
+            } => {
+                // A dish that is no longer on the menu is as gone as its article.
+                let found = state.menus.get(menu).and_then(|menu| {
+                    let dish = menu.dishes.iter().find(|dish| dish.article == *article)?;
+                    Some((menu, dish))
+                });
+                match found {
+                    Some((menu, dish)) => take(state, stock, *article).map(|article| Unit {
+                        article: Some(article.id),
+                        name: article.name.clone(),
+                        price: Some(dish.supplement),
+                        station: article.station,
+                        choices: choices.clone(),
+                        removed: removed.clone(),
+                        menu: Some(Box::new(InMenu {
+                            menu: menu.id,
+                            name: menu.name.clone(),
+                            group: *group,
+                            course: dish.course,
+                            supplement: dish.supplement,
+                            prices: menu.prices(),
+                        })),
+                        ..unit
+                    }),
+                    None => Err(SkipReason::Removed),
+                }
+            }
         })
     }
 }

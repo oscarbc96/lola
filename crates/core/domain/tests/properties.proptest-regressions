@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0f5b9cfe451a7d0d14042f0bb66f5b98c91284e7dc12dd39a257ec526d0dd41e # shrinks to steps = [Run { command: SendOrder { table: TableId(00000000-0000-0000-0000-000000000001), sitting: SittingId(00000000-0000-0000-0000-000000000002), allergies: [], sections: [NewSection { id: SectionId(00000000-0000-0000-0000-000000000001), course: First }, NewSection { id: SectionId(00000000-0000-0000-0000-000000000002), course: Starters }, NewSection { id: SectionId(00000000-0000-0000-0000-000000000003), course: Mains }, NewSection { id: SectionId(00000000-0000-0000-0000-000000000006), course: Desserts }], lines: [OrderLine { unit: UnitId(00000000-0000-0000-0000-00000000001d), item: MenuDish { menu: MenuId(00000000-0000-0000-0000-000000000001), group: UnitId(00000000-0000-0000-0000-00000000001f), article: ArticleId(00000000-0000-0000-0000-000000000001), choices: [], removed: [] }, section: Some(SectionId(00000000-0000-0000-0000-000000000001)), note: "" }], release: First }, delay: 0, other_phone: false }, Pay(SittingId(00000000-0000-0000-0000-000000000002), Equal { parts: 2 }), Run { command: CancelUnit { sitting: SittingId(00000000-0000-0000-0000-000000000002), unit: UnitId(00000000-0000-0000-0000-00000000001d) }, delay: 0, other_phone: false }]

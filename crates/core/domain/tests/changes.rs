@@ -195,13 +195,3 @@ fn unknown_units_are_refused() {
     assert_eq!(try_cancel(&mut house, 99), Rejection::UnknownUnit);
     assert_eq!(house.set(99, UnitState::Ready), Err(Rejection::UnknownUnit));
 }
-
-#[test]
-fn allergen_commands_are_not_supported_yet() {
-    let mut house = two_courses();
-    let command = Command::SetTableAllergies {
-        sitting: S1,
-        allergies: Vec::new(),
-    };
-    assert_eq!(house.refused(command), Rejection::Unsupported);
-}

@@ -5,20 +5,23 @@
 //! same code. There is no network, disk or clock here: the time is an argument
 //! and the identifiers come from the devices.
 
+mod allergen;
 mod bill;
 mod catalog;
 mod command;
 mod event;
 mod ids;
+mod menu;
 mod money;
 mod order;
 mod reject;
 mod state;
 
+pub use allergen::{AllergenInfo, Clash, allergens, clash};
 pub use bill::{Bill, BillLine, Charge, bill};
 pub use catalog::{
-    Allergen, Article, Availability, Component, Course, DailyMenu, MenuCourse, MenuDish, Role,
-    Staff, Station, Table, TableKind, Variation, VariationOption,
+    Allergen, Article, Availability, Component, Course, DailyMenu, MenuCourse, MenuDish,
+    MenuPrices, Presence, Role, Staff, Station, Table, TableKind, Variation, VariationOption,
 };
 pub use command::{
     Command, CommandEnvelope, ItemShare, LineItem, NewSection, OrderLine, Release,
@@ -29,10 +32,11 @@ pub use ids::{
     ArticleId, CommandId, ComponentId, DeviceId, MenuId, PaymentId, SectionId, SittingId, StaffId,
     TableId, Timestamp, UnitId,
 };
+pub use menu::{MenuPick, menu_price};
 pub use money::Cents;
 pub use order::{UNDO_MARCH_MILLIS, decide};
 pub use reject::Rejection;
 pub use state::{
-    Audience, March, Notice, NoticeId, NoticeKind, Payment, Section, Sitting, SkipReason,
+    Audience, InMenu, March, Notice, NoticeId, NoticeKind, Payment, Section, Sitting, SkipReason,
     SkippedLine, State, TakenOff, Unit, UnitState,
 };

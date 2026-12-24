@@ -53,6 +53,7 @@ internal fun TableScreen(
     onBack: () -> Unit,
     onOrder: () -> Unit,
     onMove: (Action) -> Unit,
+    onRepeat: () -> Unit,
 ) {
     val flow = remember(table) { repository.table(table) }
     val view by flow.collectOnMain()
@@ -100,7 +101,7 @@ internal fun TableScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Choice(
                         repository.text("repeat-round"),
-                        { repository.tap(Action.RepeatRound(table)) },
+                        onRepeat,
                         Modifier.weight(1f).testTag("repeat-round"),
                     )
                     Choice(

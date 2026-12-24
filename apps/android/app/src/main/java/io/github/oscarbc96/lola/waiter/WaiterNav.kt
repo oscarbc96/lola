@@ -4,10 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.oscarbc96.lola.LolaRepository
+import io.github.oscarbc96.lola.refusalText
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.waiter.order.OrderScreen
@@ -31,13 +33,22 @@ internal fun WaiterNav(
     var fromTable by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    // Why the last thing asked was not done. It goes with the next step.
+    var refused by remember(table, step) { mutableStateOf<String?>(null) }
     // Waits for the core, never for the network: the next screen shows the change.
-    val actThenLeave = { action: Action ->
+    val actThen = { action: Action, done: () -> Unit ->
         scope.launch {
-            if (repository.act(action) !is ActResult.Refused) table = null
+            val result = repository.act(action)
+            if (result is ActResult.Refused) {
+                refused = repository.text(refusalText(result.refusal))
+            } else {
+                done()
+            }
         }
         Unit
     }
+    val actThenLeave = { action: Action -> actThen(action) { table = null } }
+    val told = refused ?: banner
     val open = table
     if (open == null) {
         TablesScreen(repository, banner, who) { tile ->
@@ -60,16 +71,17 @@ internal fun WaiterNav(
         Step.TABLE -> TableScreen(
             repository,
             open,
-            banner,
+            told,
             onBack = back,
             onOrder = { step = Step.ORDER },
             onMove = actThenLeave,
+            onRepeat = { actThen(Action.RepeatRound(open)) {} },
         )
 
         Step.ORDER -> OrderScreen(
             repository,
             open,
-            banner,
+            told,
             tab = tab,
             onTab = { tab = it },
             onBack = back,
@@ -77,6 +89,6 @@ internal fun WaiterNav(
             onSend = actThenLeave,
         )
 
-        Step.REVIEW -> ReviewScreen(repository, open, banner, onBack = back, onSend = actThenLeave)
+        Step.REVIEW -> ReviewScreen(repository, open, told, onBack = back, onSend = actThenLeave)
     }
 }

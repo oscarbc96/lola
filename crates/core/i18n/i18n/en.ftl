@@ -19,7 +19,7 @@ time-days-ago =
 
 # unused-ok: money table-free table-busy table-draft table-ready
 # unused-ok: table-sending table-unsent banner-offline banner-wrong-server banner-unlinked
-# unused-ok: banner-kitchen banner-bar tables-title table-title zone-inside
+# unused-ok: banner-kitchen banner-bar banner-refused tables-title table-title zone-inside
 # unused-ok: zone-terrace zone-bar zone-free section-now course-first
 # unused-ok: course-starters course-mains course-extra course-desserts table-empty
 # unused-ok: order-unsent back undo loading
@@ -56,6 +56,7 @@ banner-wrong-server = This is not the linked server.
 banner-unlinked = Administration unlinked this device.
 banner-kitchen = The kitchen is not connected: tell them in person.
 banner-bar = The bar is not connected: tell them in person.
+banner-refused = Table { $name }: the order was refused. It was not sent, check it.
 tables-title = Tables
 table-title = Table { $name }
 zone-inside = Inside

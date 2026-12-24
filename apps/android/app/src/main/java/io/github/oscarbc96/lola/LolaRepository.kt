@@ -181,8 +181,9 @@ class LolaRepository(
             .stateIn(scope, SharingStarted.WhileSubscribed(), null)
 }
 
-private fun refusalText(refusal: Refusal): String = when (refusal) {
+internal fun refusalText(refusal: Refusal): String = when (refusal) {
     is Refusal.Offline, is Refusal.NotPaired -> "refused-offline"
     is Refusal.QueueNotEmpty -> "refused-queue"
+    is Refusal.NotAllowed -> "error-forbidden"
     else -> "refused-other"
 }

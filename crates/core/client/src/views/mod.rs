@@ -247,6 +247,8 @@ pub struct ProblemView {
     pub table: Option<TableId>,
     pub why: Why,
     pub taken_at: Timestamp,
+    /// It was an order, and lines of it wait in the draft.
+    pub held: bool,
 }
 
 pub fn connection(look: &Look) -> ConnectionView {
@@ -273,10 +275,23 @@ pub fn connection(look: &Look) -> ConnectionView {
                 table: table_of(look.state, &problem.envelope.command),
                 why: problem.why,
                 taken_at: problem.envelope.taken_at,
+                held: held(look, &problem.envelope.command),
             })
             .collect(),
         update: look.session.update.clone(),
     }
+}
+
+fn held(look: &Look, command: &Command) -> bool {
+    let Command::SendOrder { table, lines, .. } = command else {
+        return false;
+    };
+    look.drafts.get(table).is_some_and(|draft| {
+        draft
+            .lines
+            .iter()
+            .any(|written| lines.iter().any(|line| line.unit == written.unit))
+    })
 }
 
 fn table_of(state: &State, command: &Command) -> Option<TableId> {

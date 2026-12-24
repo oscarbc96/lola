@@ -26,6 +26,7 @@ banner-wrong-server = Aquest no és el servidor vinculat.
 banner-unlinked = Administració ha desvinculat aquest aparell.
 banner-kitchen = Cuina no està connectada: avisa-la de paraula.
 banner-bar = La barra no està connectada: avisa-la de paraula.
+banner-refused = Taula { $name }: la comanda s'ha refusat. No s'ha enviat, revisa-la.
 tables-title = Taules
 table-title = Taula { $name }
 zone-inside = Interior

@@ -6,12 +6,12 @@ use std::collections::BTreeMap;
 use domain::{
     Article, Cents, Command, CommandEnvelope, CommandId, ComponentId, Course, LineItem, MenuCourse,
     NewSection, OrderLine, PaymentId, RemovedComponent, Role, SectionId, SittingId, State, Station,
-    TableId, Timestamp, UnitId, bill, decide,
+    TableId, TableKind, Timestamp, UnitId, bill, decide,
 };
 use protocol::ClientMessage;
 
 use crate::{
-    ActResult, Action, Draft, DraftItem, DraftLine, Entry, Inner, Look, Refusal, Topic,
+    ActResult, Action, Draft, DraftItem, DraftLine, Entry, Inner, Look, Problem, Refusal, Topic,
     ids::new_uuid, views::last_round,
 };
 
@@ -450,6 +450,12 @@ fn queue(inner: &mut Inner, command: Command, now: Timestamp) -> ActResult {
     if waiter && inner.session.staff.is_none() {
         return refused(Refusal::NoShift);
     }
+    // Who takes no order there queues none: it stays in the draft.
+    if let Command::SendOrder { table, .. } = &command
+        && !takes_orders(inner, *table)
+    {
+        return refused(Refusal::NotAllowed);
+    }
     let envelope = CommandEnvelope {
         id: CommandId(new_uuid(now)),
         device,
@@ -561,11 +567,18 @@ fn send_draft(
     let Some(command) = order(&inner.state, table, draft, release, now) else {
         return refused(Refusal::Unknown);
     };
+    let units = units_of(&command);
     let result = queue(inner, command, now);
     if matches!(result, ActResult::Queued(_)) {
         inner.drafts.remove(&table);
         let _ = inner.store.delete_draft(table);
-        inner.touch(&[Topic::Drafts]);
+        // What was refused and goes out again is no longer a problem.
+        forget(inner, |problem| {
+            units_of(&problem.envelope.command)
+                .iter()
+                .any(|unit| units.contains(unit))
+        });
+        inner.touch(&[Topic::Drafts, Topic::Connection]);
     }
     result
 }
@@ -704,12 +717,137 @@ fn retake(inner: &mut Inner, command: CommandId, now: Timestamp) -> ActResult {
             .copied()
             .unwrap_or_else(|| SittingId(new_uuid(now)));
     }
+    let units = units_of(&again);
+    let taken = match &again {
+        Command::SendOrder { table, .. } => Some(*table),
+        _ => None,
+    };
     let result = queue(inner, again, now);
     if matches!(result, ActResult::Queued(_)) {
-        inner
-            .problems
-            .retain(|problem| problem.envelope.id != command);
-        let _ = inner.store.remove_problem(command);
+        forget(inner, |problem| problem.envelope.id == command);
+        if let Some(table) = taken.filter(|table| inner.drafts.contains_key(table)) {
+            // The copy given back to the draft would order it twice.
+            edit_draft(inner, table, |draft| {
+                draft.lines.retain(|line| !units.contains(&line.unit));
+                true
+            });
+        }
     }
     result
+}
+
+fn takes_orders(inner: &Inner, table: TableId) -> bool {
+    match inner.session.role {
+        Some(Role::Waiter) => true,
+        // The bar only at its own table.
+        Some(Role::Bar) => inner
+            .state
+            .tables
+            .get(&table)
+            .is_none_or(|table| table.kind == TableKind::Bar),
+        _ => false,
+    }
+}
+
+fn units_of(command: &Command) -> Vec<UnitId> {
+    match command {
+        Command::SendOrder { lines, .. } => lines.iter().map(|line| line.unit).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn forget(inner: &mut Inner, gone: impl Fn(&Problem) -> bool) {
+    let store = &mut inner.store;
+    inner.problems.retain(|problem| {
+        let gone = gone(problem);
+        if gone {
+            let _ = store.remove_problem(problem.envelope.id);
+        }
+        !gone
+    });
+}
+
+/// The lines of a refused order go back to the draft of their table: nothing
+/// written is lost. Before the local copy is rebuilt, which drops its sections.
+pub(crate) fn give_back(inner: &mut Inner, command: &Command) {
+    let Command::SendOrder {
+        table,
+        sitting,
+        allergies,
+        sections,
+        lines,
+        ..
+    } = command
+    else {
+        return;
+    };
+    let open = inner.state.sitting(*sitting);
+    let course = |section: SectionId| {
+        sections
+            .iter()
+            .find(|new| new.id == section)
+            .map(|new| new.course)
+            .or_else(|| {
+                open.and_then(|found| found.section(section))
+                    .map(|s| s.course)
+            })
+    };
+    let mut back: Vec<DraftLine> = lines
+        .iter()
+        .map(|line| DraftLine {
+            unit: line.unit,
+            item: written(&line.item),
+            course: line.section.and_then(course),
+            note: line.note.clone(),
+        })
+        .collect();
+    let draft = inner.drafts.entry(*table).or_default();
+    // Ahead of what was written since.
+    back.append(&mut draft.lines);
+    draft.lines = back;
+    if draft.allergies.is_none() && !allergies.is_empty() {
+        draft.allergies = Some(allergies.clone());
+    }
+    // It is in memory either way; a disk that fails only loses it on restart.
+    let _ = inner.store.save_draft(*table, draft);
+    inner.touch(&[Topic::Drafts]);
+}
+
+/// A sent line as it was written: without the prices and names added to send it.
+fn written(item: &LineItem) -> DraftItem {
+    let ids = |removed: &[RemovedComponent]| removed.iter().map(|part| part.id).collect();
+    match item {
+        LineItem::Article {
+            article,
+            choices,
+            removed,
+            ..
+        } => DraftItem::Article {
+            article: *article,
+            choices: choices.clone(),
+            removed: ids(removed),
+        },
+        LineItem::Special {
+            text,
+            station,
+            price,
+        } => DraftItem::Special {
+            text: text.clone(),
+            station: *station,
+            price: *price,
+        },
+        LineItem::MenuDish {
+            menu,
+            group,
+            article,
+            choices,
+            removed,
+        } => DraftItem::MenuDish {
+            menu: *menu,
+            group: *group,
+            article: *article,
+            choices: choices.clone(),
+            removed: ids(removed),
+        },
+    }
 }

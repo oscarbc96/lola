@@ -146,7 +146,23 @@ impl LolaCore {
         self.localizer().format(CATALOG, id, None).into_owned()
     }
 
+    fn message_with(&self, id: &str, name: &str, value: String) -> String {
+        let mut args = i18n::FluentArgs::new();
+        args.set(name, value);
+        self.localizer()
+            .format(CATALOG, id, Some(&args))
+            .into_owned()
+    }
+
     fn banner(&self, view: &views::ConnectionView) -> Option<String> {
+        // An order that did not get in comes first: someone is waiting for it.
+        let refused = view.problems.iter().find(|problem| problem.held);
+        if let Some(table) = refused.and_then(|problem| problem.table) {
+            let name = self
+                .client
+                .look(|look| look.state.tables.get(&table).map(|t| t.name.clone()));
+            return Some(self.message_with("banner-refused", "name", name.unwrap_or_default()));
+        }
         let id = match view.link {
             client::LinkState::Unpaired => return None,
             client::LinkState::Connecting | client::LinkState::Offline => "banner-offline",

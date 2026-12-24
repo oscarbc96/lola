@@ -26,6 +26,7 @@ banner-wrong-server = Este no es el servidor vinculado.
 banner-unlinked = Administración ha desvinculado este aparato.
 banner-kitchen = Cocina no está conectada: avísala de palabra.
 banner-bar = La barra no está conectada: avísala de palabra.
+banner-refused = Mesa { $name }: se ha rechazado la comanda. No se ha enviado, revísala.
 tables-title = Mesas
 table-title = Mesa { $name }
 zone-inside = Interior

@@ -77,7 +77,7 @@ pub struct Sitting {
     pub payments: BTreeMap<PaymentId, Payment>,
     /// Among how many the bill is split in equal parts, as last paid; undoing
     /// a part keeps it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<u32>,
 }
 

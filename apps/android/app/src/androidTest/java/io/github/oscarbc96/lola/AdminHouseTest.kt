@@ -1,5 +1,6 @@
 package io.github.oscarbc96.lola
 
+import android.os.ParcelFileDescriptor
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -16,7 +17,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.text.AnnotatedString
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -78,13 +78,12 @@ class AdminHouseTest {
 
     private fun editAndDeleteAnArticle(bar: LolaCore) {
         compose.waitForTag("article-row")
-        staysAboveTheKeyboard("article-search", "article-new")
         openTheArticle()
         // Nothing typed: the notice of a new app may stay.
         compose.waitForTag("variation-add")
         compose.tap("variation-add")
-        type("variation-name", "Salsa")
-        type("option-name-1", "A part")
+        compose.type("variation-name", "Salsa")
+        compose.type("option-name-1", "A part")
         // Installing now would lose what is typed.
         compose.onAllNodesWithTag("update-notice").assertCountEquals(0)
         compose.screenshot("16-article-variations")
@@ -103,20 +102,20 @@ class AdminHouseTest {
 
     /** The list is longer than the screen: searched for first. */
     private fun openTheArticle() {
-        type("article-search", "croquettes")
+        compose.type("article-search", "croquettes")
         compose.waitUntilAtLeastOneExists(hasText(ARTICLE), 30_000)
         compose.onAllNodes(hasText(ARTICLE))[0].performSemanticsAction(SemanticsActions.OnClick)
     }
 
     private fun dailyMenu(bar: LolaCore) {
         compose.tap("admin-nav-MENU")
-        staysAboveTheKeyboard("menu-full", "menu-activate")
-        type("menu-full", "15,50")
-        type("menu-half", "10,50")
-        type("menu-extra", "5")
+        activateStaysAboveTheKeyboard()
+        compose.type("menu-full", "15,50")
+        compose.type("menu-half", "10,50")
+        compose.type("menu-extra", "5")
         compose.tap("menu-add-MAIN")
         compose.tap("menu-pick-$MAIN_DISH")
-        type("menu-supplement-$MAIN_DISH", "3")
+        compose.type("menu-supplement-$MAIN_DISH", "3")
         compose.screenshot("18-menu")
         dishAllergens(bar)
         compose.tap("admin-nav-TABLES")
@@ -190,8 +189,8 @@ class AdminHouseTest {
     private fun waiters(bar: LolaCore) {
         compose.tap("admin-nav-STAFF")
         compose.tap("staff-add")
-        type("staff-new-name", WAITER)
-        type("staff-new-pin", "2468")
+        compose.type("staff-new-name", WAITER)
+        compose.type("staff-new-pin", "2468")
         compose.screenshot("23-staff")
         compose.tap("staff-new-save")
         compose.waitUntil(60_000) { bar.adminStaff().any { it.name == WAITER } }
@@ -207,8 +206,8 @@ class AdminHouseTest {
         compose.tap("admin-nav-DEVICES")
         // Saved first: the QR carries it.
         compose.tap("admin-wifi")
-        type("wifi-name", "Demo")
-        type("wifi-password", "invented")
+        compose.type("wifi-name", "Demo")
+        compose.type("wifi-password", "invented")
         compose.onAllNodes(hasText("Es detecta sol. No cal internet.")).assertCountEquals(1)
         compose.screenshot("28-wifi")
         compose.tap("back")
@@ -258,7 +257,26 @@ class AdminHouseTest {
         becomes(Role.BAR)
     }
 
-    /** With the keyboard out, [button] is still over it. */
+    /**
+     * With the keyboard out, the button of the menu is still over it. The only
+     * test that needs the keyboard: the run has it off, and it is on for this.
+     */
+    private fun activateStaysAboveTheKeyboard() {
+        softKeyboard(true)
+        try {
+            staysAboveTheKeyboard("menu-full", "menu-activate")
+        } finally {
+            softKeyboard(false)
+        }
+    }
+
+    private fun softKeyboard(on: Boolean) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val command = "settings put secure show_ime_with_hard_keyboard ${if (on) 1 else 0}"
+        // Read to its end: the setting is written by then.
+        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
+    }
+
     private fun staysAboveTheKeyboard(field: String, button: String) {
         fun keyboard() = compose.runOnUiThread {
             ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
@@ -286,12 +304,6 @@ class AdminHouseTest {
         }
         leave()
         compose.waitUntil(30_000) { keyboard() == 0 }
-    }
-
-    private fun type(tag: String, text: String) {
-        compose.waitForTag(tag)
-        // Without focus: the system keyboard would cover what is tapped next.
-        compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(text)) }
     }
 
     companion object {

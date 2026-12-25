@@ -56,6 +56,10 @@ start_server "$work/code"
 
 adb install -r "$apks/debug/app-debug.apk"
 adb install -r "$apks/androidTest/debug/app-debug-androidTest.apk"
+# No soft keyboard over what the tests tap: they set the text of the fields, and
+# the one that is about the keyboard turns it on for itself. Needs an emulator
+# with a hardware keyboard.
+adb shell settings put secure show_ime_with_hard_keyboard 0
 # The language of the venue.
 adb shell cmd locale set-app-locales "$package" --user 0 --locales ca-ES
 

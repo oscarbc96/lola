@@ -1,12 +1,9 @@
 package io.github.oscarbc96.lola
 
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.text.AnnotatedString
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.AllergenLevel
@@ -43,10 +40,10 @@ class AdminCartaTest {
         compose.screenshot("10-carta")
 
         compose.tap("article-new")
-        type("article-name", NAME)
-        type("article-price", "8,50")
+        compose.type("article-name", NAME)
+        compose.type("article-price", "8,50")
         compose.tap("family-Picar")
-        type("article-component", "ceba, tomàquet")
+        compose.type("article-component", "ceba, tomàquet")
         compose.tap("component-add")
         compose.screenshot("11-new-article")
         compose.tap("article-allergens")
@@ -62,7 +59,7 @@ class AdminCartaTest {
         compose.screenshot("14-article")
         compose.tap("article-save")
         // The list is longer than the screen.
-        type("article-search", "croquettes")
+        compose.type("article-search", "croquettes")
         compose.waitUntilAtLeastOneExists(hasText(NAME), 30_000)
         compose.screenshot("15-carta-saved")
 
@@ -90,12 +87,6 @@ class AdminCartaTest {
                 }
             }
         }
-    }
-
-    private fun type(tag: String, text: String) {
-        compose.waitForTag(tag)
-        // Without focus: the system keyboard would cover what is tapped next.
-        compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(text)) }
     }
 
     companion object {

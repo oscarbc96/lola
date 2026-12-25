@@ -1,6 +1,7 @@
 package io.github.oscarbc96.lola.e2e
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -41,6 +42,9 @@ import org.junit.runner.RunWith
 
 private const val TABLE = "8"
 private const val TABLE_ID = 8
+
+/** Not only the tag: without a kitchen connected there is a banner all along. */
+private val offline = hasAnyAncestor(hasTestTag("banner")) and hasText("Sense wifi", substring = true)
 
 /**
  * A whole service at one table, on the screens of the waiter, with the bar and
@@ -97,13 +101,13 @@ class ServiceTest {
         march()
         network(false)
         try {
-            compose.waitForTag("banner")
+            compose.await(offline)
             march()
             compose.screenshot("e2e-offline")
         } finally {
             network(true)
         }
-        compose.awaitGone(hasTestTag("banner"))
+        compose.awaitGone(offline)
         eventually("what was marched without the wifi is sent") {
             DemoHouse.repository.core().connection().sending == 0u
         }

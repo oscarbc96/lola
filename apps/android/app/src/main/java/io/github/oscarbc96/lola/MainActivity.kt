@@ -21,6 +21,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -47,7 +48,7 @@ class MainActivity : ComponentActivity() {
                 val result = loaded
                 val opened = result?.getOrNull()
                 when {
-                    result == null -> StartScreen { CircularProgressIndicator() }
+                    result == null -> StartScreen { Loading() }
                     opened == null -> StartScreen { StartFailed() }
                     else -> LolaNav(opened.repository, opened.network.gate, pairing(opened))
                 }
@@ -83,6 +84,12 @@ private fun StartScreen(content: @Composable () -> Unit) {
     Scaffold { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { content() }
     }
+}
+
+/** Shown while the core opens. */
+@Composable
+internal fun Loading() {
+    CircularProgressIndicator(Modifier.testTag("loading"))
 }
 
 /** The words need the native library: without it, a sign says it alone. */

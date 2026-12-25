@@ -1,0 +1,172 @@
+package io.github.oscarbc96.lola.station
+
+import android.os.ParcelFileDescriptor
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.oscarbc96.lola.DemoHouse
+import io.github.oscarbc96.lola.MainActivity
+import io.github.oscarbc96.lola.core.Availability
+import io.github.oscarbc96.lola.core.Release
+import io.github.oscarbc96.lola.core.Role
+import io.github.oscarbc96.lola.core.Station
+import io.github.oscarbc96.lola.core.UnitState
+import io.github.oscarbc96.lola.cut
+import io.github.oscarbc96.lola.screenshot
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
+
+private const val WIDTH = 411
+private const val HEIGHT = 890
+
+private fun shell(command: String) {
+    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+    ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
+}
+
+/** The screen of the device, in pixels at 320 dpi, and the size of its text. */
+private fun screen(width: Int, height: Int, rotation: Int, scale: Float, widthDp: Int) {
+    shell("wm size ${width}x$height")
+    shell("wm density 320")
+    shell("wm user-rotation lock $rotation")
+    shell("settings put system font_scale $scale")
+    val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+    eventually("the screen is $widthDp dp wide with text at $scale") {
+        val now = app.resources.configuration
+        now.screenWidthDp == widthDp && now.fontScale == scale
+    }
+}
+
+/**
+ * The kitchen and the bar on a phone held upright, 411 x 890 dp, in Catalan.
+ * Runs after the tablet tests, with their demo house, and gives the tablet back.
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(Parameterized::class)
+class NarrowStationTest(private val scale: Float) {
+    @get:Rule(order = 0)
+    val phone = object : ExternalResource() {
+        override fun before() = screen(WIDTH * 2, HEIGHT * 2, 0, scale, WIDTH)
+
+        override fun after() = screen(1600, 2560, 1, 1f, 1280)
+    }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun theKitchenOnAPhone() {
+        open(Role.KITCHEN, Station.KITCHEN)
+        Devices.waiter.order(id(21), STEAK, CROQUETTES, release = Release.ALL)
+        usable(id(21), "21", listOf("Entrecot", "Croquetes"), UnitState.PREPARING, CROQUETTES, Role.BAR)
+    }
+
+    @Test
+    fun theBarOnAPhone() {
+        Devices.barTable()
+        open(Role.BAR, Station.BAR)
+        Devices.waiter.order(id(22), BEER)
+        usable(id(22), "22", listOf("Canya"), UnitState.READY, BEER, Role.KITCHEN)
+    }
+
+    private fun open(role: Role, station: Station) {
+        Devices.waiter
+        Devices.app(role)
+        wait(hasTestTag("station-screen"))
+        Devices.clear(station)
+    }
+
+    private fun usable(
+        table: String,
+        name: String,
+        lines: List<String>,
+        tapped: UnitState,
+        article: String,
+        other: Role,
+    ) {
+        val ticket = hasTestTag("ticket-$name")
+        fun line(dish: String) = hasTestTag("line") and hasText(dish, substring = true) and hasAnyAncestor(ticket)
+        fun state(dish: String): UnitState? {
+            val view = Devices.waiter.table(table) ?: return null
+            return (view.now + view.sections.flatMap { it.units }).firstOrNull { it.name == dish }?.state
+        }
+        fun availability() = Devices.waiter.soldOut().items.single { it.article == article }.availability
+
+        lines.forEach { wait(line(it)) }
+        // Without scrolling to them.
+        lines.forEach { whole(line(it)) }
+        readable("board")
+        compose.onNode(line(lines.first())).performClick()
+        compose.waitForIdle()
+        compose.waitUntil("tapped", 60_000) { state(lines.first()) == tapped }
+
+        whole(hasTestTag("sold-out-open"))
+        compose.onNode(hasTestTag("sold-out-open")).performClick()
+        wait(hasTestTag("sold-out-screen"))
+        whole(hasTestTag("sold-out-done"))
+        readable("sold-out")
+        compose.onNode(hasTestTag("article-$article")).performScrollTo().performClick()
+        wait(hasTestTag("sold-out-confirm"))
+        compose.onNode(hasTestTag("sold-out-gone")).performClick()
+        compose.waitForIdle()
+        compose.waitUntil("sold out", 60_000) { availability() == Availability.SoldOut }
+        compose.onNode(hasTestTag("sold-out-done")).performScrollTo().performClick()
+        wait(hasTestTag("sold-out-open") and hasText("1", substring = true))
+        readable("board-sold-out")
+
+        // Back on sale, for the tests that follow.
+        compose.onNode(hasTestTag("sold-out-open")).performClick()
+        wait(hasTestTag("sold-out-screen"))
+        compose.onNode(hasTestTag("article-$article")).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.waitUntil("back", 60_000) { availability() == Availability.Available }
+        compose.onNode(hasTestTag("sold-out-done")).performScrollTo().performClick()
+
+        wait(hasTestTag("open-roles"))
+        whole(hasTestTag("open-roles"))
+        compose.onNode(hasTestTag("open-roles")).performClick()
+        wait(hasTestTag("role-${other.name}"))
+        compose.onNode(hasTestTag("role-${other.name}")).performScrollTo().performClick()
+        compose.waitUntil("the role is $other", 60_000) { DemoHouse.repository.connection.value?.role == other }
+        wait(hasTestTag("station-screen"))
+    }
+
+    private fun wait(matcher: SemanticsMatcher) = compose.waitUntilAtLeastOneExists(matcher, 60_000)
+
+    /** On the screen from edge to edge. */
+    private fun whole(matcher: SemanticsMatcher) {
+        compose.onNode(matcher).assertIsDisplayed()
+        val node = compose.onNode(matcher).fetchSemanticsNode()
+        val shown = node.boundsInRoot
+        assertTrue(
+            "${node.size} shows as $shown",
+            shown.width + 1 >= node.size.width && shown.height + 1 >= node.size.height,
+        )
+    }
+
+    /** No text of the screen is cut or has a word broken in the middle. */
+    private fun readable(screen: String) {
+        compose.waitForIdle()
+        compose.screenshot("phone-$scale-$screen")
+        val any = SemanticsMatcher("any") { true }
+        val wrong = compose.onAllNodes(any, useUnmergedTree = true).fetchSemanticsNodes().mapNotNull(compose::cut)
+        assertTrue(wrong.joinToString("\n", prefix = "$screen:\n"), wrong.isEmpty())
+    }
+
+    companion object {
+        @JvmStatic
+        @Parameterized.Parameters(name = "text at {0}")
+        fun scales() = listOf(1f, 1.5f)
+    }
+}

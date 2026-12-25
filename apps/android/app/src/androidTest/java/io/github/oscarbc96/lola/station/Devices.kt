@@ -104,10 +104,13 @@ internal object Devices {
     }
 
     /** Finishes what other tests left in the kitchen, which the app has to be showing. */
-    fun clearKitchen() {
+    fun clearKitchen() = clear(Station.KITCHEN)
+
+    /** Finishes what other tests left in the station the app is showing. */
+    fun clear(station: Station) {
         val core = runBlocking { app.opened.await().getOrThrow().repository.core() }
-        eventually("the kitchen has nothing left") {
-            val view = core.station(Station.KITCHEN)
+        eventually("the $station has nothing left") {
+            val view = core.station(station)
             view.alerts.forEach { core.act(Action.AcknowledgeNotice(it.notice)) }
             view.tickets.filter { it.finish.isNotEmpty() }
                 .forEach { core.act(Action.Ready(it.sitting, it.finish)) }

@@ -16,7 +16,7 @@ use std::{
 
 use client::{
     ActResult, Action, Backoff, Client, ConnectError, Connection, Download, LinkState, Look,
-    Options, Tls, Transport, UnitView, views,
+    Options, TimedTls, Tls, Transport, UnitView, views,
 };
 use domain::{
     Article, ArticleId, Cents, Command, CommandId, Course, Release, Role, Staff, StaffId, State,
@@ -233,6 +233,8 @@ struct GateInner {
     cut_downloads: AtomicBool,
     /// Connections tried, refused ones included.
     connects: AtomicUsize,
+    /// Other limits for the connections made from now on.
+    limits: Mutex<Option<TimedTls>>,
     /// The ids of every command written, repeats included.
     sent: Mutex<Vec<CommandId>>,
     chaos: Mutex<Option<Rng>>,
@@ -278,6 +280,10 @@ impl Gate {
     /// Downloads end halfway.
     pub fn cut_downloads(&self) {
         self.0.cut_downloads.store(true, SeqCst);
+    }
+
+    pub fn limits(&self, limits: TimedTls) {
+        *self.0.limits.lock().unwrap() = Some(limits);
     }
 
     pub fn connects(&self) -> usize {
@@ -331,7 +337,8 @@ impl Transport for Gate {
             return Err(ConnectError::Io(io::ErrorKind::ConnectionRefused.into()));
         }
         let generation = self.0.generation.load(SeqCst);
-        let inner = Tls.connect(server, fingerprint)?;
+        let limits = self.0.limits.lock().unwrap().unwrap_or_default();
+        let inner = limits.connect(server, fingerprint)?;
         Ok(Box::new(GateConnection {
             gate: self.clone(),
             generation,

@@ -38,7 +38,7 @@ use serde::{Deserialize, Serialize};
 
 pub use draft::{Draft, DraftItem, DraftLine};
 pub use queue::{Entry, Pending, Queue};
-pub use sync::{ConnectError, Connection, Download, Tls, Transport};
+pub use sync::{ConnectError, Connection, Download, TimedTls, Tls, Transport};
 pub use update::DownloadError;
 pub use views::{
     AlertKind, ArticleTile, BillLineView, BillRowView, BillView, ConnectionView, DailyMenuTile,

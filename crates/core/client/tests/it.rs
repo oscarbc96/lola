@@ -7,6 +7,7 @@ mod moving;
 mod order;
 mod sections;
 mod send_state;
+mod silence;
 mod speed;
 mod station;
 mod support;

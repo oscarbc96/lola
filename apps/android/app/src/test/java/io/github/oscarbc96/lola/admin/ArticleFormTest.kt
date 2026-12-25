@@ -67,6 +67,14 @@ class ArticleFormTest {
     }
 
     @Test
+    fun aNewComponentAsksForTheAllergensAgain() {
+        val reviewed = ArticleDraft.from(stored, null, ',').copy(reviewed = true)
+        assertFalse(reviewed.copy(pending = "nous").withPending { "n" }.reviewed)
+        // Nothing new, nothing to check again.
+        assertTrue(reviewed.copy(pending = "ceba, ").withPending { "n" }.reviewed)
+    }
+
+    @Test
     fun aNameAndAPriceAreNeeded() {
         val draft = ArticleDraft("n", name = "Aigua", price = "1,80")
         assertTrue(draft.valid)

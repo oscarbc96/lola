@@ -38,6 +38,7 @@ class PairAndSeeTablesTest {
 
         // The code of the demo house is one of administration.
         compose.tap("admin-nav-DEVICES")
+        compose.tap("link-device")
         compose.waitForTag("link-code")
         compose.tap("link-role")
         compose.tap("link-role-BAR")
@@ -49,6 +50,7 @@ class PairAndSeeTablesTest {
         val code = requireNotNull(offer()).code
         DemoHouse.bar().use { it.pairTyped(DemoHouse.ADDRESS, code, "Demo bar") }
 
+        compose.tap("back")
         compose.tap("open-roles")
         compose.waitForTag("role-WAITER")
         compose.screenshot("05-roles")
@@ -89,7 +91,7 @@ class PairAndSeeTablesTest {
         compose.typeKeys(DemoHouse.ADMIN_PIN)
         compose.tap("pin-enter")
         compose.tap("admin-nav-DEVICES")
-        compose.waitForTag("link-code")
+        compose.waitForTag("link-device")
 
         // Its session ends on its own: the PIN can be given again.
         compose.tap("open-roles")
@@ -97,7 +99,7 @@ class PairAndSeeTablesTest {
         compose.typeKeys(DemoHouse.ADMIN_PIN)
         compose.tap("pin-enter")
         compose.tap("admin-nav-DEVICES")
-        compose.waitForTag("link-code")
+        compose.waitForTag("link-device")
     }
 
     private fun offer() = DemoHouse.repository.session.value?.pairing

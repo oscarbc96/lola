@@ -442,6 +442,17 @@ fn a_pairing_asked_for_can_be_read_and_used_and_refusals_say_why() {
 }
 
 #[test]
+fn says_how_long_ago_in_the_locale() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let core = open(&dir);
+    core.set_locale("ca".into());
+    assert_eq!(core.ago(0), core.ago(1));
+    assert!(core.ago(0).starts_with("fa "));
+    assert_eq!(core.ago(i64::MAX), "ara mateix");
+    assert_eq!(core.device_id(), None);
+}
+
+#[test]
 fn money_is_formatted_for_the_locale() {
     let dir = tempfile::tempdir().expect("tempdir");
     let core = open(&dir);

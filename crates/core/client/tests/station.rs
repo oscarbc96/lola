@@ -37,6 +37,7 @@ fn stations() -> Stations {
         components: Vec::new(),
         reviewed: true,
         added_allergens: BTreeMap::from([(Allergen::Gluten, Presence::Contains)]),
+        usual: false,
     })));
     admin.idle();
     let waiter = Phone::waiter(&admin, ANNA);

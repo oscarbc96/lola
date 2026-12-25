@@ -638,6 +638,7 @@ fn add_article(core: &LolaCore, name: &str, allergens: Option<&[(Allergen, Prese
             .iter()
             .map(|&(allergen, presence)| AllergenLevel { allergen, presence })
             .collect(),
+        usual: false,
     };
     queued(core, Action::UpsertArticle { article });
     id

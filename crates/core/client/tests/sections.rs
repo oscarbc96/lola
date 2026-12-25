@@ -217,6 +217,7 @@ fn a_unit_names_what_clashes_with_the_table() {
         components: Vec::new(),
         reviewed: true,
         added_allergens: BTreeMap::from([(Allergen::Gluten, Presence::Contains)]),
+        usual: false,
     })));
     admin.idle();
     let waiter = Phone::waiter(&admin, ANNA);

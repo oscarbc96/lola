@@ -70,6 +70,7 @@ pub fn article(id: ArticleId, name: &str, station: Station, course: Option<Cours
         components: Vec::new(),
         reviewed: false,
         added_allergens: BTreeMap::new(),
+        usual: false,
     }
 }
 

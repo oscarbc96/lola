@@ -140,6 +140,10 @@ fn administration() -> Vec<Command> {
             name: "Demo".to_owned(),
         }),
         Command::RemoveStaff(staff),
+        Command::SetCategoryColour {
+            category: "Demo".to_owned(),
+            colour: 1,
+        },
     ]
 }
 
@@ -172,9 +176,10 @@ fn number(command: &Command) -> usize {
         Command::RemoveTable(_) => 22,
         Command::UpsertStaff(_) => 23,
         Command::RemoveStaff(_) => 24,
+        Command::SetCategoryColour { .. } => 25,
     }
 }
-const COMMANDS: usize = 25;
+const COMMANDS: usize = 26;
 
 /// One notice for each audience, and the commands to acknowledge them.
 fn notices(state: &mut State) -> [Command; 4] {

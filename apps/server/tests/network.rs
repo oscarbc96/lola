@@ -149,6 +149,47 @@ fn five_wrong_codes_void_it() {
 }
 
 #[test]
+fn administration_sees_the_wifi_name_and_when_a_device_was_here() {
+    let house = House::new();
+    let mut admin = house.admin();
+    let list = |admin: &mut Device| match admin.ask(&ClientMessage::ListDevices) {
+        ServerMessage::Devices { devices, wifi } => (devices, wifi),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(list(&mut admin).1, None);
+    set_up(&mut admin);
+    admin.done(&ClientMessage::SetWifi {
+        name: WIFI.to_owned(),
+        password: Secret::new(WIFI_PASSWORD),
+    });
+    // Only the name: the password is not in the answer.
+    let answer = admin.ask(&ClientMessage::ListDevices);
+    assert!(
+        !serde_json::to_string(&answer)
+            .unwrap()
+            .contains(WIFI_PASSWORD)
+    );
+    assert_eq!(list(&mut admin).1.as_deref(), Some(WIFI));
+
+    let pairing = admin.create_pairing(Role::Kitchen);
+    let kitchen = house.link(&pairing);
+    house.wait(Duration::from_secs(5));
+    let id = kitchen.id;
+    drop(kitchen);
+    let left = house.now();
+    let start = std::time::Instant::now();
+    loop {
+        let status = list(&mut admin).0.into_iter().find(|s| s.device == id);
+        let status = status.expect("still linked");
+        if !status.connected && status.last_seen == Some(left) {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "{status:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
 fn unlinked_device_is_cut() {
     let house = House::new();
     let mut admin = house.admin();
@@ -166,7 +207,7 @@ fn unlinked_device_is_cut() {
         error(ErrorCode::Unlinked)
     );
     match admin.ask(&ClientMessage::ListDevices) {
-        ServerMessage::Devices { devices } => {
+        ServerMessage::Devices { devices, .. } => {
             assert!(devices.iter().all(|status| status.device != kitchen.id));
         }
         other => panic!("{other:?}"),
@@ -378,7 +419,7 @@ fn presence(device: &mut Device, station: Station) -> bool {
 
 fn is_connected(admin: &mut Device, device: DeviceId) -> bool {
     match admin.client.ask(&ClientMessage::ListDevices) {
-        ServerMessage::Devices { devices } => devices
+        ServerMessage::Devices { devices, .. } => devices
             .iter()
             .any(|status| status.device == device && status.connected),
         other => panic!("{other:?}"),
@@ -442,7 +483,7 @@ fn a_wrong_clock_is_shown_to_administration() {
         let ServerMessage::Authenticated { device, .. } = client.pair(&pairing.code) else {
             panic!("not linked");
         };
-        let ServerMessage::Devices { devices } = admin.ask(&ClientMessage::ListDevices) else {
+        let ServerMessage::Devices { devices, .. } = admin.ask(&ClientMessage::ListDevices) else {
             panic!("no devices");
         };
         let status = devices.into_iter().find(|status| status.device == device);

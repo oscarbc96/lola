@@ -1,10 +1,10 @@
 //! An order written and not sent is only for the people it was written for.
 
 use client::{ActResult, Action, Refusal, views};
-use domain::{Release, SittingId, TableId};
+use domain::{Command, Release, SittingId, TableId, TableKind};
 use serde_json::Value;
 
-use crate::support::{ANNA, BEER, BERTA, House, Phone, STEAK, T1, T2, eventually};
+use crate::support::{ANNA, BEER, BERTA, House, Phone, STEAK, T1, T2, eventually, table_named};
 
 fn write(phone: &Phone, table: TableId) {
     let add = Action::DraftAdd {
@@ -71,6 +71,11 @@ fn leaves(phone: &Phone, other: &Phone, sitting: SittingId) {
     phone.ok(Action::Charge { sitting });
     phone.idle();
     seen(other, T1, None);
+}
+
+fn moved(phone: &Phone, sitting: SittingId, table: TableId) {
+    phone.ok(Action::MoveSitting { sitting, table });
+    phone.idle();
 }
 
 #[test]
@@ -165,14 +170,127 @@ fn an_order_follows_a_table_moved_from_the_same_phone() {
 }
 
 #[test]
-fn people_who_moved_away_are_not_followed_by_somebody_else() {
+fn an_order_follows_its_people_moved_by_another_phone() {
     let (_house, first, second) = two();
     let sitting = seated(&first, &second);
     write(&second, T1);
-    first.ok(Action::MoveSitting { sitting, table: T2 });
+    moved(&first, sitting, T2);
+    seen(&second, T2, Some(sitting));
+    assert_eq!(written(&second, T1), 0);
+    // Also after closing the app.
+    let second = second.reopen();
+    second.idle();
+    assert_eq!((written(&second, T1), written(&second, T2)), (0, 1));
+    sent(&second, T2);
+    second.idle();
+    assert_eq!(second.state().sittings[&sitting].units.len(), 2);
+    assert_eq!(open_at(&second, T1), None);
+}
+
+#[test]
+fn an_order_already_started_where_they_move_loses_no_line() {
+    let (_house, first, second) = two();
+    let sitting = seated(&first, &second);
+    write(&second, T1);
+    write(&second, T2);
+    moved(&first, sitting, T2);
+    seen(&second, T2, Some(sitting));
+    let second = second.reopen();
+    second.idle();
+    assert_eq!((written(&second, T1), written(&second, T2)), (0, 2));
+    sent(&second, T2);
+}
+
+#[test]
+fn an_order_for_people_who_left_the_new_table_still_asks_and_loses_no_line() {
+    let (_house, first, second) = two();
+    let sitting = seated(&first, &second);
+    let before = first.send(T2, &[STEAK], Release::First)[0].sitting;
     first.idle();
-    seen(&second, T1, None);
+    seen(&second, T2, Some(before));
+    write(&second, T1);
+    write(&second, T2);
+    first.ok(Action::Charge { sitting: before });
+    first.idle();
+    seen(&second, T2, None);
+    moved(&first, sitting, T2);
+    seen(&second, T2, Some(sitting));
+    assert_eq!((written(&second, T1), written(&second, T2)), (0, 2));
+    asked(&second, T2);
+}
+
+#[test]
+fn two_tables_that_change_places_while_away_keep_their_own_orders() {
+    let house = House::new();
+    let admin = house.admin();
+    let spare = TableId(uuid::Uuid::from_u128(77));
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        spare,
+        TableKind::Inside,
+    ))));
+    let first = Phone::waiter(&admin, ANNA);
+    let second = Phone::waiter(&admin, BERTA);
+    let one = seated(&first, &second);
+    let other = first.send(T2, &[STEAK], Release::First)[0].sitting;
+    first.idle();
+    seen(&second, T2, Some(other));
+    write(&second, T1);
+    write(&second, T2);
+    write(&second, T2);
+    second.offline();
+    moved(&first, one, spare);
+    moved(&first, other, T1);
+    moved(&first, one, T2);
+    second.gate.open();
+    seen(&second, T2, Some(one));
+    assert_eq!((written(&second, T1), written(&second, T2)), (2, 1));
+    assert_eq!(written(&second, spare), 0);
+    sent(&second, T1);
+    sent(&second, T2);
+}
+
+#[test]
+fn others_seated_after_a_move_nobody_saw_are_asked_about() {
+    let (_house, first, second) = two();
+    write(&second, T1);
+    second.offline();
+    let before = first.send(T1, &[STEAK], Release::First)[0].sitting;
+    first.idle();
+    moved(&first, before, T2);
+    let next = first.send(T1, &[STEAK], Release::First)[0].sitting;
+    first.idle();
+    second.gate.open();
+    seen(&second, T1, Some(next));
     asked(&second, T1);
+}
+
+#[test]
+fn a_refused_order_follows_its_people_and_is_not_ordered_twice() {
+    let (_house, first, second) = two();
+    let sitting = seated(&first, &second);
+    second.offline();
+    write(&second, T1);
+    sent(&second, T1);
+    leaves(&first, &first, sitting);
+    second.gate.open();
+    eventually("refused", || {
+        !second.look(views::connection).problems.is_empty()
+    });
+    first.ok(Action::ReopenSitting { sitting });
+    first.idle();
+    moved(&first, sitting, T2);
+    seen(&second, T2, Some(sitting));
+    assert_eq!((written(&second, T1), written(&second, T2)), (0, 1));
+    let problem = second.look(views::connection).problems[0].clone();
+    assert!(problem.held);
+    assert_eq!(problem.table, Some(T2));
+
+    let command = problem.command;
+    second.ok(Action::Retake { command });
+    second.idle();
+    assert_eq!(written(&second, T2), 0);
+    assert_eq!(second.state().sittings[&sitting].units.len(), 2);
+    assert_eq!(open_at(&second, T1), None);
 }
 
 #[test]
@@ -221,5 +339,17 @@ fn an_old_draft_is_asked_about_only_if_the_table_was_closed_since() {
     second.idle();
     seen(&first, T1, Some(sitting));
     leaves(&first, &second, sitting);
+    asked(&second, T1);
+}
+
+#[test]
+fn an_old_draft_is_as_old_as_its_first_line() {
+    let (_house, first, second) = two();
+    let sitting = seated(&first, &second);
+    write(&second, T1);
+    leaves(&first, &second, sitting);
+    let second = made_old(second);
+    second.idle();
+    write(&second, T1);
     asked(&second, T1);
 }

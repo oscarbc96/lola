@@ -21,6 +21,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.LolaCore
+import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.core.TableKind
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -179,6 +180,12 @@ class AdminHouseTest {
 
     /** The PIN that was typed here opens a shift on another device. */
     private fun startsAShiftWith(other: LolaCore, staff: String, pin: String) {
+        fun becomes(role: Role) {
+            compose.waitUntil(60_000) { other.act(Action.ChangeRole(role, null)) is ActResult.Requested }
+            compose.waitUntil(60_000) { other.connection().role == role }
+        }
+        // Only a waiter device opens shifts, and this one is the bar for the tests that follow.
+        becomes(Role.WAITER)
         // The PIN goes to the server after the name: it may not have it yet.
         compose.waitUntil(60_000) {
             val before = other.session().answers
@@ -186,6 +193,7 @@ class AdminHouseTest {
             compose.waitUntil(30_000) { other.session().answers > before }
             other.session().error == null
         }
+        becomes(Role.BAR)
     }
 
     /** With the keyboard out, [button] is still over it. */

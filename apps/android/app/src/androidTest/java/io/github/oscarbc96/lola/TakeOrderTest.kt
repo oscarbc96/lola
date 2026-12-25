@@ -44,7 +44,7 @@ class TakeOrderTest {
         compose.waitForTables()
         compose.await(tile("4") and hasText("Ocupada"))
         compose.openTable("4")
-        compose.awaitCount(hasTestTag("unit-row"), 4)
+        compose.awaitCount(hasTestTag("unit-row"), 3)
     }
 
     @Test

@@ -130,11 +130,11 @@ class SectionsTest {
         review(23, SALAD, STEW)
         compose.tap("flip-starters")
         compose.await(section("starters", "Espera"))
+        compose.screenshot("Ordre7")
         compose.tap("send")
         open(23)
         compose.await(section("starters", "Següent"))
         compose.waitForTag("march")
-        compose.screenshot("Ordre7")
     }
 
     @Test
@@ -160,14 +160,12 @@ class SectionsTest {
         // Nobody has started the salad: it goes at once.
         compose.tap(hasTestTag("unit-row") and hasText("Amanida", substring = true), scroll = true)
         compose.waitForTag("move-sheet")
-        compose.screenshot("Ordre5")
         compose.tap("cancel-one", scroll = true)
         compose.awaitGone(hasTestTag("unit-row") and hasText("Amanida", substring = true))
 
         compose.tap(hasTestTag("unit-row") and hasText("Canya", substring = true), scroll = true)
         compose.tap("cancel-one", scroll = true)
         compose.waitForTag("confirm-cancel")
-        compose.screenshot("Dialeg1")
         compose.tap("confirm-back")
         compose.await(hasTestTag("unit-row") and hasText("Canya", substring = true))
         compose.tap(hasTestTag("unit-row") and hasText("Canya", substring = true), scroll = true)
@@ -182,6 +180,7 @@ class SectionsTest {
         compose.tap(hasTestTag("unit-row") and hasText("Llenties", substring = true), scroll = true)
         compose.tap("cancel-one", scroll = true)
         compose.waitForTag("confirm-cancel")
+        compose.screenshot("Dialeg1")
         compose.tap("confirm-back")
         compose.await(hasTestTag("unit-row") and hasText("Llenties", substring = true))
     }
@@ -192,6 +191,8 @@ class SectionsTest {
         send(26, SALAD, STEW, HAKE)
         open(26)
         compose.tap(hasTestTag("unit-row") and hasText("Lluç", substring = true), scroll = true)
+        compose.waitForTag("move-sheet")
+        compose.screenshot("Ordre5")
         compose.tap("move-new", scroll = true)
         compose.await(section("extra", "Lluç"))
         compose.screenshot("Ordre6")

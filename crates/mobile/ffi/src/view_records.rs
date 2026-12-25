@@ -291,7 +291,7 @@ impl From<source::UnitView> for UnitView {
             confirm_cancel: value.confirm_cancel,
             can_move: value.can_move,
             targets: value.targets.into_iter().map(Into::into).collect(),
-            send_now: value.send_now.map(|id| id.to_string()),
+            send_now: value.send_now.map(|id| text(id.0)),
             clash_allergens: allergies(value.clash_allergens),
             clash_label: None,
             can_serve: value.can_serve,

@@ -1,5 +1,6 @@
 package io.github.oscarbc96.lola.station
 
+import android.content.res.Configuration
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -30,21 +31,24 @@ import org.junit.runners.Parameterized
 private const val WIDTH = 411
 private const val HEIGHT = 890
 
+/** The smallest width of the tablet the station tests run on. */
+private const val TABLET = 800
+
 private fun shell(command: String) {
     val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
     ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
 }
 
-/** The screen of the device, in pixels at 320 dpi, and the size of its text. */
-private fun screen(width: Int, height: Int, rotation: Int, scale: Float, widthDp: Int) {
+/** Sets the screen of the device, in pixels at 320 dpi, and the size of its text. */
+private fun screen(width: Int, height: Int, rotation: Int, scale: Float, ready: (Configuration) -> Boolean) {
     shell("wm size ${width}x$height")
     shell("wm density 320")
     shell("wm user-rotation lock $rotation")
     shell("settings put system font_scale $scale")
     val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
-    eventually("the screen is $widthDp dp wide with text at $scale") {
+    eventually("the screen is ${width}x$height with text at $scale") {
         val now = app.resources.configuration
-        now.screenWidthDp == widthDp && now.fontScale == scale
+        now.fontScale == scale && ready(now)
     }
 }
 
@@ -57,10 +61,17 @@ private fun screen(width: Int, height: Int, rotation: Int, scale: Float, widthDp
 class NarrowStationTest(private val scale: Float) {
     @get:Rule(order = 0)
     val phone = object : ExternalResource() {
-        override fun before() = screen(WIDTH * 2, HEIGHT * 2, 0, scale, WIDTH)
+        override fun before() = screen(WIDTH * 2, HEIGHT * 2, 0, scale) { it.screenWidthDp == WIDTH }
 
-        override fun after() = screen(1600, 2560, 1, 1f, 1280)
+        // The smallest width: the tablet turns sideways again only once an app
+        // is on top, and until then it stays upright.
+        override fun after() = screen(1600, 2560, 1, 1f) { it.smallestScreenWidthDp == TABLET }
     }
+
+    // A table for each size of text: at the same one, the ticket would still hold
+    // the lines of the run before, and each dish would be there twice.
+    private val kitchenTable = if (scale == 1f) 21 else 23
+    private val barTable = kitchenTable + 1
 
     @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
@@ -68,16 +79,17 @@ class NarrowStationTest(private val scale: Float) {
     @Test
     fun theKitchenOnAPhone() {
         open(Role.KITCHEN, Station.KITCHEN)
-        Devices.waiter.order(id(21), STEAK, CROQUETTES, release = Release.ALL)
-        usable(id(21), "21", listOf("Entrecot", "Croquetes"), UnitState.PREPARING, CROQUETTES, Role.BAR)
+        Devices.waiter.order(id(kitchenTable), STEAK, CROQUETTES, release = Release.ALL)
+        val lines = listOf("Entrecot", "Croquetes")
+        usable(Station.KITCHEN, kitchenTable, lines, UnitState.PREPARING, CROQUETTES, Role.BAR)
     }
 
     @Test
     fun theBarOnAPhone() {
         Devices.barTable()
         open(Role.BAR, Station.BAR)
-        Devices.waiter.order(id(22), BEER)
-        usable(id(22), "22", listOf("Canya"), UnitState.READY, BEER, Role.KITCHEN)
+        Devices.waiter.order(id(barTable), BEER)
+        usable(Station.BAR, barTable, listOf("Canya"), UnitState.READY, BEER, Role.KITCHEN)
     }
 
     private fun open(role: Role, station: Station) {
@@ -88,14 +100,15 @@ class NarrowStationTest(private val scale: Float) {
     }
 
     private fun usable(
-        table: String,
-        name: String,
+        station: Station,
+        number: Int,
         lines: List<String>,
         tapped: UnitState,
         article: String,
         other: Role,
     ) {
-        val ticket = hasTestTag("ticket-$name")
+        val table = id(number)
+        val ticket = hasTestTag("ticket-$number")
         fun line(dish: String) = hasTestTag("line") and hasText(dish, substring = true) and hasAnyAncestor(ticket)
         fun state(dish: String): UnitState? {
             val view = Devices.waiter.table(table) ?: return null
@@ -106,7 +119,7 @@ class NarrowStationTest(private val scale: Float) {
         lines.forEach { wait(line(it)) }
         // Without scrolling to them.
         lines.forEach { whole(line(it)) }
-        readable("board")
+        readable(station, "board")
         compose.onNode(line(lines.first())).performClick()
         compose.waitForIdle()
         compose.waitUntil("tapped", 60_000) { state(lines.first()) == tapped }
@@ -115,15 +128,17 @@ class NarrowStationTest(private val scale: Float) {
         compose.onNode(hasTestTag("sold-out-open")).performClick()
         wait(hasTestTag("sold-out-screen"))
         whole(hasTestTag("sold-out-done"))
-        readable("sold-out")
+        readable(station, "sold-out")
         compose.onNode(hasTestTag("article-$article")).performScrollTo().performClick()
         wait(hasTestTag("sold-out-confirm"))
+        // No picture of the question: it is a second window.
+        uncut("sold-out-ask")
         compose.onNode(hasTestTag("sold-out-gone")).performClick()
         compose.waitForIdle()
         compose.waitUntil("sold out", 60_000) { availability() == Availability.SoldOut }
         compose.onNode(hasTestTag("sold-out-done")).performScrollTo().performClick()
         wait(hasTestTag("sold-out-open") and hasText("1", substring = true))
-        readable("board-sold-out")
+        readable(station, "board-sold-out")
 
         // Back on sale, for the tests that follow.
         compose.onNode(hasTestTag("sold-out-open")).performClick()
@@ -155,10 +170,15 @@ class NarrowStationTest(private val scale: Float) {
         )
     }
 
+    /** Takes a picture of the screen, and checks its text. */
+    private fun readable(station: Station, screen: String) {
+        compose.screenshot("phone-${station.name.lowercase()}-$scale-$screen")
+        uncut(screen)
+    }
+
     /** No text of the screen is cut or has a word broken in the middle. */
-    private fun readable(screen: String) {
+    private fun uncut(screen: String) {
         compose.waitForIdle()
-        compose.screenshot("phone-$scale-$screen")
         val any = SemanticsMatcher("any") { true }
         val wrong = compose.onAllNodes(any, useUnmergedTree = true).fetchSemanticsNodes().mapNotNull(compose::cut)
         assertTrue(wrong.joinToString("\n", prefix = "$screen:\n"), wrong.isEmpty())

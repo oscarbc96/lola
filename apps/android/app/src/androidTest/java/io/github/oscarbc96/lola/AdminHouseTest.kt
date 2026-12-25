@@ -5,10 +5,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -234,7 +235,8 @@ class AdminHouseTest {
         } while (!out && ++asked < 3)
         assertTrue("no keyboard for $field", keyboard() > 0)
         compose.waitUntil("$button over the keyboard", 10_000) {
-            val window = compose.onRoot().fetchSemanticsNode().size.height
+            // The handle of the cursor is a second root.
+            val window = compose.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().size.height
             compose.onNodeWithTag(button).fetchSemanticsNode().boundsInRoot.bottom <= window - keyboard()
         }
         leave()

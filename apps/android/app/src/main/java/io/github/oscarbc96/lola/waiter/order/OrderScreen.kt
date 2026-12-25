@@ -2,6 +2,7 @@ package io.github.oscarbc96.lola.waiter.order
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +34,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -45,8 +46,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -84,6 +87,9 @@ private val TAB_LINE = 19.sp
 
 /** The height of the mark over the tab that is open. */
 private val TAB_MARK = 4.dp
+
+/** The sizes of the name of a tab, in sp, from what it should be to the least that reads. */
+private val TAB_SIZES = (32 downTo 22).map { it / 2f }
 
 private const val MENU_TAB = "\u0000menu"
 
@@ -346,10 +352,9 @@ private fun Tabs(
     onTab: (String) -> Unit,
 ) {
     val colors = LolaThemeTokens.colors
-    // Room for a name of two lines, and what the font adds around them. With less, a
-    // text that sizes itself stays in one line and is cut, however small it gets.
-    val lines = with(LocalDensity.current) { (TAB_LINE * 2.5f).toDp() }
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+    // Room for a name of two lines, more with large text.
+    val lines = with(LocalDensity.current) { (TAB_LINE * 2).toDp() }
+    Row(Modifier.fillMaxWidth().height(maxOf(56.dp, lines + 8.dp + TAB_MARK))) {
         tabs.forEach { name ->
             val menu = name == MENU_TAB
             val on = name == current
@@ -357,7 +362,6 @@ private fun Tabs(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .heightIn(min = maxOf(56.dp, lines + TAB_MARK))
                     .selectable(selected = on, role = Role.Tab) { onTab(name) }
                     .testTag(
                         when (name) {
@@ -374,25 +378,42 @@ private fun Tabs(
                         .height(TAB_MARK)
                         .background(if (on) colors.primary else Color.Transparent),
                 )
-                Box(Modifier.weight(1f).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
-                    val label = when (name) {
-                        MENU_TAB -> repository.text("menu-tab")
-                        USUAL_TAB -> repository.text("order-usual")
-                        else -> name
-                    }
-                    Text(
-                        label,
-                        // One word never breaks in two: with six tabs it gets smaller.
-                        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 16.sp),
-                        lineHeight = TAB_LINE,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                        maxLines = if (' ' in label) 2 else 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                val label = when (name) {
+                    MENU_TAB -> repository.text("menu-tab")
+                    USUAL_TAB -> repository.text("order-usual")
+                    else -> name
                 }
+                TabName(label, on, Modifier.weight(1f).padding(horizontal = 2.dp))
             }
         }
+    }
+}
+
+/**
+ * The name of a tab in the largest size that reads whole: with six tabs or large
+ * text it gets smaller. Not `TextAutoSize`: the first time it cut a name of two
+ * lines that did fit.
+ */
+@Composable
+private fun TabName(label: String, on: Boolean, modifier: Modifier) {
+    val style = LocalTextStyle.current.merge(
+        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+        lineHeight = TAB_LINE,
+        textAlign = TextAlign.Center,
+    )
+    val measurer = rememberTextMeasurer()
+    val most = if (' ' in label) 2 else 1
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val room = Constraints(maxWidth = constraints.maxWidth)
+        val size = remember(label, style, room, measurer) {
+            TAB_SIZES.firstOrNull { tried ->
+                val sized = style.copy(fontSize = tried.sp)
+                // One word never breaks in two.
+                label.split(' ').all { measurer.measure(it, sized).size.width <= room.maxWidth } &&
+                    measurer.measure(label, sized, constraints = room).lineCount <= most
+            } ?: TAB_SIZES.last()
+        }
+        Text(label, style = style.copy(fontSize = size.sp), maxLines = most, overflow = TextOverflow.Ellipsis)
     }
 }
 

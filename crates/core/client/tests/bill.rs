@@ -247,10 +247,16 @@ fn only_equal_parts_can_charge_what_is_left_over_a_free_dish() {
 
 #[test]
 fn a_server_restart_with_the_bill_open_keeps_what_was_paid() {
-    let (mut house, _admin, waiter, sitting) = served();
+    let (mut house, admin, waiter, sitting) = served();
     let bill = || waiter.look(|look| views::bill(look, sitting));
     waiter.ok(pay(&waiter, sitting, Split::Equal { parts: 4 }));
     waiter.idle();
+    // Until its events arrive, the phone shows its own time of the payment.
+    eventually("the payment as the server has it", || {
+        let state = admin.state();
+        let server = state.sittings[&sitting].payments.values().map(|p| p.at);
+        server.eq(bill().payments.iter().map(|p| p.at))
+    });
     let before = bill();
 
     house.stop();

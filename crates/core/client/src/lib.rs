@@ -36,7 +36,7 @@ use domain::{
 use protocol::{ClientMessage, DeviceStatus, ErrorCode, PairingCode, Secret};
 use serde::{Deserialize, Serialize};
 
-pub use draft::{Draft, DraftItem, DraftLine};
+pub use draft::{Draft, DraftItem, DraftLine, Started};
 pub use queue::{Entry, Pending, Queue};
 pub use sync::{ConnectError, Connection, Download, TimedTls, Tls, Transport};
 pub use update::DownloadError;
@@ -547,6 +547,7 @@ impl Inner {
     /// Applies the queue on top of the confirmed copy again.
     pub fn rebuild(&mut self) {
         self.state = self.queue.replay(&self.confirmed, self.offset);
+        act::seat_drafts(self);
         self.touch(&[
             Topic::Tables,
             Topic::Orders,

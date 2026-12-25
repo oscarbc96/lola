@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Refusal
+import io.github.oscarbc96.lola.ui.TableChangedDialog
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.ArticleTile
 import io.github.oscarbc96.lola.core.Availability
@@ -127,7 +128,7 @@ internal fun PendingSection(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pending-bill-open"),
             ) { Text(repository.text("bill-button"), fontSize = 18.sp) }
             Button(
-                onClick = { if (table.unserved) asking = true else close(table) },
+                onClick = { if (table.unserved || table.unsent) asking = true else close(table) },
                 enabled = table.canCharge,
                 modifier = modifier.testTag("pending-close"),
             ) {
@@ -139,7 +140,12 @@ internal fun PendingSection(
             if (asking) {
                 AlertDialog(
                     onDismissRequest = { asking = false },
-                    text = { Text(repository.text("pending-unserved"), fontSize = 18.sp) },
+                    text = {
+                        Column {
+                            if (table.unsent) Text(repository.text("bill-unsent"), fontSize = 18.sp)
+                            if (table.unserved) Text(repository.text("pending-unserved"), fontSize = 18.sp)
+                        }
+                    },
                     confirmButton = {
                         Button(
                             onClick = { close(table) },
@@ -203,6 +209,13 @@ internal fun BarOrder(repository: LolaRepository, modifier: Modifier, onDone: ()
     // An article that asks for a choice first, and what is chosen so far.
     var choosing by remember { mutableStateOf<ArticleTile?>(null) }
     var choices by remember { mutableStateOf(emptyList<String>()) }
+    // The core would not send without asking first.
+    var changed by remember { mutableStateOf(false) }
+
+    suspend fun send() {
+        val result = repository.act(Action.SendDraft(table, Release.ALL))
+        if ((result as? ActResult.Refused)?.refusal == Refusal.TableChanged) changed = true else onDone()
+    }
 
     fun add(article: String, chosen: List<String>) {
         choosing = null
@@ -293,15 +306,29 @@ internal fun BarOrder(repository: LolaRepository, modifier: Modifier, onDone: ()
             }
             Button(
                 onClick = {
-                    scope.launch {
-                        repository.act(Action.SendDraft(table, Release.ALL))
-                        onDone()
-                    }
+                    scope.launch { send() }
                 },
                 enabled = draft?.canSend == true,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).testTag("bar-order-send"),
             ) { Text(repository.text("bar-send"), fontSize = 18.sp) }
         }
+    }
+    if (changed) {
+        TableChangedDialog(
+            repository,
+            onSend = {
+                changed = false
+                scope.launch {
+                    repository.act(Action.DraftKeep(table))
+                    send()
+                }
+            },
+            onDiscard = {
+                changed = false
+                repository.tap(Action.DraftClear(table))
+            },
+            onDismiss = { changed = false },
+        )
     }
     choosing?.let { tile ->
         val variations = articles?.firstOrNull { it.id == tile.id }?.variations.orEmpty()

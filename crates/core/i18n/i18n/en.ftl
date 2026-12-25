@@ -43,7 +43,7 @@ time-days-ago =
 # unused-ok: allergen-molluscs menu-diner menu-diner-add menu-same menu-choose menu-half
 # unused-ok: menu-full menu-starter menu-main menu-dessert menu-drink repeat-round edit-round
 # unused-ok: move-table move-to move-none
-# unused-ok: banner-move-refused allergens-list allergens-none allergens-traces
+# unused-ok: banner-allergies-refused banner-move-refused allergens-list allergens-none allergens-traces
 # (the app and the bridge choose these at run time)
 money = €{ $amount }
 table-free = Free
@@ -58,6 +58,7 @@ banner-unlinked = Administration unlinked this device.
 banner-kitchen = The kitchen is not connected: tell them in person.
 banner-bar = The bar is not connected: tell them in person.
 banner-refused = Table { $name }: the order was refused. It was not sent, check it.
+banner-allergies-refused = Table { $name }: the allergy change was refused. This phone keeps them: check them.
 banner-move-refused = Table { $name }: it could not be moved to table { $to }. It is still at { $name }.
 tables-title = Tables
 table-title = Table { $name }

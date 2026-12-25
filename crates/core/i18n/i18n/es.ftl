@@ -27,6 +27,7 @@ banner-unlinked = Administración ha desvinculado este aparato.
 banner-kitchen = Cocina no está conectada: avísala de palabra.
 banner-bar = La barra no está conectada: avísala de palabra.
 banner-refused = Mesa { $name }: se ha rechazado la comanda. No se ha enviado, revísala.
+banner-allergies-refused = Mesa { $name }: se ha rechazado el cambio de alergias. Se mantienen en este móvil: revísalas.
 banner-move-refused = Mesa { $name }: no se ha podido cambiar a la mesa { $to }. Sigue en la { $name }.
 tables-title = Mesas
 table-title = Mesa { $name }

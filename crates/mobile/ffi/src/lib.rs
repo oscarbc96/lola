@@ -169,6 +169,20 @@ impl LolaCore {
                 .look(|look| look.state.tables.get(&table).map(|t| t.name.clone()));
             return Some(self.message_with("banner-refused", "name", name.unwrap_or_default()));
         }
+        let refused = view
+            .problems
+            .iter()
+            .find(|problem| problem.allergies_refused);
+        if let Some(table) = refused.and_then(|problem| problem.table) {
+            let name = self
+                .client
+                .look(|look| look.state.tables.get(&table).map(|t| t.name.clone()));
+            return Some(self.message_with(
+                "banner-allergies-refused",
+                "name",
+                name.unwrap_or_default(),
+            ));
+        }
         let stayed = view
             .problems
             .iter()

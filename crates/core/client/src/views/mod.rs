@@ -277,12 +277,18 @@ pub fn connection(look: &Look) -> ConnectionView {
             .iter()
             .map(|problem| ProblemView {
                 command: problem.envelope.id,
-                table: table_of(look.state, &problem.envelope.command),
+                table: table_of(look.state, &problem.envelope.command).or_else(|| {
+                    let sitting = sitting_of(&problem.envelope.command)?;
+                    table_at(look.state, look.problems, sitting)
+                }),
                 why: problem.why,
                 taken_at: problem.envelope.taken_at,
                 held: held(look, &problem.envelope.command),
                 stayed_at: stayed_at(look, &problem.envelope.command),
-                allergies_refused: false,
+                allergies_refused: matches!(
+                    problem.envelope.command,
+                    Command::SetTableAllergies { .. }
+                ),
             })
             .collect(),
         update: look.session.update.clone(),
@@ -310,6 +316,19 @@ fn stayed_at(look: &Look, command: &Command) -> Option<TableId> {
         .sitting(*sitting)
         .filter(|found| found.closed_at.is_none() && found.table != *table)
         .map(|found| found.table)
+}
+
+/// The table of a sitting, also of one that a refused order was to open.
+pub(crate) fn table_at(state: &State, problems: &[Problem], wanted: SittingId) -> Option<TableId> {
+    let there = state.sitting(wanted).map(|found| found.table);
+    there.or_else(|| {
+        problems
+            .iter()
+            .find_map(|problem| match &problem.envelope.command {
+                Command::SendOrder { sitting, table, .. } if *sitting == wanted => Some(*table),
+                _ => None,
+            })
+    })
 }
 
 pub(crate) fn sitting_of(command: &Command) -> Option<SittingId> {

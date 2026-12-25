@@ -13,7 +13,7 @@ use protocol::ClientMessage;
 use crate::{
     ActResult, Action, Draft, DraftItem, DraftLine, Entry, Inner, Look, Problem, Refusal, Topic,
     ids::new_uuid,
-    views::{both_allergies, last_round, order_allergies, sitting_of},
+    views::{both_allergies, last_round, order_allergies, sitting_of, table_at},
 };
 
 pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResult {
@@ -188,11 +188,18 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
         Action::DraftAllergies {
             table,
             allergies,
-            seen: _,
-        } => edit_draft(inner, table, |draft| {
-            draft.allergies = Some(allergies);
-            true
-        }),
+            seen,
+        } => {
+            let result = edit_draft(inner, table, |draft| {
+                let current = draft.allergies.as_deref().unwrap_or_default();
+                draft.allergies = Some(saved(allergies, current, &seen));
+                true
+            });
+            if result == ActResult::Done {
+                answer_allergies(inner, table);
+            }
+            result
+        }
         Action::SendDraft { table, release } => send_draft(inner, table, release, now),
         Action::March { sitting, section } => {
             queue(inner, Command::March { sitting, section }, now)
@@ -271,13 +278,20 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
         Action::SetTableAllergies {
             sitting,
             allergies,
-            seen: _,
+            seen,
         } => {
-            let table = inner.state.sitting(sitting).map(|found| found.table);
+            let open = inner.state.sitting(sitting);
+            let table = open.map(|found| found.table);
+            let draft = table.and_then(|table| inner.drafts.get(&table));
+            let written = draft.and_then(|draft| draft.allergies.as_deref());
+            let there = open.into_iter().flat_map(|found| &found.allergies);
+            let current = both_allergies(written, there.copied());
+            let allergies = saved(allergies, &current, &seen);
             let command = Command::SetTableAllergies { sitting, allergies };
             let result = queue(inner, command, now);
             if let (ActResult::Queued(_), Some(table)) = (&result, table) {
                 drop_allergies(inner, table);
+                answer_allergies(inner, table);
             }
             result
         }
@@ -425,6 +439,31 @@ pub(crate) fn move_back(inner: &mut Inner, command: &Command) {
     }
 }
 
+/// What a sheet stores: what was chosen on it, and what it did not see.
+fn saved(chosen: Vec<Allergen>, current: &[Allergen], seen: &[Allergen]) -> Vec<Allergen> {
+    let unseen = current.iter().filter(|allergen| !seen.contains(allergen));
+    both_allergies(Some(&chosen), unseen.copied())
+}
+
+/// Saving the allergies of a table again, or sending its order, which carries
+/// them, answers a refused change of theirs.
+fn answer_allergies(inner: &mut Inner, table: TableId) {
+    let answered: Vec<CommandId> = inner
+        .problems
+        .iter()
+        .filter(|problem| {
+            matches!(problem.envelope.command,
+                Command::SetTableAllergies { sitting, .. }
+                    if table_at(&inner.state, &inner.problems, sitting) == Some(table))
+        })
+        .map(|problem| problem.envelope.id)
+        .collect();
+    if !answered.is_empty() {
+        forget(inner, |problem| answered.contains(&problem.envelope.id));
+        inner.touch(&[Topic::Connection]);
+    }
+}
+
 /// The allergies were just saved on the table: the copy kept with the draft
 /// would bring back what was taken away.
 fn drop_allergies(inner: &mut Inner, table: TableId) {
@@ -522,6 +561,9 @@ fn queue(inner: &mut Inner, command: Command, now: Timestamp) -> ActResult {
         matches!(problem.envelope.command,
             Command::MoveSitting { sitting, .. } if Some(sitting) == carried_on)
     });
+    if let Command::SendOrder { table, .. } = entry.envelope.command {
+        answer_allergies(inner, table);
+    }
     inner.queue.push(entry.envelope);
     for event in &events {
         inner.state.evolve(event);
@@ -809,9 +851,16 @@ fn forget(inner: &mut Inner, gone: impl Fn(&Problem) -> bool) {
     });
 }
 
-/// The lines of a refused order go back to the draft of their table: nothing
-/// written is lost. Before the local copy is rebuilt, which drops its sections.
+/// The lines and allergies of what was refused go back to the draft of their
+/// table: nothing written is lost. Before the local copy is rebuilt, which
+/// drops its sections.
 pub(crate) fn give_back(inner: &mut Inner, command: &Command) {
+    if let Command::SetTableAllergies { sitting, allergies } = command {
+        if let Some(table) = table_at(&inner.state, &inner.problems, *sitting) {
+            keep_allergies(inner, table, allergies);
+        }
+        return;
+    }
     let Command::SendOrder {
         table,
         sitting,
@@ -847,12 +896,20 @@ pub(crate) fn give_back(inner: &mut Inner, command: &Command) {
     // Ahead of what was written since.
     back.append(&mut draft.lines);
     draft.lines = back;
-    if !allergies.is_empty() {
-        let written = draft.allergies.as_deref();
-        draft.allergies = Some(both_allergies(written, allergies.iter().copied()));
-    }
     // It is in memory either way; a disk that fails only loses it on restart.
     let _ = inner.store.save_draft(*table, draft);
+    inner.touch(&[Topic::Drafts]);
+    keep_allergies(inner, *table, allergies);
+}
+
+fn keep_allergies(inner: &mut Inner, table: TableId, allergies: &[Allergen]) {
+    if allergies.is_empty() {
+        return;
+    }
+    let draft = inner.drafts.entry(table).or_default();
+    let written = draft.allergies.as_deref();
+    draft.allergies = Some(both_allergies(written, allergies.iter().copied()));
+    let _ = inner.store.save_draft(table, draft);
     inner.touch(&[Topic::Drafts]);
 }
 

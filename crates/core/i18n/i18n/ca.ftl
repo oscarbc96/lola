@@ -27,6 +27,7 @@ banner-unlinked = Administració ha desvinculat aquest aparell.
 banner-kitchen = Cuina no està connectada: avisa-la de paraula.
 banner-bar = La barra no està connectada: avisa-la de paraula.
 banner-refused = Taula { $name }: la comanda s'ha refusat. No s'ha enviat, revisa-la.
+banner-allergies-refused = Taula { $name }: el canvi d'al·lèrgies s'ha refusat. Es mantenen en aquest mòbil: revisa-les.
 banner-move-refused = Taula { $name }: no s'ha pogut canviar a la taula { $to }. Continua a la { $name }.
 tables-title = Taules
 table-title = Taula { $name }

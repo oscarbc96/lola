@@ -80,7 +80,20 @@ adb shell pm clear "$package"
 adb shell cmd locale set-app-locales "$package" --user 0 --locales ca-ES
 adb shell wm size 1600x2560
 adb shell wm density 320
+# A screen that only does portrait, such as the launcher, must not hold it back.
+adb shell wm set-ignore-orientation-request true
 adb shell wm user-rotation lock 1
+# The rotation is not immediate: the station tests must not start before it.
+waited=0
+until adb shell dumpsys window displays | grep -m1 -o 'cur=[0-9]*x[0-9]*' | grep -q '^cur=2560x1600'; do
+  [ "$waited" -lt 60 ] || {
+    echo "the display did not turn to landscape in 60 s:" >&2
+    adb shell dumpsys window displays | grep -m3 'cur=' >&2
+    exit 1
+  }
+  sleep 1
+  waited=$((waited + 1))
+done
 "$cargo_out/debug/examples/demo_house" "$work/station" 7420 "$work/station-code" \
   >"$work/station-server.log" 2>&1 &
 server=$!

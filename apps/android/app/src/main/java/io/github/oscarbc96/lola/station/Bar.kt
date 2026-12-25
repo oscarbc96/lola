@@ -213,7 +213,10 @@ internal fun BarOrder(repository: LolaRepository, modifier: Modifier, onDone: ()
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                 )
-                TextButton(onClick = onDone, modifier = Modifier.heightIn(min = 56.dp)) {
+                TextButton(
+                    onClick = onDone,
+                    modifier = Modifier.heightIn(min = 56.dp).testTag("bar-order-close"),
+                ) {
                     Icon(Icons.Filled.Close, contentDescription = null)
                     Text(repository.text("close"))
                 }

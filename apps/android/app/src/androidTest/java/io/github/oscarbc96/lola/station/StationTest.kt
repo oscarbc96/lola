@@ -1,13 +1,13 @@
 package io.github.oscarbc96.lola.station
 
-import org.junit.Assert.assertEquals
-import io.github.oscarbc96.lola.core.Split
-import io.github.oscarbc96.lola.core.LinkState
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasTestTag
@@ -22,11 +22,14 @@ import io.github.oscarbc96.lola.MainActivity
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.Availability
+import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.Release
 import io.github.oscarbc96.lola.core.Role
+import io.github.oscarbc96.lola.core.Split
 import io.github.oscarbc96.lola.core.Station
 import io.github.oscarbc96.lola.core.UnitState
 import io.github.oscarbc96.lola.screenshot
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -153,6 +156,27 @@ class StationTest {
         wait(hasTestTag("role-BAR"))
         tap(hasTestTag("back"))
         wait(hasTestTag("station-screen"))
+    }
+
+    @Test
+    fun theUpdateNoticeIsDarkUnderAStation() {
+        open(Role.KITCHEN)
+        wait(hasTestTag("update-notice"))
+        val pixels = compose.onNodeWithTag("update-notice").captureToImage().toPixelMap()
+        assertTrue("a light notice under a dark station", pixels[1, 1].luminance() < 0.5f)
+    }
+
+    @Test
+    fun theUpdateNoticeStaysOutOfTheBarOrder() {
+        Devices.barTable()
+        open(Role.BAR)
+        wait(hasTestTag("update-notice"))
+        tap(hasTestTag("bar-order-open"))
+        wait(hasTestTag("bar-order"))
+        gone(hasTestTag("update-notice"))
+
+        tap(hasTestTag("bar-order-close"))
+        wait(hasTestTag("update-notice"))
     }
 
     @Test

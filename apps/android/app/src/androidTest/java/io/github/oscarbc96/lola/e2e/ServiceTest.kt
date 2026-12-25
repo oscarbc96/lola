@@ -122,6 +122,8 @@ class ServiceTest {
     }
 
     private fun cookAndServe(station: LolaCore) {
+        // The cut was for it too, and it comes back at its own pace.
+        eventually("the bar is online again") { station.connection().link == LinkState.ONLINE }
         station.request(Action.ChangeRole(Role.KITCHEN, null))
         eventually("the device is the kitchen") { station.connection().role == Role.KITCHEN }
         prepare(station, Station.KITCHEN)

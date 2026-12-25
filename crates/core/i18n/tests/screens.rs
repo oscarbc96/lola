@@ -121,7 +121,9 @@ impl Reader<'_> {
                 '"' if self.eat('"') && self.eat('"') => break,
                 '\\' if !raw => {
                     if self.eat('u') {
-                        (0..4).for_each(|_| drop(self.next()));
+                        for _ in 0..4 {
+                            self.next();
+                        }
                     } else {
                         self.next();
                     }
@@ -188,7 +190,7 @@ fn the_reader_finds_strings_inside_strings() {
             ("one-id", false, 4),
             ("two", false, 4),
             ("Hi  ", true, 4),
-            ("raw quoted\" text", false, 6),
+            ("raw \"quoted\" text", false, 6),
         ]
     );
 }

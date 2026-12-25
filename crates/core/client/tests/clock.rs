@@ -27,10 +27,6 @@ fn corrected(phone: &Phone) {
 
 fn close_at_bar(bar: &Phone, waiter: &Phone) {
     let sitting = waiter.look(|look| look.state.occupied[&T1]);
-    bar.ok(Action::Pay {
-        sitting,
-        split: domain::Split::Equal { parts: 1 },
-    });
     bar.ok(Action::Charge { sitting });
     bar.idle();
 }
@@ -104,10 +100,6 @@ fn closing_and_ordering_on_one_phone_is_never_refused() {
         let sent = waiter.order(T1, &[BEER]);
         let sitting = sent[0].sitting;
         waiter.idle();
-        waiter.ok(Action::Pay {
-            sitting,
-            split: domain::Split::Equal { parts: 1 },
-        });
         waiter.ok(Action::Charge { sitting });
         waiter.idle();
         eventually("closed", || {

@@ -107,6 +107,7 @@ instrument -e class "$package.ReadyInBackgroundTest"
 instrument -e class "$package.UpdateNoticeTest"
 instrument -e class "$package.SectionsTest"
 instrument -e class "$package.bill.BillTest"
+instrument -e class "$package.e2e.LargeTextTest"
 stop_server
 adb shell am force-stop "$package"
 instrument -e class "$package.bill.BillWithoutServerTest"
@@ -131,11 +132,13 @@ adb shell wm user-rotation lock 1
 # The rotation is not immediate: the station tests must not start before it.
 waited=0
 until adb shell dumpsys window displays | grep -m1 -o 'cur=[0-9]*x[0-9]*' | grep -q '^cur=2560x1600'; do
-  [ "$waited" -lt 60 ] || {
-    echo "the display did not turn to landscape in 60 s:" >&2
+  [ "$waited" -lt 120 ] || {
+    echo "the display did not turn to landscape in 120 s:" >&2
     adb shell dumpsys window displays | grep -m3 'cur=' >&2
     exit 1
   }
+  # A window that comes up meanwhile can undo the turn: asked again.
+  [ $((waited % 10)) -ne 9 ] || adb shell wm user-rotation lock 1
   sleep 1
   waited=$((waited + 1))
 done

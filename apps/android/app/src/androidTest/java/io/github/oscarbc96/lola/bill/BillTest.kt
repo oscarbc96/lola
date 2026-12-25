@@ -132,14 +132,8 @@ class BillTest {
         settled()
     }
 
-    /**
-     * An order taken before the table's last close is refused, and the emulator's
-     * clock can run a little behind the server's: send until it is after.
-     */
     private fun send(table: Int) {
-        eventually("the order of table $table is sent") {
-            runBlocking { repository.act(Action.SendDraft(DemoHouse.id(table), Release.HOLD)) } !is ActResult.Refused
-        }
+        act(Action.SendDraft(DemoHouse.id(table), Release.HOLD))
         settled()
     }
 
@@ -272,6 +266,8 @@ class BillTest {
         payPart(3)
         payPart(4)
         left(0)
+        // What each one paid stays in sight.
+        await(hasTestTag("bill-each") and hasText("per persona", substring = true))
         unlocked("bill-close")
         compose.screenshot("Iguals3")
         close()
@@ -498,6 +494,34 @@ class BillTest {
         compose.onNodeWithTag("bill-reprice-price").performTextReplacement("12")
         compose.tap("bill-reprice-go")
         left(2400)
+    }
+
+    @Test
+    fun aPriceUnderWhatIsPaidSaysWhyItIsRefused() {
+        compose.waitForTables()
+        free(18)
+        act(Action.DraftAddSpecial(DemoHouse.id(18), "Pa torrat", Station.KITCHEN, 1200, Course.MAINS))
+        act(Action.SendDraft(DemoHouse.id(18), Release.HOLD))
+        settled()
+        byItems(18)
+        // Half of it is paid in equal parts.
+        act(Action.Pay(sitting(18), Split.Equal(2u), 600, 1200))
+        compose.tap("bill-reprice", scroll = true)
+        compose.waitForTag("bill-reprice-sheet")
+        compose.onNodeWithTag("bill-reprice-price").performTextReplacement("2")
+        compose.tap("bill-reprice-go")
+        await(hasTestTag("bill-message") and hasText("ja s'ha cobrat", substring = true))
+    }
+
+    /** Two of the same show the price of the next one, also once the table owes nothing. */
+    @Test
+    fun aRowWithNothingLeftToPayKeepsThePriceOfOne() {
+        order(17, CANYA, CANYA)
+        byItems(17)
+        await(row("Canya") and hasText(money(220)))
+        act(Action.Pay(sitting(17), Split.Equal(1u), 440, 440))
+        left(0)
+        await(row("Canya") and hasText(money(220)))
     }
 
     /** Leaves a canya unpaid on table 29 for [BillWithoutServerTest]. */

@@ -167,6 +167,18 @@ class AdminHouseTest {
         compose.tap("menu-copy")
         compose.screenshot("18-menu-copy-confirm")
         compose.tap("dialog-cancel")
+        // Under the prices, as they are not copied.
+        val prices = compose.onNodeWithTag("menu-full").fetchSemanticsNode()
+        val copy = compose.onNodeWithTag("menu-copy").fetchSemanticsNode()
+        assertTrue(copy.positionInRoot.y >= prices.positionInRoot.y + prices.size.height)
+        // The last menu did not have the dish that was just added.
+        compose.tap("menu-copy")
+        compose.tap("dialog-confirm")
+        compose.awaitGone(hasTestTag("menu-supplement-$MAIN_DISH"))
+        compose.awaitCount(hasTestTag("menu-supplement-Macarrons"), 1)
+        compose.tap("menu-add-MAIN")
+        compose.tap("menu-pick-$MAIN_DISH")
+        compose.type("menu-supplement-$MAIN_DISH", "3")
         dishAllergens(bar)
         compose.tap("admin-nav-TABLES")
         compose.waitForTag("dialog-confirm")
@@ -267,6 +279,7 @@ class AdminHouseTest {
         compose.tap("dialog-cancel")
         compose.tap("wifi-save")
         compose.waitForTag("admin-wifi")
+        nameOnlyWifi()
 
         compose.tap("link-device")
         compose.waitForTag("link-code")
@@ -289,6 +302,20 @@ class AdminHouseTest {
         compose.waitUntil(60_000) {
             compose.onAllNodes(hasTestTag("unlink-Demo extra")).fetchSemanticsNodes().isEmpty()
         }
+    }
+
+    /** An open wifi has a name alone; the QR of the tests that follow has the password again. */
+    private fun nameOnlyWifi() {
+        fun save(password: String) {
+            compose.tap("admin-wifi")
+            compose.type("wifi-name", "Demo")
+            compose.type("wifi-password", password)
+            compose.tap("wifi-save")
+            compose.waitForTag("admin-wifi")
+        }
+        save("")
+        compose.await(hasText("Demo", substring = true))
+        save("invented")
     }
 
     /** The PIN that was typed here opens a shift on another device. */

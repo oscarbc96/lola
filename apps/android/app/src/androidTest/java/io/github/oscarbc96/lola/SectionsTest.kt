@@ -139,6 +139,32 @@ class SectionsTest {
     }
 
     @Test
+    fun aDishGoesOutNowThoughNothingHasGone() {
+        compose.waitForTables()
+        send(12, SALAD, STEW, HAKE, release = Release.HOLD)
+        open(12)
+        compose.tap(hasTestTag("unit-row") and hasText("Lluç", substring = true), scroll = true)
+        compose.waitForTag("move-sheet")
+        compose.tap("send-now", scroll = true)
+        eventually("only the hake goes to the kitchen") {
+            val view = DemoHouse.repository.core().table(DemoHouse.id(12))!!
+            view.sections.flatMap { it.units }.filter { it.state == UnitState.TO_PREPARE }.map { it.name }
+                .let { out -> out.size == 1 && out.single().startsWith("Lluç") }
+        }
+        // The rest still waits for its march.
+        compose.waitForTag("undo-march")
+    }
+
+    /** [AdminHouseTest] gave the dish its supplement. */
+    @Test
+    fun theSupplementOfADishFollowsItsName() {
+        compose.waitForTables()
+        compose.openTable("3")
+        compose.tap("tab-menu")
+        compose.await(hasTestTag("dish-Hamburguesa") and hasText("Hamburguesa +3,00", substring = true))
+    }
+
+    @Test
     fun allAtOnceSendsEverySection() {
         review(24, SALAD, STEW)
         compose.tap("torns-junt")

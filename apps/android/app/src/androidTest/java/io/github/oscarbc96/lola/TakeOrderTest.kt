@@ -1,11 +1,16 @@
 package io.github.oscarbc96.lola
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -53,7 +58,7 @@ class TakeOrderTest {
     fun aBurgerWithoutOnionMedium() {
         compose.waitForTables()
         compose.openTable("5")
-        compose.tap("tab-Carta", scroll = true)
+        compose.tap("tab-Carta")
         compose.await(article("Hamburguesa"))
         // The point is required: one tap opens the options by itself.
         compose.tap(article("Hamburguesa"))
@@ -61,6 +66,10 @@ class TakeOrderTest {
         compose.screenshot("Opcio1")
         compose.tap("option-Al punt", scroll = true)
         compose.tap("component-Ceba", scroll = true)
+        // Taking a part out says so, and does not look like adding an extra.
+        compose.onNodeWithTag("component-Ceba").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Sense Ceba"),
+        )
         compose.screenshot("Variacions")
         compose.tap("sheet-add")
         compose.tap("review")
@@ -115,7 +124,7 @@ class TakeOrderTest {
     fun aDailyMenuForThreeWithANote() {
         compose.waitForTables()
         compose.openTable("6")
-        compose.tap("tab-menu", scroll = true)
+        compose.tap("tab-menu")
         compose.tap("dish-Macarrons", scroll = true)
         compose.tap("dish-Vedella guisada", scroll = true)
         compose.await(hasTestTag("menu-sum") and hasText("16,00", substring = true))
@@ -127,9 +136,12 @@ class TakeOrderTest {
         compose.tap("dish-Llenties", scroll = true)
         compose.await(hasTestTag("menu-sum") and hasText("12,00", substring = true))
         compose.screenshot("MenuTria")
-        compose.tap("menu-notes", scroll = true)
+        compose.tap("menu-notes")
         compose.type("note-Llenties", "sense xoriço")
         compose.tap("notes-done")
+        // The dish says that it carries a note.
+        compose.await(hasTestTag("dish-Llenties") and hasText("(nota)", substring = true))
+        compose.screenshot("MenuNota")
         compose.tap("review")
         compose.await(hasTestTag("draft-line") and hasText("sense xoriço", substring = true))
         compose.screenshot("MenuRevisar")
@@ -160,10 +172,10 @@ class TakeOrderTest {
         compose.await(hasTestTag("allergy-bar") and hasText("menú 2, molt greu", substring = true))
         compose.await(hasTestTag("allergy-bar") and hasText("Gluten", substring = true))
 
-        compose.tap("tab-Picar", scroll = true)
+        compose.tap("tab-Picar")
         compose.await(article("Pa amb tomàquet") and hasText("Conté gluten", substring = true))
         compose.screenshot("AlCarta")
-        compose.tap("tab-Carta", scroll = true)
+        compose.tap("tab-Carta")
         compose.await(article("Hamburguesa") and hasText("Conté gluten", substring = true))
         compose.await(article("Amanida verda") and hasText("Falten al·lèrgens", substring = true))
         compose.tap(article("Hamburguesa"))
@@ -206,7 +218,7 @@ class TakeOrderTest {
     @Test
     fun theDailyMenuMarksADishThatClashes() {
         glutenAt("14")
-        compose.tap("tab-menu", scroll = true)
+        compose.tap("tab-menu")
         compose.await(hasTestTag("dish-Macarrons") and hasText("Conté gluten", substring = true))
         compose.screenshot("AlMenu")
     }
@@ -215,7 +227,7 @@ class TakeOrderTest {
     fun theSheetOfAnArticleListsItsAllergens() {
         compose.waitForTables()
         compose.openTable("17")
-        compose.tap("tab-Carta", scroll = true)
+        compose.tap("tab-Carta")
         compose.tap(article("Hamburguesa"))
         compose.waitForTag("options")
         val has = hasTestTag("allergens-contains")
@@ -228,7 +240,7 @@ class TakeOrderTest {
     fun picarAndMenuOnOneTable() {
         compose.waitForTables()
         compose.openTable("18")
-        compose.tap("tab-Picar", scroll = true)
+        compose.tap("tab-Picar")
         compose.tap(article("Croquetes"))
         compose.tap(article("Pa amb tomàquet"))
         compose.await(article("Croquetes") and hasText("1"))
@@ -238,7 +250,7 @@ class TakeOrderTest {
         compose.screenshot("PicarRevisar")
         compose.tap("back")
         compose.screenshot("DosPicar")
-        compose.tap("tab-menu", scroll = true)
+        compose.tap("tab-menu")
         compose.tap("dish-Macarrons", scroll = true)
         compose.screenshot("DosMenu")
         compose.tap("review")
@@ -272,6 +284,39 @@ class TakeOrderTest {
         compose.await(tile("15") and hasText("Lliure"))
         compose.openTable("16")
         compose.awaitCount(hasTestTag("unit-row"), 2)
+    }
+
+    @Test
+    fun everyCategoryTabIsInSightAtOnce() {
+        compose.waitForTables()
+        compose.openTable("19")
+        compose.waitForTag("tab-menu")
+        val width = compose.onRoot().fetchSemanticsNode().size.width
+        listOf("Begudes", "Picar", "menu", "Carta", "Menú del dia").forEach {
+            val tab = compose.onNodeWithTag("tab-$it").fetchSemanticsNode()
+            val end = tab.positionInRoot.x + tab.size.width
+            assertTrue("$it ends at $end of $width", tab.positionInRoot.x >= 0 && end <= width)
+        }
+    }
+
+    @Test
+    fun theBarOfTheDailyMenuStaysWhileTheDishesScroll() {
+        compose.waitForTables()
+        compose.openTable("20")
+        compose.tap("tab-menu")
+        compose.tap("dish-Macarrons", scroll = true)
+        compose.await(hasTestTag("menu-sum") and hasText("12,00", substring = true))
+        compose.onNodeWithTag("menu-sum").assertIsDisplayed()
+        compose.onNodeWithTag("menu-notes").assertIsDisplayed()
+        // There is nobody after the only person.
+        compose.onNodeWithTag("menu-next").assertDoesNotExist()
+        compose.tap("diner-add")
+        // A person with no dishes has nothing to pay yet.
+        compose.onNodeWithTag("menu-sum").assertTextEquals("Tria els plats")
+        compose.tap("dish-Llenties", scroll = true)
+        compose.await(hasTestTag("menu-sum") and hasText("12,00", substring = true))
+        compose.tap("diner-1")
+        compose.onNodeWithTag("menu-next").assertIsDisplayed()
     }
 
     companion object {

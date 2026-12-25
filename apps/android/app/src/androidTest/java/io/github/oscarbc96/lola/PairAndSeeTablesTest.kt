@@ -1,11 +1,16 @@
 package io.github.oscarbc96.lola
 
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.oscarbc96.lola.core.Role
+import io.github.oscarbc96.lola.theme.LolaLight
 import org.junit.Assert.assertEquals
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -56,6 +61,7 @@ class PairAndSeeTablesTest {
         compose.tap("role-WAITER")
         compose.waitForTag("staff-name")
         compose.screenshot("06-who")
+        noStripUnderTheScreen()
         compose.startShift()
         compose.screenshot("07-tables")
 
@@ -72,6 +78,12 @@ class PairAndSeeTablesTest {
         compose.tap("role-WAITER")
         // A change of role ends the shift: the next waiter says who it is.
         compose.startShift()
+    }
+
+    /** The system draws nothing of its own under the app: the edge has the colour of the screen. */
+    private fun noStripUnderTheScreen() {
+        val picture = compose.onRoot().captureToImage().asAndroidBitmap()
+        assertEquals(LolaLight.ground.toArgb(), picture.getPixel(4, picture.height - 4))
     }
 
     private fun administrationAsksForItsPin() {

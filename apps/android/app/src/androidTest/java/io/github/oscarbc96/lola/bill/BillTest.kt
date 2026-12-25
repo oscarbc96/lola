@@ -29,7 +29,6 @@ import io.github.oscarbc96.lola.core.Station
 import io.github.oscarbc96.lola.openTable
 import io.github.oscarbc96.lola.screenshot
 import io.github.oscarbc96.lola.station.eventually
-import io.github.oscarbc96.lola.station.network
 import io.github.oscarbc96.lola.station.ok
 import io.github.oscarbc96.lola.tap
 import io.github.oscarbc96.lola.waitForTables
@@ -298,26 +297,7 @@ class BillTest {
         compose.await(says)
     }
 
-    @Test
-    fun withoutTheServerNothingIsChargedAndTheScreenSaysWhy() {
-        order(28, CANYA)
-        byItems(28)
-        pick("Canya")
-        try {
-            network(false)
-            eventually("offline") { repository.core().connection().link != LinkState.ONLINE }
-            pay()
-            compose.await(
-                hasTestTag("bill-message") and hasText(repository.text("refused-offline"), substring = true),
-            )
-            left(220)
-        } finally {
-            network(true)
-            eventually("online again") { repository.core().connection().link == LinkState.ONLINE }
-        }
-        assertEquals(0, repository.core().bill(sitting(28))!!.payments.size)
-    }
-
+    /** Leaves a canya unpaid on table 29 for [BillWithoutServerTest]. */
     @Test
     fun leavingHalfwayAndADishCancelledUnderTheFingerChargeNothing() {
         order(29, CANYA, CREMA)

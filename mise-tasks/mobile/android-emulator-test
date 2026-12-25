@@ -84,6 +84,7 @@ instrument -e class "$package.SectionsTest"
 instrument -e class "$package.bill.BillTest"
 stop_server
 adb shell am force-stop "$package"
+instrument -e class "$package.bill.BillWithoutServerTest"
 instrument -e class "$package.ReopenWithoutServerTest"
 instrument -e class "$package.UnsentTest"
 start_server "$work/again" serve

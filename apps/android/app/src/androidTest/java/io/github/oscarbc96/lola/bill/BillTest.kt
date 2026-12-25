@@ -299,6 +299,44 @@ class BillTest {
         compose.await(says)
     }
 
+    @Test
+    fun aPickThatCostsNothingCannotBePaid() {
+        compose.waitForTables()
+        free(28)
+        act(Action.DraftAddSpecial(DemoHouse.id(28), "Pa de la casa", Station.KITCHEN, 0, Course.MAINS))
+        act(Action.DraftAdd(DemoHouse.id(28), DemoHouse.id(CANYA), emptyList(), emptyList(), ""))
+        send(28)
+        byItems(28)
+        pick("Pa de la casa")
+        compose.onNodeWithTag("bill-pay").assertIsNotEnabled()
+        pick("Canya")
+        pay()
+        left(0)
+        close()
+    }
+
+    @Test
+    fun theSecondTapOfADoubleTapDoesNothing() {
+        order(30, CANYA, CREMA)
+        openBill(30)
+        compose.waitForTag("bill-part")
+        compose.onAllNodesWithTag("bill-part").onFirst().performClick()
+        compose.awaitCount(hasTestTag("bill-part-paid"), 1)
+        compose.onNodeWithTag("bill-part-paid").performClick()
+        compose.waitForIdle()
+        settled()
+        assertEquals(1, repository.core().bill(sitting(30))!!.payments.size)
+    }
+
+    @Test
+    fun anEmptyNumberOfPeopleChargesNothing() {
+        order(31, CANYA)
+        openBill(31)
+        compose.waitForTag("bill-part")
+        compose.onNodeWithTag("bill-people").performTextReplacement("")
+        compose.awaitCount(hasTestTag("bill-part"), 0)
+    }
+
     /** Leaves a canya unpaid on table 29 for [BillWithoutServerTest]. */
     @Test
     fun leavingHalfwayAndADishCancelledUnderTheFingerChargeNothing() {

@@ -103,3 +103,36 @@ fn closing_says_what_is_not_served_and_can_be_reopened() {
     waiter.idle();
     assert!(!bill().closed);
 }
+
+/// 12,00 between four: undoing the first of two parts keeps the four.
+#[test]
+fn undoing_a_part_keeps_the_number_of_people() {
+    let house = House::new();
+    let admin = house.admin();
+    let waiter = Phone::waiter(&admin, ANNA);
+    waiter.send(T1, &[STEAK], Release::First);
+    waiter.idle();
+    let sitting = waiter
+        .look(|look| views::table(look, T1))
+        .unwrap()
+        .sitting
+        .unwrap();
+    let bill = || waiter.look(|look| views::bill(look, sitting));
+    waiter.ok(Action::Pay {
+        sitting,
+        split: Split::Equal { parts: 4 },
+    });
+    waiter.idle();
+    let first = bill().payments[0].id;
+    waiter.ok(Action::Pay {
+        sitting,
+        split: Split::Equal { parts: 3 },
+    });
+    waiter.idle();
+    waiter.ok(Action::UndoPayment {
+        sitting,
+        payment: first,
+    });
+    waiter.idle();
+    assert_eq!((bill().people, bill().equal_paid), (Some(4), 1));
+}

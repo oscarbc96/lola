@@ -212,6 +212,8 @@ pub struct Session {
     /// Until when that code is good.
     pub pairing_expires: Option<Timestamp>,
     pub devices: Vec<DeviceStatus>,
+    /// The saved wifi name, as of that list.
+    pub wifi: Option<String>,
     /// The state of the backups, once administration has asked.
     pub backup: Option<BackupState>,
     /// A newer app the server offers: version and address.
@@ -420,7 +422,8 @@ pub enum Action {
     },
     SetWifi {
         name: String,
-        password: Secret,
+        /// `None` keeps the stored one.
+        password: Option<Secret>,
     },
     /// Asks how the backups of the server go.
     BackupStatus,

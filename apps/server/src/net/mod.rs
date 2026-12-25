@@ -215,7 +215,7 @@ pub fn link_admin(
 ) -> Result<(PairingCode, Timestamp), Error> {
     let access = Access::open(data, clocks.clone())?;
     if let Some((name, password)) = wifi {
-        access.set_wifi(name, password)?;
+        access.set_wifi(name, Some(password))?;
     }
     let fingerprint = Identity::open(data)?.fingerprint();
     access.create_pairing(Role::Admin, address.to_owned(), fingerprint)

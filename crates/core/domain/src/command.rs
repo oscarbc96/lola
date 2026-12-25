@@ -166,6 +166,11 @@ pub enum Command {
     RemoveTable(TableId),
     UpsertStaff(Staff),
     RemoveStaff(StaffId),
+    /// One of the [`CATEGORY_COLOURS`](crate::CATEGORY_COLOURS).
+    SetCategoryColour {
+        category: String,
+        colour: u8,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

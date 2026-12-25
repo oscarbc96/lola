@@ -91,7 +91,8 @@ pub fn allows(role: Role, device: DeviceId, command: &Command, state: &State) ->
         | Command::UpsertTable(_)
         | Command::RemoveTable(_)
         | Command::UpsertStaff(_)
-        | Command::RemoveStaff(_) => role == Role::Admin,
+        | Command::RemoveStaff(_)
+        | Command::SetCategoryColour { .. } => role == Role::Admin,
     }
 }
 
@@ -173,6 +174,7 @@ pub(crate) struct Linked {
     pub device: DeviceId,
     pub name: String,
     pub role: Role,
+    pub last_seen: Option<Timestamp>,
 }
 
 struct Attempts {
@@ -204,10 +206,21 @@ impl Access {
     }
 
     pub fn enter(&self, credential: &Credential) -> Result<Entry, Refused> {
-        match credential {
+        let entry = match credential {
             Credential::Pairing { code, name } => self.link(code, name.trim()),
             Credential::Key { device, key } => self.log_in(*device, key),
-        }
+        }?;
+        self.seen(entry.device, self.now())?;
+        Ok(entry)
+    }
+
+    /// The device was here at that time. An older news does not go back.
+    pub fn seen(&self, device: DeviceId, at: Timestamp) -> Result<(), Refused> {
+        lock(&self.conn).execute(
+            "UPDATE devices SET last_seen_at = max(coalesce(last_seen_at, ?2), ?2) WHERE id = ?1",
+            params![key(&device)?, at.0],
+        )?;
+        Ok(())
     }
 
     fn link(&self, code: &Secret, name: &str) -> Result<Entry, Refused> {
@@ -424,7 +437,8 @@ impl Access {
     pub fn devices(&self) -> Result<Vec<Linked>, Refused> {
         let conn = lock(&self.conn);
         let mut select = conn.prepare(
-            "SELECT id, name, role FROM devices WHERE unlinked_at IS NULL ORDER BY linked_at, id",
+            "SELECT id, name, role, last_seen_at FROM devices \
+             WHERE unlinked_at IS NULL ORDER BY linked_at, id",
         )?;
         let mut rows = select.query([])?;
         let mut devices = Vec::new();
@@ -433,6 +447,7 @@ impl Access {
                 device: from_key(row.get(0)?)?,
                 name: row.get(1)?,
                 role: from_key(row.get(2)?)?,
+                last_seen: row.get::<_, Option<i64>>(3)?.map(Timestamp),
             });
         }
         Ok(devices)
@@ -454,13 +469,29 @@ impl Access {
         Ok(())
     }
 
-    pub fn set_wifi(&self, name: &str, password: &Secret) -> Result<(), Error> {
+    /// Without a password the stored one stays; with none stored, the network
+    /// is open.
+    pub fn set_wifi(&self, name: &str, password: Option<&Secret>) -> Result<(), Error> {
+        let open = Secret::new(String::new());
+        let password = match password {
+            Some(password) => password,
+            None if lock(&self.conn).execute("UPDATE wifi SET name = ?1", [name])? > 0 => {
+                return Ok(());
+            }
+            None => &open,
+        };
         let sealed = self.wifi_key.seal(password)?;
         lock(&self.conn).execute(
             "INSERT OR REPLACE INTO wifi (one, name, password) VALUES (1, ?1, ?2)",
             params![name, sealed],
         )?;
         Ok(())
+    }
+
+    pub fn wifi_name(&self) -> Result<Option<String>, Error> {
+        Ok(lock(&self.conn)
+            .query_row("SELECT name FROM wifi", [], |row| row.get(0))
+            .optional()?)
     }
 
     /// A code for a new device, and until when it is good. Without the wifi if

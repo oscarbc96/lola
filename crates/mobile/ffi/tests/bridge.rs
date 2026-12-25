@@ -642,6 +642,7 @@ fn add_article(core: &LolaCore, name: &str, allergens: Option<&[(Allergen, Prese
             .iter()
             .map(|&(allergen, presence)| AllergenLevel { allergen, presence })
             .collect(),
+        usual: false,
     };
     queued(core, Action::UpsertArticle { article });
     id
@@ -739,6 +740,7 @@ fn sandwich(core: &LolaCore) -> Article {
         components: Vec::new(),
         reviewed: true,
         added_allergens: vec![level(Allergen::Gluten)],
+        usual: false,
     };
     let stored = article.clone();
     queued(core, Action::UpsertArticle { article });

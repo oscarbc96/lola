@@ -28,11 +28,11 @@ import io.github.oscarbc96.lola.core.Staff
 import io.github.oscarbc96.lola.core.Station
 import io.github.oscarbc96.lola.core.StationView
 import io.github.oscarbc96.lola.core.Table
+import io.github.oscarbc96.lola.core.TableKind
 import io.github.oscarbc96.lola.core.TableView
 import io.github.oscarbc96.lola.core.TablesView
 import io.github.oscarbc96.lola.core.Topic
 import io.github.oscarbc96.lola.core.UpdateDownload
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /** Why something was not done, in words; `reason` when the server says no. */
 internal data class Refused(val message: String, val reason: ErrorCode? = null)
@@ -86,6 +87,8 @@ class LolaRepository(
     val adminStaff: StateFlow<List<Staff>?> = view { adminStaff() }
     val adminMenus: StateFlow<List<DailyMenu>?> = view { adminMenus() }
     val adminDevices: StateFlow<List<Device>?> = view { adminDevices() }
+    val adminReplacedMenus: StateFlow<List<DailyMenu>?> = view { adminReplacedMenus() }
+    val adminCategoryColours: StateFlow<Map<String, UByte>?> = view { adminCategoryColours() }
 
     fun table(id: String): StateFlow<TableView?> = view { table(id) }
 
@@ -186,6 +189,9 @@ class LolaRepository(
     internal fun refusal(refusal: Refusal): String = text(refusalText(refusal))
 
     fun newId(): String = core.newId()
+
+    /** The next table of a zone, with a number nobody has. */
+    fun newTable(kind: TableKind, bar: String): Table = core.newTable(kind, bar)
 
     fun ago(at: Long): String = core.ago(at)
 

@@ -9,7 +9,7 @@ use domain::{
     MenuCourse, MenuDish, MenuId, Presence, Release, Role, Station, TableId, TableKind, Variation,
     VariationOption,
 };
-use protocol::ErrorCode;
+use protocol::{ErrorCode, Secret};
 use uuid::Uuid;
 
 use crate::support::{
@@ -58,6 +58,7 @@ fn restaurant_and_admin(house: &House) -> (Phone, Phone) {
         }],
         reviewed: true,
         added_allergens: [(Allergen::Gluten, Presence::Contains)].into(),
+        usual: false,
     })));
     admin.ok(Action::Admin(Command::UpsertDailyMenu(DailyMenu {
         id: MENU,
@@ -926,6 +927,7 @@ fn administration_sees_what_components_and_additions_hold() {
             }],
             reviewed,
             added_allergens,
+            usual: false,
         })));
     }
     admin.idle();
@@ -937,6 +939,49 @@ fn administration_sees_what_components_and_additions_hold() {
     );
     assert_eq!(seen.get(&id(23)), Some(&levels(&[])));
     assert_eq!(seen.get(&id(24)), None);
+}
+
+#[test]
+fn the_menu_has_the_usual_ones_and_the_colours() {
+    let house = House::new();
+    let (admin, phone) = restaurant_and_admin(&house);
+    let menu = phone.look(|look| views::menu(look, T1));
+    assert!(menu.usual.is_empty());
+
+    let Command::UpsertArticle(beer) = article(BEER) else {
+        unreachable!()
+    };
+    admin.ok(Action::Admin(Command::UpsertArticle(Article {
+        usual: true,
+        ..beer
+    })));
+    let category = menu
+        .categories
+        .iter()
+        .find(|category| category.articles.iter().any(|tile| tile.id == BEER));
+    admin.ok(Action::Admin(Command::SetCategoryColour {
+        category: category.unwrap().name.clone(),
+        colour: 9,
+    }));
+    eventually("the usual one, in its colour", || {
+        let menu = phone.look(|look| views::menu(look, T1));
+        let mut usual = menu.usual.iter().map(|tile| (tile.id, tile.colour));
+        usual.next() == Some((BEER, 9))
+    });
+}
+
+#[test]
+fn administration_learns_the_wifi_name() {
+    let house = House::new();
+    let admin = house.admin();
+    admin.request(Action::SetWifi {
+        name: "Demo wifi".to_owned(),
+        password: Some(Secret::new("invented-password")),
+    });
+    admin.request(Action::ListDevices);
+    eventually("the name", || {
+        admin.look(|look| look.session.wifi.as_deref() == Some("Demo wifi"))
+    });
 }
 
 /// Pancakes that hold gluten, with traces of eggs, and a sauce to choose: one

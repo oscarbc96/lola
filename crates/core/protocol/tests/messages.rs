@@ -165,7 +165,7 @@ fn client_unlink_device() {
 fn client_set_wifi() {
     insta::assert_snapshot!(json(&ClientMessage::SetWifi {
         name: "Demo".to_owned(),
-        password: Secret::new("invented-password"),
+        password: Some(Secret::new("invented-password")),
     }));
 }
 
@@ -312,6 +312,7 @@ fn server_devices() {
                 role: Role::Waiter,
                 connected: true,
                 clock_drift: Some(-180_000),
+                last_seen: None,
             },
             DeviceStatus {
                 device: DeviceId(id(8)),
@@ -319,9 +320,21 @@ fn server_devices() {
                 role: Role::Kitchen,
                 connected: false,
                 clock_drift: None,
+                last_seen: Some(Timestamp(1_800_000_000_000)),
             },
         ],
+        wifi: Some("Demo wifi".to_owned()),
     }));
+}
+
+#[test]
+fn a_device_list_from_before_still_reads() {
+    let text = r#"{"type":"devices","devices":[{"device":"00000000-0000-0000-0000-000000000002",
+        "name":"Phone 1","role":"Waiter","connected":true,"clock_drift":null}]}"#;
+    let ServerMessage::Devices { devices, wifi } = serde_json::from_str(text).unwrap() else {
+        panic!("not a device list");
+    };
+    assert_eq!((devices[0].last_seen, wifi), (None, None));
 }
 
 #[test]
@@ -362,7 +375,7 @@ fn secrets_not_in_debug_output() {
         },
         ClientMessage::SetWifi {
             name: "Demo".to_owned(),
-            password: secret(),
+            password: Some(secret()),
         },
     ];
     let from_server = [

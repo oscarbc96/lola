@@ -58,3 +58,16 @@ pub fn admin_devices(look: &Look) -> Vec<DeviceStatus> {
     devices.sort_by(|a, b| (&a.name, a.device).cmp(&(&b.name, b.device)));
     devices
 }
+
+/// What each daily menu had before its dishes last changed.
+pub fn admin_replaced_menus(look: &Look) -> Vec<DailyMenu> {
+    look.state.replaced_menus.values().cloned().collect()
+}
+
+/// The colour of every category.
+pub fn admin_category_colours(look: &Look) -> BTreeMap<String, u8> {
+    let colours = super::order::category_colours(look).into_iter();
+    colours
+        .map(|(name, colour)| (name.to_owned(), colour))
+        .collect()
+}

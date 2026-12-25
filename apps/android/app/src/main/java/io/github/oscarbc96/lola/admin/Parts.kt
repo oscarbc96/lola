@@ -3,6 +3,7 @@ package io.github.oscarbc96.lola.admin
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +54,7 @@ internal fun Pill(
     content: Color = LolaThemeTokens.colors.ink,
     enabled: Boolean = true,
     icon: ImageVector? = null,
+    detail: String? = null,
 ) {
     Button(
         onClick = onClick,
@@ -67,6 +69,10 @@ internal fun Pill(
     ) {
         icon?.let { Icon(it, contentDescription = null, Modifier.padding(end = 8.dp)) }
         Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        detail?.let {
+            Spacer(Modifier.weight(1f))
+            Text(it, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
     }
 }
 

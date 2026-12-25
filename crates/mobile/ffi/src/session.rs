@@ -88,4 +88,6 @@ pub struct SessionView {
     pub pairing: Option<PairingOffer>,
     /// The state of the backups, once asked for.
     pub backup: Option<BackupView>,
+    /// The name of the saved wifi network, once the devices have been asked for.
+    pub wifi: Option<String>,
 }

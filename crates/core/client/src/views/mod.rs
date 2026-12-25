@@ -20,7 +20,8 @@ use domain::{
 use crate::{Draft, LinkState, Pending, Problem, Queue, Session, Why};
 
 pub use admin::{
-    admin_allergens, admin_articles, admin_devices, admin_menus, admin_staff, admin_tables,
+    admin_allergens, admin_articles, admin_category_colours, admin_devices, admin_menus,
+    admin_replaced_menus, admin_staff, admin_tables,
 };
 pub use kitchen::{
     AlertKind, PendingState, PendingTable, PendingView, ServeItem, ServeView, SoldOutItem,

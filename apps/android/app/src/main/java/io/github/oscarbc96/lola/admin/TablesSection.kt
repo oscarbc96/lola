@@ -40,7 +40,7 @@ internal fun TablesSection(repository: LolaRepository, saver: Saver, host: Admin
     val tables by repository.adminTables.collectAsState()
     val all = tables ?: return
     val add = { kind: TableKind ->
-        val table = newTable(all, kind, repository.newId(), repository.text("zone-bar"))
+        val table = repository.newTable(kind, repository.text("zone-bar"))
         saver.write(listOf(Action.UpsertTable(table)))
     }
     val yes = repository.text("admin-remove")

@@ -41,6 +41,8 @@ expression: "json(&ServerMessage::Snapshot { seq: 1234, epoch: \"epoch-a\".to_ow
     },
     "freed_at": {},
     "merged": {},
-    "notices": []
+    "notices": [],
+    "replaced_menus": {},
+    "category_colours": {}
   }
 }

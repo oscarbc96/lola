@@ -225,7 +225,8 @@ impl Pending {
             | Command::UpsertTable(_)
             | Command::RemoveTable(_)
             | Command::UpsertStaff(_)
-            | Command::RemoveStaff(_) => {}
+            | Command::RemoveStaff(_)
+            | Command::SetCategoryColour { .. } => {}
         }
     }
 }

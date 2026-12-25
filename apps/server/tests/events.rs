@@ -110,13 +110,13 @@ fn events_are_kept_seven_days_and_then_a_snapshot_is_sent() {
     let server = Server::new();
     server.wait(6 * DAY);
     server.ok(staff(1));
-    assert_eq!(events(server.engine().events_since(0)).len(), 4);
+    assert_eq!(events(server.engine().events_since(0)).len(), 5);
 
     server.wait(2 * DAY);
     server.ok(staff(2));
-    let kept = events(server.engine().events_since(3));
-    assert_eq!(kept.iter().map(|e| e.seq).collect::<Vec<_>>(), [4, 5]);
-    for behind in [0, 2] {
+    let kept = events(server.engine().events_since(4));
+    assert_eq!(kept.iter().map(|e| e.seq).collect::<Vec<_>>(), [5, 6]);
+    for behind in [0, 3] {
         assert_eq!(
             server.engine().events_since(behind),
             server.engine().snapshot()
@@ -129,9 +129,9 @@ fn numbers_go_on_after_a_long_holiday() {
     let mut server = Server::new();
     server.wait(30 * DAY);
     server.restart();
-    assert!(events(server.engine().events_since(3)).is_empty());
+    assert!(events(server.engine().events_since(4)).is_empty());
     server.ok(staff(1));
-    assert_eq!(events(server.engine().events_since(3))[0].seq, 4);
+    assert_eq!(events(server.engine().events_since(4))[0].seq, 5);
 }
 
 #[test]
@@ -139,7 +139,7 @@ fn a_device_ahead_of_the_server_gets_a_snapshot() {
     let server = Server::new();
     for ahead in [server.seq() + 1, u64::MAX] {
         let catchup = server.engine().events_since(ahead);
-        assert!(matches!(catchup, Catchup::Snapshot { seq: 3, .. }));
+        assert!(matches!(catchup, Catchup::Snapshot { seq: 4, .. }));
     }
 }
 
@@ -151,11 +151,11 @@ fn too_many_events_are_sent_as_a_snapshot() {
     }
     let engine = server.engine();
     assert_eq!(
-        events(engine.events_since(3)).len() as u64,
+        events(engine.events_since(4)).len() as u64,
         MAX_CATCHUP,
         "still in one go"
     );
-    assert_eq!(engine.events_since(2), engine.snapshot());
+    assert_eq!(engine.events_since(3), engine.snapshot());
 }
 
 #[test]

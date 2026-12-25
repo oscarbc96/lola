@@ -72,10 +72,12 @@ pub enum ClientMessage {
     UnlinkDevice {
         device: DeviceId,
     },
-    /// The wifi that goes in the pairing QR. An open one has an empty password.
+    /// The wifi that goes in the pairing QR. Without a password the stored one
+    /// stays; an open network has an empty one.
     SetWifi {
         name: String,
-        password: Secret,
+        #[serde(default)]
+        password: Option<Secret>,
     },
     /// When the last backup worked, and whether the latest one failed.
     BackupStatus,
@@ -160,6 +162,9 @@ pub enum ServerMessage {
     },
     Devices {
         devices: Vec<DeviceStatus>,
+        /// The name of the saved wifi network, never its password.
+        #[serde(default)]
+        wifi: Option<String>,
     },
     Error {
         code: ErrorCode,
@@ -176,6 +181,10 @@ pub struct DeviceStatus {
     /// Milliseconds its clock is ahead of the server, or behind if negative.
     /// Only when it is wrong enough to tell someone.
     pub clock_drift: Option<i64>,
+    /// When it last came in or left. Unknown for one not seen since this is
+    /// kept.
+    #[serde(default)]
+    pub last_seen: Option<Timestamp>,
 }
 
 /// What happened to a command. The server answers the same if it comes twice.

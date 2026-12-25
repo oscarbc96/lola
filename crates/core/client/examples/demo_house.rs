@@ -28,10 +28,13 @@ const ADMIN_PIN: &str = "141516";
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let (Some(data), Some(port), Some(out)) = (args.next(), args.next(), args.next()) else {
-        return Err("usage: demo_house <data dir> <port> <code file> [serve]".into());
+        return Err("usage: demo_house <data dir> <port> <code file> [serve|no-bar]".into());
     };
     // `serve` brings back a house that was already set up.
-    let again = args.next().as_deref() == Some("serve");
+    // `no-bar` sets up a house whose bar table nobody added yet.
+    let mode = args.next();
+    let again = mode.as_deref() == Some("serve");
+    let bar = mode.as_deref() != Some("no-bar");
     let data = PathBuf::from(data);
     // An app newer than any: the devices are told about it.
     let apk = data.join("apk");
@@ -75,15 +78,17 @@ fn main() -> Result<(), Box<dyn Error>> {
             })),
         )?;
     }
-    ok(
-        &admin,
-        Action::Admin(Command::UpsertTable(Table {
-            id: table(36),
-            name: "Bar".to_owned(),
-            kind: TableKind::Bar,
-            position: 36,
-        })),
-    )?;
+    if bar {
+        ok(
+            &admin,
+            Action::Admin(Command::UpsertTable(Table {
+                id: table(36),
+                name: "Bar".to_owned(),
+                kind: TableKind::Bar,
+                position: 36,
+            })),
+        )?;
+    }
     for article in articles() {
         ok(&admin, Action::Admin(Command::UpsertArticle(article)))?;
     }

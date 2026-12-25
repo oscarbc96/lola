@@ -23,9 +23,9 @@ pub struct Draft {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Started {
     Seated(SittingId),
-    /// Nobody: `closed` is the last sitting closed there until then.
+    /// Nobody; `since` is when it was started, in the time of the server.
     Free {
-        closed: Option<SittingId>,
+        since: Timestamp,
     },
 }
 
@@ -38,53 +38,33 @@ impl Draft {
     /// Whether the people it was written for may not be the ones at `table`.
     /// `offset` corrects the clock of the device.
     pub(crate) fn is_stale(&self, state: &State, table: TableId, offset: i64) -> bool {
-        match self.started {
+        let since = match self.started {
             Some(Started::Seated(sitting)) => {
                 let there = state.occupied.get(&table);
-                there.is_none_or(|there| {
+                return there.is_none_or(|there| {
                     state.sitting(sitting).map(|found| found.id) != Some(*there)
-                })
+                });
             }
-            Some(Started::Free { closed }) => {
-                last_closed(state, table, Timestamp(i64::MAX)) != closed
-            }
-            // Old drafts: closed after its last line was written.
-            None => {
-                let written = self.lines.iter().map(|line| millis(line.unit)).max();
-                written.is_some_and(|written| {
-                    let since = written.saturating_add(offset);
-                    let closed_at = last_closed(state, table, Timestamp(i64::MAX))
-                        .and_then(|sitting| state.sitting(sitting))
-                        .and_then(|found| found.closed_at);
-                    closed_at.is_some_and(|at| at.0 > since)
-                })
-            }
-        }
+            Some(Started::Free { since }) => since.0,
+            // Old drafts: as old as their first line.
+            None => match self.lines.iter().map(|line| millis(line.unit)).min() {
+                Some(written) => written.saturating_add(offset),
+                None => return false,
+            },
+        };
+        // Somebody closed or moved away since.
+        state.freed_at.get(&table).is_some_and(|at| at.0 > since)
     }
 }
 
 impl Started {
-    /// For whoever is at `table` now.
-    pub(crate) fn now(state: &State, table: TableId) -> Self {
+    /// For whoever is at `table` at `now`, in the time of the server.
+    pub(crate) fn now(state: &State, table: TableId, now: Timestamp) -> Self {
         match state.occupied.get(&table) {
             Some(sitting) => Self::Seated(*sitting),
-            None => Self::Free {
-                closed: last_closed(state, table, Timestamp(i64::MAX)),
-            },
+            None => Self::Free { since: now },
         }
     }
-}
-
-/// The last sitting of `table` closed until `until`.
-pub(crate) fn last_closed(state: &State, table: TableId, until: Timestamp) -> Option<SittingId> {
-    state
-        .sittings
-        .values()
-        .filter(|found| found.table == table)
-        .filter_map(|found| Some((found.closed_at?, found.id)))
-        .filter(|(at, _)| *at <= until)
-        .max()
-        .map(|(_, sitting)| sitting)
 }
 
 /// When a unit was named: the time in its UUIDv7.

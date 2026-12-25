@@ -547,7 +547,7 @@ impl Inner {
     /// Applies the queue on top of the confirmed copy again.
     pub fn rebuild(&mut self) {
         self.state = self.queue.replay(&self.confirmed, self.offset);
-        act::seat_drafts(self);
+        act::place_drafts(self);
         self.touch(&[
             Topic::Tables,
             Topic::Orders,

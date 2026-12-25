@@ -51,9 +51,9 @@ internal fun WaiterNav(
     val scope = rememberCoroutineScope()
     // Why the last thing asked was not done. It goes with the next step.
     var refused by remember(table, step) { mutableStateOf<String?>(null) }
-    // Waits for the core, never for the network: the next screen shows the change.
     // The order the core would not send without asking first.
     var changed by remember(table) { mutableStateOf<Action.SendDraft?>(null) }
+    // Waits for the core, never for the network: the next screen shows the change.
     val actThen = { action: Action, done: () -> Unit ->
         scope.launch {
             val result = repository.act(action)

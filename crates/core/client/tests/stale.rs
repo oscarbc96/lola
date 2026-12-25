@@ -1,7 +1,7 @@
 //! An order written and not sent is only for the people it was written for.
 
 use client::{ActResult, Action, Refusal, views};
-use domain::{Command, Release, SittingId, TableId, TableKind};
+use domain::{Command, Release, Role, SittingId, TableId, TableKind};
 use serde_json::Value;
 
 use crate::support::{ANNA, BEER, BERTA, House, Phone, STEAK, T1, T2, eventually, table_named};
@@ -247,6 +247,26 @@ fn two_tables_that_change_places_while_away_keep_their_own_orders() {
     assert_eq!(written(&second, spare), 0);
     sent(&second, T1);
     sent(&second, T2);
+}
+
+#[test]
+fn the_bar_keeps_in_sight_an_order_for_people_who_went_to_the_room() {
+    let house = House::new();
+    let admin = house.admin();
+    let waiter = Phone::waiter(&admin, ANNA);
+    let bar = Phone::new();
+    bar.client
+        .pair_with(&admin.pairing(Role::Bar), "Bar")
+        .unwrap();
+    bar.idle();
+    let sitting = waiter.send(T2, &[STEAK], Release::First)[0].sitting;
+    waiter.idle();
+    seen(&bar, T2, Some(sitting));
+    write(&bar, T2);
+    moved(&waiter, sitting, T1);
+    seen(&bar, T1, Some(sitting));
+    assert_eq!((written(&bar, T1), written(&bar, T2)), (0, 1));
+    asked(&bar, T2);
 }
 
 #[test]

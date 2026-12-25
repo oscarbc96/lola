@@ -24,6 +24,7 @@ import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.LolaCore
 import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.core.Station
+import io.github.oscarbc96.lola.core.UnitState
 import io.github.oscarbc96.lola.openTable
 import io.github.oscarbc96.lola.screenshot
 import io.github.oscarbc96.lola.station.eventually
@@ -129,7 +130,9 @@ class ServiceTest {
 
     /** Taps each dish of the table until none is left to prepare. */
     private fun prepare(station: LolaCore, at: Station) {
-        fun mine() = station.station(at).queue.firstOrNull { it.table == DemoHouse.id(TABLE_ID) }
+        // The queue keeps what is ready until it is served.
+        fun mine() = station.station(at).queue
+            .firstOrNull { it.table == DemoHouse.id(TABLE_ID) && it.state != UnitState.READY }
         eventually("something of the table is to prepare") { mine() != null }
         eventually("all of the table is ready") {
             val item = mine() ?: return@eventually station.connection().sending == 0u

@@ -494,6 +494,45 @@ fn catalan_elides_de_before_a_section_that_starts_with_a_vowel() {
 }
 
 #[test]
+fn catalan_elides_de_before_a_name_that_starts_with_a_vowel_or_h() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let core = open(&dir);
+    core.set_locale("ca".into());
+    let say = |id: &str, key: &str, value: &str| {
+        core.localize(id.into(), [(key.to_owned(), value.to_owned())].into())
+    };
+    for (allergen, said) in [
+        ("gluten", "de gluten"),
+        ("crustaceans", "de crustacis"),
+        ("eggs", "d'ous"),
+        ("fish", "de peix"),
+        ("peanuts", "de cacauets"),
+        ("soybeans", "de soja"),
+        ("milk", "de llet"),
+        ("nuts", "de fruits secs"),
+        ("celery", "d'api"),
+        ("mustard", "de mostassa"),
+        ("sesame", "de sèsam"),
+        ("sulphites", "de sulfits"),
+        ("lupin", "de tramussos"),
+        ("molluscs", "de mol·luscs"),
+    ] {
+        let name = core
+            .localize(format!("allergen-{allergen}"), Default::default())
+            .to_lowercase();
+        let traces = say("station-traces", "names", &name);
+        assert_eq!(traces, format!("Traces {said}"));
+    }
+    let traces = |names| say("station-traces", "names", names);
+    assert_eq!(traces("ous, llet"), "Traces d'ous, llet");
+    assert_eq!(traces("llet, ous"), "Traces de llet, ous");
+    let shift = |name| say("shift-on", "name", name);
+    assert_eq!(shift("Àngels"), "Torn d'Àngels");
+    assert_eq!(shift("Hèctor"), "Torn d'Hèctor");
+    assert_eq!(shift("Berta"), "Torn de Berta");
+}
+
+#[test]
 fn a_scanned_code_says_its_wifi_server_and_role_before_linking() {
     let dir = tempfile::tempdir().expect("tempdir");
     let core = open(&dir);

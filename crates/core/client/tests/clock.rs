@@ -33,9 +33,6 @@ fn close_at_bar(bar: &Phone, waiter: &Phone) {
     });
     bar.ok(Action::Charge { sitting });
     bar.idle();
-    eventually("closed on the phone", || {
-        waiter.look(|look| !look.state.occupied.contains_key(&T1))
-    });
 }
 
 fn takes_an_order_at_once(skew: i64) {
@@ -48,6 +45,9 @@ fn takes_an_order_at_once(skew: i64) {
     waiter.send(T1, &[BEER], Release::First);
     waiter.idle();
     close_at_bar(&bar, &waiter);
+    eventually("closed on the phone", || {
+        waiter.look(|look| !look.state.occupied.contains_key(&T1))
+    });
 
     waiter.order(T1, &[STEAK]);
     waiter.idle();

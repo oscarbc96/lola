@@ -3,8 +3,9 @@
 use std::collections::BTreeMap;
 
 use domain::{
-    Allergen, AllergenInfo, AllergyNote, Article, Audience, Clash, Command, CommandId, Component,
-    ComponentId, Event, NoticeKind, Presence, Release, SeenAllergy, Station, allergens, clash,
+    Allergen, AllergenInfo, AllergyNote, Article, Audience, Cents, Clash, Command, CommandId,
+    Component, ComponentId, Event, NoticeKind, Presence, Release, SeenAllergy, Station, Variation,
+    VariationOption, allergens, clash, options_may_hold,
 };
 use uuid::Uuid;
 
@@ -46,7 +47,7 @@ fn known(holds: &[(Allergen, Presence)]) -> AllergenInfo {
 #[test]
 fn contains_wins_over_traces() {
     assert_eq!(
-        allergens(&salad(), &[]),
+        allergens(&salad(), &[], &[]),
         known(&[
             (Allergen::Milk, Presence::Contains),
             (Allergen::Nuts, Presence::Contains),
@@ -57,13 +58,13 @@ fn contains_wins_over_traces() {
 #[test]
 fn removing_a_component_removes_its_allergens() {
     assert_eq!(
-        allergens(&salad(), &[NUTS]),
+        allergens(&salad(), &[], &[NUTS]),
         known(&[
             (Allergen::Milk, Presence::Contains),
             (Allergen::Nuts, Presence::Traces),
         ])
     );
-    assert_eq!(allergens(&salad(), &[NUTS, SAUCE]), known(&[]));
+    assert_eq!(allergens(&salad(), &[], &[NUTS, SAUCE]), known(&[]));
 }
 
 #[test]
@@ -73,7 +74,7 @@ fn manual_allergen_survives_component_removal() {
         ..salad()
     };
     assert_eq!(
-        allergens(&article, &[NUTS, SAUCE]),
+        allergens(&article, &[], &[NUTS, SAUCE]),
         known(&[(Allergen::Nuts, Presence::Contains)])
     );
 }
@@ -84,10 +85,130 @@ fn unknown_is_never_safe() {
         reviewed: false,
         ..salad()
     };
-    let info = allergens(&article, &[NUTS, SAUCE]);
+    let info = allergens(&article, &[], &[NUTS, SAUCE]);
     assert_eq!(info, AllergenInfo::Unknown);
     assert_eq!(clash(&info, &[Allergen::Nuts]), Clash::Unknown);
     assert_eq!(clash(&info, &[]), Clash::Unknown);
+}
+
+/// The salad with its bread to choose, one of them with sesame, and an egg that
+/// can be added.
+fn salad_with_options() -> Article {
+    let option = |name: &str, holds: &[(Allergen, Presence)]| VariationOption {
+        name: name.to_owned(),
+        supplement: Cents(0),
+        allergens: holds.iter().copied().collect(),
+    };
+    let variation = |name: &str, required, options| Variation {
+        name: name.to_owned(),
+        required,
+        options,
+    };
+    Article {
+        variations: vec![
+            variation(
+                "Bread",
+                true,
+                vec![
+                    option("Plain", &[]),
+                    option("Seeded", &[(Allergen::Sesame, Presence::Contains)]),
+                ],
+            ),
+            variation(
+                "Extras",
+                false,
+                vec![option("Egg", &[(Allergen::Eggs, Presence::Contains)])],
+            ),
+        ],
+        ..salad()
+    }
+}
+
+fn chosen(names: &[&str]) -> Vec<String> {
+    names.iter().map(|&name| name.to_owned()).collect()
+}
+
+#[test]
+fn an_option_warns_only_when_it_is_chosen() {
+    let salad = salad_with_options();
+    let with = |names: &[&str]| {
+        let info = allergens(&salad, &chosen(names), &[]);
+        clash(&info, &[Allergen::Sesame])
+    };
+    assert_eq!(with(&["Seeded"]), Clash::Contains);
+    assert_eq!(with(&["Plain"]), Clash::None);
+    assert_eq!(with(&["Plain", "Egg"]), Clash::None);
+}
+
+#[test]
+fn removing_a_component_keeps_what_the_option_brings() {
+    let mut salad = salad_with_options();
+    salad.variations[0].options[1].allergens = [(Allergen::Nuts, Presence::Contains)].into();
+    assert_eq!(
+        allergens(&salad, &chosen(&["Seeded"]), &[NUTS, SAUCE]),
+        known(&[(Allergen::Nuts, Presence::Contains)])
+    );
+}
+
+#[test]
+fn an_option_does_not_make_an_article_reviewed() {
+    let article = Article {
+        reviewed: false,
+        ..salad_with_options()
+    };
+    assert_eq!(
+        allergens(&article, &chosen(&["Seeded"]), &[]),
+        AllergenInfo::Unknown
+    );
+}
+
+#[test]
+fn an_option_that_is_no_longer_there_is_unknown() {
+    assert_eq!(
+        allergens(&salad_with_options(), &chosen(&["Rye"]), &[]),
+        AllergenInfo::Unknown
+    );
+}
+
+#[test]
+fn what_is_still_to_choose_may_hold_what_any_option_holds() {
+    let salad = salad_with_options();
+    let held = |choices: Option<&[&str]>| {
+        let choices = choices.map(chosen);
+        options_may_hold(&salad, choices.as_deref())
+            .into_keys()
+            .collect::<Vec<_>>()
+    };
+    // On the menu, before any choice: every option counts.
+    assert_eq!(held(None), [Allergen::Eggs, Allergen::Sesame]);
+    // Once ordered, only a required choice that nobody made is open.
+    assert_eq!(held(Some(&[])), [Allergen::Sesame]);
+    assert_eq!(held(Some(&["Egg"])), [Allergen::Sesame]);
+    assert_eq!(held(Some(&["Plain"])), []);
+}
+
+#[test]
+fn articles_from_before_the_allergens_of_an_option_still_load() {
+    let mut now = salad_with_options();
+    let mut stored = serde_json::to_value(&now).unwrap();
+    for variation in stored["variations"].as_array_mut().unwrap() {
+        for option in variation["options"].as_array_mut().unwrap() {
+            option.as_object_mut().unwrap().remove("allergens").unwrap();
+        }
+    }
+    for variation in &mut now.variations {
+        for option in &mut variation.options {
+            option.allergens.clear();
+        }
+    }
+    let event = serde_json::json!({ "ArticleUpserted": stored });
+    let event: Event = serde_json::from_value(event).expect("an old event loads");
+    assert_eq!(event, Event::ArticleUpserted(now.clone()));
+    let queued = serde_json::json!({ "UpsertArticle": stored });
+    let queued: Command = serde_json::from_value(queued).expect("an old change loads");
+    assert_eq!(queued, Command::UpsertArticle(now.clone()));
+    let article: Article = serde_json::from_value(stored).expect("an old article loads");
+    assert_eq!(article, now);
 }
 
 #[test]

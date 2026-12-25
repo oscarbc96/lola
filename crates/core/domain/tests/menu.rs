@@ -1,5 +1,7 @@
 //! The daily menu, spec section 7 "Menú del dia".
 
+use std::collections::BTreeMap;
+
 use domain::{
     ArticleId, Audience, Cents, Command, DailyMenu, ItemShare, LineItem, MenuCourse, MenuDish,
     MenuId, MenuPick, NoticeKind, OrderLine, PaymentId, Rejection, Release, SectionId, SkipReason,
@@ -353,6 +355,7 @@ fn with_variations(large: i64, sauce: i64) -> House {
     let option = |name: &str, supplement| VariationOption {
         name: name.to_owned(),
         supplement: Cents(supplement),
+        allergens: BTreeMap::new(),
     };
     let variation = |name: &str, options| Variation {
         name: name.to_owned(),

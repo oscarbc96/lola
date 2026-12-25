@@ -134,7 +134,7 @@ fn ready_units_move_apart_and_allergies_and_late_orders_show() {
         !view.alerts.is_empty() && view.tickets[0].allergies == [Allergen::Gluten]
     });
     let view = kitchen_view(&kitchen);
-    assert_eq!(view.tickets[0].lines[0].contains, [Allergen::Gluten]);
+    assert_eq!(view.tickets[0].lines[0].marks.contains, [Allergen::Gluten]);
     assert!(matches!(view.alerts[0].kind, AlertKind::Allergies { .. }));
     assert_eq!(view.alerts[0].table_name, "1");
 

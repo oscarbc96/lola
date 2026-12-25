@@ -130,6 +130,23 @@ class StationTest {
     }
 
     @Test
+    fun aDishSaysTheAllergenOfItsOption() {
+        open(Role.KITCHEN)
+        Devices.clearKitchen()
+        listOf("Ou ferrat", "Bacó").forEach { extra ->
+            Devices.waiter.ok(Action.DraftAdd(id(20), BURGER, listOf("Al punt", extra), emptyList(), ""))
+        }
+        Devices.waiter.order(id(20), release = Release.ALL)
+        wait(ticket("20"))
+        val view = Devices.waiter.table(id(20))!!
+        Devices.waiter.ok(Action.SetTableAllergies(view.sitting!!, listOf(Allergen.EGGS), "", view.shownAllergies))
+        val dish = hasAnyAncestor(ticket("20"))
+        wait(dish and hasText("Ou ferrat", substring = true) and hasText("Conté ous", substring = true))
+        wait(dish and hasText("Bacó", substring = true) and hasText("Traces d'ous", substring = true))
+        compose.screenshot("11-kitchen-option")
+    }
+
+    @Test
     fun aNoticeStaysUntilSeenAndAllergiesShow() {
         open(Role.KITCHEN)
         Devices.clearKitchen()

@@ -9,7 +9,7 @@ use lola_ffi::{
     ActResult, Action, Allergen, AllergenLevel, Article, Component, CoreListener, DailyMenu,
     ErrorCode, LinkState, LolaCore, MenuCourse, MenuDish, PairingError, PairingOffer, Presence,
     Refusal, Release, RequestError, Role, SendState, ShownAllergies, Staff, Station, Table,
-    TableKind, TileStatus, Topic, merged_allergens,
+    TableKind, TileStatus, Topic, Variation, VariationOption, merged_allergens,
 };
 use server::{Clocks, Config, Server, link_admin};
 use tokio::sync::oneshot;
@@ -552,6 +552,14 @@ fn catalan_elides_de_before_a_name_that_starts_with_a_vowel_or_h() {
     assert_eq!(shift("Berta"), "Torn de Berta");
 }
 
+fn option(name: &str, allergens: &[AllergenLevel]) -> VariationOption {
+    VariationOption {
+        name: name.into(),
+        supplement: 0,
+        allergens: allergens.to_vec(),
+    }
+}
+
 #[test]
 fn what_is_added_by_hand_joins_what_the_components_hold() {
     let level = |allergen, presence| AllergenLevel { allergen, presence };
@@ -562,16 +570,21 @@ fn what_is_added_by_hand_joins_what_the_components_hold() {
         allergens: vec![milk.clone()],
     };
     assert_eq!(
-        merged_allergens(Vec::new(), vec![cheese.clone()]),
+        merged_allergens(Vec::new(), vec![cheese.clone()], Vec::new()),
         std::slice::from_ref(&milk)
     );
     let gluten = level(Allergen::Gluten, Presence::Traces);
     let traces = level(Allergen::Milk, Presence::Traces);
     assert_eq!(
-        merged_allergens(vec![traces, gluten.clone()], vec![cheese]),
-        [gluten, milk]
+        merged_allergens(vec![traces, gluten.clone()], vec![cheese], Vec::new()),
+        [gluten, milk.clone()]
     );
-    assert_eq!(merged_allergens(Vec::new(), Vec::new()), []);
+    let sauce = option("Sauce", std::slice::from_ref(&milk));
+    assert_eq!(
+        merged_allergens(Vec::new(), Vec::new(), vec![sauce]),
+        [milk]
+    );
+    assert_eq!(merged_allergens(Vec::new(), Vec::new(), Vec::new()), []);
 }
 
 #[test]
@@ -655,7 +668,7 @@ fn the_menu_names_the_allergens_that_clash() {
     let mixed = [(Allergen::Gluten, Contains), (Allergen::Eggs, Traces)];
     let said = [
         ("Pasta", Some(&both[..]), Some("Conté gluten, llet")),
-        ("Pa", Some(&mixed[..]), Some("Conté gluten")),
+        ("Pa", Some(&mixed[..]), Some("Conté gluten. Traces d'ous")),
         (
             "Amanida",
             Some(&[(Allergen::Eggs, Traces)][..]),
@@ -708,4 +721,96 @@ fn the_menu_names_the_allergens_that_clash() {
         let found = found.iter().find(|a| a.name == name);
         assert_eq!(found.expect("found").clash_label, label, "{name}");
     }
+}
+
+/// Bread with gluten and a filling to choose, one of them with milk.
+fn sandwich(core: &LolaCore) -> Article {
+    let level = |allergen| AllergenLevel {
+        allergen,
+        presence: Presence::Contains,
+    };
+    let article = Article {
+        id: core.new_id(),
+        name: "Entrepà".into(),
+        category: "Carta".into(),
+        position: 1,
+        price: 500,
+        station: Station::Kitchen,
+        course: None,
+        variations: vec![Variation {
+            name: "Farcit".into(),
+            required: true,
+            options: vec![
+                option("Tomàquet", &[]),
+                option("Formatge", &[level(Allergen::Milk)]),
+            ],
+        }],
+        components: Vec::new(),
+        reviewed: true,
+        added_allergens: vec![level(Allergen::Gluten)],
+    };
+    let stored = article.clone();
+    queued(core, Action::UpsertArticle { article });
+    stored
+}
+
+#[test]
+fn an_option_says_its_allergens_on_every_screen() {
+    let house = House::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let core = admin(&house, &dir);
+    let table = add_table(&core, 1);
+    let article = sandwich(&core);
+    assert_eq!(core.admin_articles(), std::slice::from_ref(&article));
+    let held = &core.admin_allergens()[&article.id];
+    let held: Vec<_> = held.iter().map(|level| level.allergen).collect();
+    assert_eq!(held, [Allergen::Gluten, Allergen::Milk]);
+
+    let told = core.act(Action::DraftAllergies {
+        table: table.clone(),
+        allergies: vec![Allergen::Milk],
+        note: String::new(),
+        seen: ShownAllergies {
+            allergies: Vec::new(),
+            note: String::new(),
+        },
+    });
+    assert_eq!(told, ActResult::Done);
+    for (locale, said) in [
+        ("ca", "Segons l'opció: llet"),
+        ("es", "Según la opción: leche"),
+        ("en", "Depending on the option: milk"),
+    ] {
+        core.set_locale(locale.into());
+        let tile = core.search(table.clone(), "entrepa".into()).remove(0);
+        assert_eq!(tile.clash_label.as_deref(), Some(said));
+        assert_eq!(tile.clash_allergens, [Allergen::Milk]);
+        assert_eq!(tile.option_allergens, [Allergen::Milk]);
+    }
+
+    core.set_locale("ca".into());
+    for choice in ["Formatge", "Tomàquet"] {
+        let added = core.act(Action::DraftAdd {
+            table: table.clone(),
+            article: article.id.clone(),
+            choices: vec![choice.into()],
+            removed: Vec::new(),
+            note: String::new(),
+        });
+        assert_eq!(added, ActResult::Done);
+    }
+    let review = core.review(table).expect("review");
+    let lines: Vec<_> = review
+        .sections
+        .into_iter()
+        .flat_map(|section| section.lines)
+        .map(|line| (line.clash_label, line.clash_allergens))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            (Some("Conté llet".to_owned()), vec![Allergen::Milk]),
+            (None, Vec::new()),
+        ]
+    );
 }

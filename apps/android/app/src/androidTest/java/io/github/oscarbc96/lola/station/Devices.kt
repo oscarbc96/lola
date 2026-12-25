@@ -35,6 +35,9 @@ internal val CAKE = id(103)
 internal val BEER = id(104)
 internal val BAR_TABLE = id(36)
 
+/** Of the demo house: its fried egg holds eggs, the burger only traces. */
+internal val BURGER = id(6)
+
 internal fun eventually(what: String, check: () -> Boolean) {
     val start = System.currentTimeMillis()
     while (!check()) {

@@ -228,7 +228,7 @@ fn a_unit_names_what_clashes_with_the_table() {
         seen: views::ShownAllergies::default(),
     });
     let unit = waiter.look(|look| units_at(look, T1)).remove(0);
-    assert_eq!(unit.clash_allergens, [Allergen::Gluten]);
+    assert_eq!(unit.marks.contains, [Allergen::Gluten]);
 }
 
 #[test]

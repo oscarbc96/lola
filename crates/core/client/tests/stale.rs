@@ -1,5 +1,7 @@
 //! An order written and not sent is only for the people it was written for.
 
+use std::sync::atomic::Ordering::SeqCst;
+
 use client::{ActResult, Action, Refusal, views};
 use domain::{Command, Release, Role, SittingId, TableId, TableKind};
 use serde_json::Value;
@@ -67,7 +69,21 @@ fn seated(phone: &Phone, other: &Phone) -> SittingId {
     sitting
 }
 
+/// What `phone` does next is after all `other` did. Each one knows the time of
+/// the server but for the milliseconds of its connection.
+fn after(phone: &Phone, other: &Phone) {
+    let then = other.look(|look| look.now);
+    eventually("later", || phone.look(|look| look.now > then));
+}
+
+/// The clock of `phone` goes ahead: once it connects again, what it did before
+/// was a minute earlier.
+fn a_minute_ago(phone: &Phone) {
+    phone.skew.store(60_000, SeqCst);
+}
+
 fn leaves(phone: &Phone, other: &Phone, sitting: SittingId) {
+    after(phone, other);
     phone.ok(Action::Charge { sitting });
     phone.idle();
     seen(other, T1, None);
@@ -146,6 +162,7 @@ fn people_seated_and_gone_while_the_phone_was_away() {
     second.offline();
     let sitting = first.send(T1, &[STEAK], Release::First)[0].sitting;
     first.idle();
+    after(&first, &second);
     first.ok(Action::Charge { sitting });
     first.idle();
     second.gate.open();
@@ -276,6 +293,7 @@ fn others_seated_after_a_move_nobody_saw_are_asked_about() {
     second.offline();
     let before = first.send(T1, &[STEAK], Release::First)[0].sitting;
     first.idle();
+    after(&first, &second);
     moved(&first, before, T2);
     let next = first.send(T1, &[STEAK], Release::First)[0].sitting;
     first.idle();
@@ -292,6 +310,7 @@ fn a_refused_order_follows_its_people_and_is_not_ordered_twice() {
     write(&second, T1);
     sent(&second, T1);
     leaves(&first, &first, sitting);
+    a_minute_ago(&second);
     second.gate.open();
     eventually("refused", || {
         !second.look(views::connection).problems.is_empty()
@@ -368,6 +387,7 @@ fn an_old_draft_is_as_old_as_its_first_line() {
     let sitting = seated(&first, &second);
     write(&second, T1);
     leaves(&first, &second, sitting);
+    a_minute_ago(&second);
     let second = made_old(second);
     second.idle();
     write(&second, T1);

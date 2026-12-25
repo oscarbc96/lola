@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.TableTile
 import io.github.oscarbc96.lola.core.TileStatus
 import io.github.oscarbc96.lola.theme.LolaLight
@@ -82,6 +83,7 @@ internal fun ArticleTile(
     warning: String? = null,
     removeLabel: String = "",
     onRemove: () -> Unit = {},
+    clashing: List<Allergen> = emptyList(),
 ) {
     val colors = LolaThemeTokens.colors
     val shape = RoundedCornerShape(12.dp)
@@ -104,8 +106,14 @@ internal fun ArticleTile(
                 }
             }
             warning?.let {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Warning, contentDescription = null, Modifier.size(16.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (clashing.isEmpty()) {
+                        Icon(Icons.Filled.Warning, contentDescription = null, Modifier.size(16.dp))
+                    }
+                    clashing.forEach { allergen -> AllergenIcon(allergen, 22.dp) }
                     Text(it, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }

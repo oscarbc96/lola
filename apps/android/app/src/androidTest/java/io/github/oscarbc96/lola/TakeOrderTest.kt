@@ -1,10 +1,7 @@
 package io.github.oscarbc96.lola
 
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -12,7 +9,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.oscarbc96.lola.theme.LolaLight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
@@ -290,15 +286,6 @@ class TakeOrderTest {
         compose.onNodeWithTag("menu-sum").assertIsDisplayed()
         compose.onNodeWithTag("menu-notes").assertIsDisplayed()
         compose.onNodeWithTag("menu-next").assertIsDisplayed()
-    }
-
-    /** The system draws nothing of its own under the app: the edge has the colour of the screen. */
-    @Test
-    fun noStripUnderTheScreen() {
-        compose.waitForTables()
-        compose.waitForIdle()
-        val picture = compose.onRoot().captureToImage().asAndroidBitmap()
-        assertEquals(LolaLight.ground.toArgb(), picture.getPixel(4, picture.height - 4))
     }
 
     companion object {

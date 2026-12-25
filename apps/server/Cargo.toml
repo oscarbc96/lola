@@ -41,5 +41,6 @@ tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+client = { path = "../../crates/core/client" }
 tempfile.workspace = true
 tungstenite.workspace = true

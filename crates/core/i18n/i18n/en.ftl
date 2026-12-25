@@ -629,6 +629,7 @@ menu-noted = (note)
 # unused-ok: bill-split-none bill-unpriced-title bill-unpriced-hint bill-special
 # unused-ok: bill-reprice bill-unsent bill-picked-parts bill-special-each
 # unused-ok: bill-continue bill-already-paid bill-changed bill-payments bill-equal-part
+# unused-ok: order-table-changed order-send-anyway order-discard
 bill-reprice = Change the price
 bill-button = Bill
 bill-title = Bill, table { $name }
@@ -672,6 +673,9 @@ bill-close = Close the table
 bill-close-ask = Close table { $name }?
 bill-unserved = Still to serve: { $items }.
 bill-unsent = Some items are half written and were not sent.
+order-table-changed = This table was closed since you started this order.
+order-send-anyway = Send anyway
+order-discard = Discard
 bill-close-yes = Yes, close
 bill-closed-undo = Undo: table { $name } closed
 bill-was-closed = This table is already closed.

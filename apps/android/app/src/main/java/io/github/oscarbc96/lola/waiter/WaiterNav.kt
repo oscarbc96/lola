@@ -20,6 +20,8 @@ import io.github.oscarbc96.lola.bill.BillScreen
 import io.github.oscarbc96.lola.refusalText
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
+import io.github.oscarbc96.lola.core.Refusal
+import io.github.oscarbc96.lola.ui.TableChangedDialog
 import io.github.oscarbc96.lola.waiter.order.OrderScreen
 import io.github.oscarbc96.lola.waiter.review.ReviewScreen
 import io.github.oscarbc96.lola.waiter.serve.ServeScreen
@@ -49,11 +51,15 @@ internal fun WaiterNav(
     val scope = rememberCoroutineScope()
     // Why the last thing asked was not done. It goes with the next step.
     var refused by remember(table, step) { mutableStateOf<String?>(null) }
+    // The order the core would not send without asking first.
+    var changed by remember(table) { mutableStateOf<Action.SendDraft?>(null) }
     // Waits for the core, never for the network: the next screen shows the change.
     val actThen = { action: Action, done: () -> Unit ->
         scope.launch {
             val result = repository.act(action)
-            if (result is ActResult.Refused) {
+            if (action is Action.SendDraft && (result as? ActResult.Refused)?.refusal == Refusal.TableChanged) {
+                changed = action
+            } else if (result is ActResult.Refused) {
                 refused = repository.text(refusalText(result.refusal))
             } else {
                 done()
@@ -63,6 +69,21 @@ internal fun WaiterNav(
     }
     val actThenLeave = { action: Action -> actThen(action) { table = null } }
     val told = refused ?: banner
+    changed?.let { send ->
+        TableChangedDialog(
+            repository,
+            onSend = {
+                changed = null
+                repository.tap(Action.DraftKeep(send.table))
+                actThenLeave(send)
+            },
+            onDiscard = {
+                changed = null
+                repository.tap(Action.DraftClear(send.table))
+            },
+            onDismiss = { changed = null },
+        )
+    }
     val open = table
     frame(open == null && !serving) {
         if (open == null && serving) {

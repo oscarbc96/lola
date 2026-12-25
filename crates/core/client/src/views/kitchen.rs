@@ -559,6 +559,8 @@ pub struct PendingTable {
     pub state: PendingState,
     /// Something of it is not on the table yet: closing asks first.
     pub unserved: bool,
+    /// This device has an order for it that was not sent.
+    pub unsent: bool,
     /// The server is there and every price is set.
     pub can_charge: bool,
 }
@@ -610,6 +612,10 @@ pub fn pending(look: &Look) -> PendingView {
                     unserved: sitting.units.values().any(|unit| {
                         !matches!(unit.state, UnitState::Served | UnitState::Cancelled)
                     }),
+                    unsent: look
+                        .drafts
+                        .get(&table.id)
+                        .is_some_and(|draft| !draft.lines.is_empty()),
                     can_charge: look.session.link == LinkState::Online && bill.unpriced().is_none(),
                 }
             })

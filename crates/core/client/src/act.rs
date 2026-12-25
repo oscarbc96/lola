@@ -13,7 +13,7 @@ use protocol::ClientMessage;
 
 use crate::{
     ActResult, Action, Draft, DraftItem, DraftLine, Entry, Inner, Look, Problem, Refusal,
-    ShownAllergies, Topic,
+    ShownAllergies, Started, Topic,
     ids::new_uuid,
     views::{both_allergies, last_round, order_allergies, sitting_of, table_at, table_note},
 };
@@ -40,7 +40,7 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
                 course: found.course,
                 note,
             };
-            edit_draft(inner, table, |draft| {
+            edit_draft(inner, table, now, |draft| {
                 draft.lines.push(line);
                 true
             })
@@ -63,7 +63,7 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
                 course: course.or((station == Station::Kitchen).then_some(Course::Mains)),
                 note: String::new(),
             };
-            edit_draft(inner, table, |draft| {
+            edit_draft(inner, table, now, |draft| {
                 draft.lines.push(line);
                 true
             })
@@ -103,7 +103,7 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
                 course,
                 note: String::new(),
             };
-            edit_draft(inner, table, |draft| {
+            edit_draft(inner, table, now, |draft| {
                 draft.lines.push(line);
                 true
             })
@@ -112,11 +112,11 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
             table,
             unit,
             course,
-        } => edit_line(inner, table, unit, |line| line.course = course),
+        } => edit_line(inner, table, unit, now, |line| line.course = course),
         Action::DraftSetNote { table, unit, note } => {
-            edit_line(inner, table, unit, |line| line.note = note)
+            edit_line(inner, table, unit, now, |line| line.note = note)
         }
-        Action::DraftRemove { table, unit } => edit_draft(inner, table, |draft| {
+        Action::DraftRemove { table, unit } => edit_draft(inner, table, now, |draft| {
             let before = draft.lines.len();
             draft.lines.retain(|line| line.unit != unit);
             pass_on_group(draft, unit);
@@ -124,7 +124,7 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
         }),
         Action::DraftDuplicate { table, unit } => {
             let copy = UnitId(new_uuid(now));
-            edit_draft(inner, table, |draft| {
+            edit_draft(inner, table, now, |draft| {
                 let found = draft.lines.iter().find(|line| {
                     line.unit == unit && !matches!(line.item, DraftItem::MenuDish { .. })
                 });
@@ -136,7 +136,7 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
                 true
             })
         }
-        Action::DraftCopyPerson { table, person } => edit_draft(inner, table, |draft| {
+        Action::DraftCopyPerson { table, person } => edit_draft(inner, table, now, |draft| {
             let mut copies: Vec<DraftLine> = draft
                 .lines
                 .iter()
@@ -160,7 +160,7 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
         }),
         Action::DraftRepeat { table } => {
             let lines = round(inner, table, now);
-            edit_draft(inner, table, |draft| {
+            edit_draft(inner, table, now, |draft| {
                 let any = !lines.is_empty();
                 draft.lines.extend(lines);
                 any
@@ -180,12 +180,11 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
             }
         }
         Action::DraftClear { table } => {
-            inner.drafts.remove(&table);
-            if inner.store.delete_draft(table).is_err() {
-                return refused(Refusal::Storage);
+            if drop_draft(inner, table) {
+                ActResult::Done
+            } else {
+                refused(Refusal::Storage)
             }
-            inner.touch(&[Topic::Drafts]);
-            ActResult::Done
         }
         Action::DraftAllergies {
             table,
@@ -193,7 +192,7 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
             note,
             seen,
         } => {
-            let result = edit_draft(inner, table, |draft| {
+            let result = edit_draft(inner, table, now, |draft| {
                 let (allergies, note) = told(draft, &allergies, &note, &seen);
                 draft.allergies = Some(allergies);
                 draft.allergy_note = note;
@@ -203,6 +202,13 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
                 answer_allergies(inner, table);
             }
             result
+        }
+        Action::DraftKeep { table } => {
+            let started = Started::now(&inner.state, table, inner.corrected(now));
+            edit_draft(inner, table, now, |draft| {
+                draft.started = Some(started);
+                true
+            })
         }
         Action::SendDraft { table, release } => send_draft(inner, table, release, now),
         Action::March { sitting, section } => {
@@ -308,12 +314,7 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
             result
         }
         Action::MoveSitting { sitting, table } => {
-            let from = inner.state.sitting(sitting).map(|found| found.table);
-            let result = queue(inner, Command::MoveSitting { sitting, table }, now);
-            if let (ActResult::Queued(_), Some(from)) = (&result, from) {
-                move_draft(inner, from, table);
-            }
-            result
+            queue(inner, Command::MoveSitting { sitting, table }, now)
         }
         Action::SetSoldOut {
             article,
@@ -365,10 +366,7 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
             let result = online_queue(inner, Command::CloseSitting { sitting }, now);
             // What was half written leaves with the people who asked for it.
             if let (ActResult::Queued(_), Some(table)) = (&result, table) {
-                inner.drafts.remove(&table);
-                // Gone from memory either way; a failing disk only brings it back on restart.
-                let _ = inner.store.delete_draft(table);
-                inner.touch(&[Topic::Drafts]);
+                drop_draft(inner, table);
             }
             result
         }
@@ -456,12 +454,16 @@ fn charge(inner: &mut Inner, sitting: SittingId, now: Timestamp) -> ActResult {
         }
         payment = paid(inner).into_iter().find(|id| !before.contains(id));
     }
+    let table = inner.state.sitting(sitting).map(|found| found.table);
     let closed = online_queue(inner, Command::CloseSitting { sitting }, now);
     if matches!(closed, ActResult::Refused(_)) {
         if let Some(payment) = payment {
             online_queue(inner, Command::UndoPayment { sitting, payment }, now);
         }
         return closed;
+    }
+    if let Some(table) = table {
+        drop_draft(inner, table);
     }
     inner.charged.insert(sitting, payment);
     closed
@@ -505,12 +507,73 @@ fn refused(refusal: Refusal) -> ActResult {
     ActResult::Refused(refusal)
 }
 
-/// What is half written goes with the people.
-fn move_draft(inner: &mut Inner, from: TableId, to: TableId) {
-    let Some(mut moved) = inner.drafts.remove(&from) else {
+/// `false` if the disk failed, which only brings it back on restart.
+fn drop_draft(inner: &mut Inner, table: TableId) -> bool {
+    inner.drafts.remove(&table);
+    let dropped = inner.store.delete_draft(table).is_ok();
+    inner.touch(&[Topic::Drafts]);
+    dropped
+}
+
+/// After any change of the tables: each draft finds its people, and goes where
+/// they are now, whoever moved them.
+pub(crate) fn place_drafts(inner: &mut Inner) {
+    seat_drafts(inner);
+    // All at once: two tables may have changed places.
+    let moves: Vec<(TableId, TableId)> = inner
+        .drafts
+        .iter()
+        .filter_map(|(&from, draft)| {
+            let Some(Started::Seated(sitting)) = draft.started else {
+                return None;
+            };
+            let found = inner.state.sitting(sitting)?;
+            let moved = found.closed_at.is_none() && found.table != from && !draft.is_blank();
+            // The bar could not see it at a table of the room: it stays, and asks.
+            (moved && takes_orders(inner, found.table)).then_some((from, found.table))
+        })
+        .collect();
+    if moves.is_empty() {
         return;
-    };
+    }
+    let moving: Vec<(TableId, Draft)> = moves
+        .iter()
+        .filter_map(|(from, to)| Some((*to, inner.drafts.remove(from)?)))
+        .collect();
+    for (to, moved) in moving {
+        join_draft(inner, to, moved);
+    }
+    for (from, _) in moves {
+        if !inner.drafts.contains_key(&from) {
+            let _ = inner.store.delete_draft(from);
+        }
+    }
+    inner.touch(&[Topic::Drafts]);
+}
+
+/// A draft started at a free table is for the first people seen there, unless
+/// somebody left it in between. So is one saved before drafts said who for.
+fn seat_drafts(inner: &mut Inner) {
+    for (&table, draft) in &mut inner.drafts {
+        let seated = matches!(draft.started, Some(Started::Seated(_)));
+        let there = inner.state.occupied.get(&table);
+        if let Some(there) = there.filter(|_| !seated)
+            && !draft.is_stale(&inner.state, table, inner.offset)
+        {
+            draft.started = Some(Started::Seated(*there));
+            // In memory either way; a failing disk asks the same again.
+            let _ = inner.store.save_draft(table, draft);
+        }
+    }
+}
+
+/// Adds `moved` to what is already written at `to`.
+fn join_draft(inner: &mut Inner, to: TableId, mut moved: Draft) {
     let draft = inner.drafts.entry(to).or_default();
+    // Of two drafts, the one to ask about is what counts.
+    if draft.is_blank() || !draft.is_stale(&inner.state, to, inner.offset) {
+        draft.started = moved.started;
+    }
     draft.lines.append(&mut moved.lines);
     if let Some(more) = moved.allergies {
         draft.allergies = Some(both_allergies(draft.allergies.as_deref(), more));
@@ -518,20 +581,6 @@ fn move_draft(inner: &mut Inner, from: TableId, to: TableId) {
     draft.allergy_note = both_notes(draft.allergy_note.take(), moved.allergy_note);
     // The order is in memory either way; a disk that fails only loses it on restart.
     let _ = inner.store.save_draft(to, draft);
-    let _ = inner.store.delete_draft(from);
-    inner.touch(&[Topic::Drafts]);
-}
-
-/// A move the server did not take: what is half written goes back with them.
-/// After the local copy is rebuilt without the move.
-pub(crate) fn move_back(inner: &mut Inner, command: &Command) {
-    let Command::MoveSitting { sitting, table } = command else {
-        return;
-    };
-    let stayed = inner.state.sitting(*sitting).map(|found| found.table);
-    if let Some(stayed) = stayed.filter(|stayed| stayed != table) {
-        move_draft(inner, *table, stayed);
-    }
 }
 
 /// Of two notes written for the same people, one after the other.
@@ -618,12 +667,17 @@ fn drop_allergies(inner: &mut Inner, table: TableId) {
 fn edit_draft(
     inner: &mut Inner,
     table: TableId,
+    now: Timestamp,
     edit: impl FnOnce(&mut Draft) -> bool,
 ) -> ActResult {
     if !inner.state.tables.contains_key(&table) {
         return refused(Refusal::Unknown);
     }
+    let started = Started::now(&inner.state, table, inner.corrected(now));
     let draft = inner.drafts.entry(table).or_default();
+    if draft.is_blank() {
+        draft.started = Some(started);
+    }
     if !edit(draft) {
         return refused(Refusal::Unknown);
     }
@@ -639,9 +693,10 @@ fn edit_line(
     inner: &mut Inner,
     table: TableId,
     unit: UnitId,
+    now: Timestamp,
     edit: impl FnOnce(&mut DraftLine),
 ) -> ActResult {
-    edit_draft(inner, table, |draft| {
+    edit_draft(inner, table, now, |draft| {
         match draft.lines.iter_mut().find(|line| line.unit == unit) {
             Some(line) => {
                 edit(line);
@@ -718,6 +773,7 @@ fn queue(inner: &mut Inner, command: Command, now: Timestamp) -> ActResult {
     for event in &events {
         inner.state.evolve(event);
     }
+    place_drafts(inner);
     inner.touch(&[
         Topic::Tables,
         Topic::Orders,
@@ -804,6 +860,9 @@ fn send_draft(
     else {
         return refused(Refusal::EmptyDraft);
     };
+    if draft.is_stale(&inner.state, table, inner.offset) {
+        return refused(Refusal::TableChanged);
+    }
     let Some(command) = order(&inner.state, table, draft, release, now) else {
         return refused(Refusal::Unknown);
     };
@@ -956,30 +1015,36 @@ fn retake(inner: &mut Inner, command: CommandId, now: Timestamp) -> ActResult {
     };
     let mut again = problem.envelope.command.clone();
     if let Command::SendOrder { table, sitting, .. } = &mut again {
-        *sitting = inner
-            .state
-            .occupied
-            .get(&*table)
-            .copied()
+        // Its people, wherever they are now; or whoever is at the table.
+        let open = inner.state.sitting(*sitting);
+        *sitting = open
+            .filter(|found| found.closed_at.is_none())
+            .map(|found| found.id)
+            .or_else(|| inner.state.occupied.get(&*table).copied())
             .unwrap_or_else(|| SittingId(new_uuid(now)));
     }
     let units = units_of(&again);
-    let taken = match &again {
-        Command::SendOrder { table, .. } => Some(*table),
-        _ => None,
-    };
     let result = queue(inner, again, now);
     if matches!(result, ActResult::Queued(_)) {
         forget(inner, |problem| problem.envelope.id == command);
-        if let Some(table) = taken.filter(|table| inner.drafts.contains_key(table)) {
-            // The copy given back to the draft would order it twice.
-            edit_draft(inner, table, |draft| {
+        // The copy given back to the draft would order it twice.
+        if let Some(table) = holding(&inner.drafts, &units) {
+            edit_draft(inner, table, now, |draft| {
                 draft.lines.retain(|line| !units.contains(&line.unit));
                 true
             });
         }
     }
     result
+}
+
+/// The table whose draft has any of these units.
+pub(crate) fn holding(drafts: &BTreeMap<TableId, Draft>, units: &[UnitId]) -> Option<TableId> {
+    let has = |draft: &Draft| draft.lines.iter().any(|line| units.contains(&line.unit));
+    drafts
+        .iter()
+        .find(|(_, draft)| has(draft))
+        .map(|(table, _)| *table)
 }
 
 fn takes_orders(inner: &Inner, table: TableId) -> bool {
@@ -995,7 +1060,7 @@ fn takes_orders(inner: &Inner, table: TableId) -> bool {
     }
 }
 
-fn units_of(command: &Command) -> Vec<UnitId> {
+pub(crate) fn units_of(command: &Command) -> Vec<UnitId> {
     match command {
         Command::SendOrder { lines, .. } => lines.iter().map(|line| line.unit).collect(),
         _ => Vec::new(),
@@ -1016,7 +1081,8 @@ fn forget(inner: &mut Inner, gone: impl Fn(&Problem) -> bool) {
 /// The lines and allergies of what was refused go back to the draft of their
 /// table: nothing written is lost. Before the local copy is rebuilt, which
 /// drops its sections.
-pub(crate) fn give_back(inner: &mut Inner, command: &Command) {
+pub(crate) fn give_back(inner: &mut Inner, envelope: &CommandEnvelope) {
+    let command = &envelope.command;
     if let Command::SetTableAllergies {
         sitting,
         added,
@@ -1031,7 +1097,8 @@ pub(crate) fn give_back(inner: &mut Inner, command: &Command) {
             let had = closed.into_iter().flat_map(|found| &found.allergies);
             let allergies = both_allergies(Some(added), had.copied());
             let note = note.clone().or_else(|| carried(closed));
-            keep_allergies(inner, table, &allergies, note.as_ref());
+            let started = Started::Seated(*sitting);
+            keep_allergies(inner, table, started, &allergies, note.as_ref());
         }
         return;
     }
@@ -1067,19 +1134,41 @@ pub(crate) fn give_back(inner: &mut Inner, command: &Command) {
             note: line.note.clone(),
         })
         .collect();
-    let draft = inner.drafts.entry(*table).or_default();
+    // For the people it was sent to, where they are now. If the server never
+    // had them, for the table as it was when the order was taken.
+    let known = inner.confirmed.sitting(*sitting).is_some();
+    let there = inner.state.sitting(*sitting).map(|found| found.table);
+    let table = there
+        .filter(|there| known && takes_orders(inner, *there))
+        .unwrap_or(*table);
+    let (started, state) = if known {
+        (Started::Seated(*sitting), &inner.state)
+    } else {
+        let since = inner.corrected(envelope.taken_at);
+        (Started::Free { since }, &inner.confirmed)
+    };
+    let draft = inner.drafts.entry(table).or_default();
+    let stale = Draft {
+        started: Some(started),
+        ..Draft::default()
+    }
+    .is_stale(state, table, inner.offset);
+    if draft.is_blank() || stale {
+        draft.started = Some(started);
+    }
     // Ahead of what was written since.
     back.append(&mut draft.lines);
     draft.lines = back;
     // It is in memory either way; a disk that fails only loses it on restart.
-    let _ = inner.store.save_draft(*table, draft);
+    let _ = inner.store.save_draft(table, draft);
     inner.touch(&[Topic::Drafts]);
-    keep_allergies(inner, *table, allergies, allergy_note.as_ref());
+    keep_allergies(inner, table, started, allergies, allergy_note.as_ref());
 }
 
 fn keep_allergies(
     inner: &mut Inner,
     table: TableId,
+    started: Started,
     allergies: &[Allergen],
     note: Option<&AllergyNote>,
 ) {
@@ -1087,6 +1176,9 @@ fn keep_allergies(
         return;
     }
     let draft = inner.drafts.entry(table).or_default();
+    if draft.is_blank() {
+        draft.started = Some(started);
+    }
     if !allergies.is_empty() {
         let written = draft.allergies.as_deref();
         draft.allergies = Some(both_allergies(written, allergies.iter().copied()));

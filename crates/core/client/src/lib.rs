@@ -36,7 +36,7 @@ use domain::{
 use protocol::{ClientMessage, DeviceStatus, ErrorCode, PairingCode, Secret};
 use serde::{Deserialize, Serialize};
 
-pub use draft::{Draft, DraftItem, DraftLine};
+pub use draft::{Draft, DraftItem, DraftLine, Started};
 pub use queue::{Entry, Pending, Queue};
 pub use sync::{ConnectError, Connection, Download, TimedTls, Tls, Transport};
 pub use update::DownloadError;
@@ -304,6 +304,10 @@ pub enum Action {
         /// What the sheet showed when it opened: only that can be taken away.
         seen: ShownAllergies,
     },
+    /// The draft is for whoever is at the table now.
+    DraftKeep {
+        table: TableId,
+    },
     SendDraft {
         table: TableId,
         release: Release,
@@ -465,6 +469,8 @@ pub enum Refusal {
     /// What it refers to is not there.
     Unknown,
     EmptyDraft,
+    /// The people the draft was written for are no longer at the table.
+    TableChanged,
     /// The device could not save it.
     Storage,
 }
@@ -541,6 +547,7 @@ impl Inner {
     /// Applies the queue on top of the confirmed copy again.
     pub fn rebuild(&mut self) {
         self.state = self.queue.replay(&self.confirmed, self.offset);
+        act::place_drafts(self);
         self.touch(&[
             Topic::Tables,
             Topic::Orders,

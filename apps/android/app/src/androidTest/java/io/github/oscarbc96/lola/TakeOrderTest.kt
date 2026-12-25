@@ -139,6 +139,9 @@ class TakeOrderTest {
         compose.tap("menu-notes")
         compose.type("note-Llenties", "sense xoriço")
         compose.tap("notes-done")
+        // The dish says that it carries a note.
+        compose.await(hasTestTag("dish-Llenties") and hasText("(nota)", substring = true))
+        compose.screenshot("MenuNota")
         compose.tap("review")
         compose.await(hasTestTag("draft-line") and hasText("sense xoriço", substring = true))
         compose.screenshot("MenuRevisar")

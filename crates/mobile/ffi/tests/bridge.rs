@@ -318,6 +318,7 @@ fn what_is_done_offline_is_unsent_until_the_server_has_it() {
         Action::SetTableAllergies {
             sitting,
             allergies: vec![Allergen::Gluten],
+            seen: Vec::new(),
         },
     );
     let view = core.table(table.clone()).expect("table");

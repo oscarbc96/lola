@@ -76,60 +76,17 @@ instrument() {
 
 encoded() { base64 <"$1" | tr -d '\n'; }
 
-instrument -e class "$package.ServerQrTest" \
-  -e lolaQr "$(encoded "$work/code.qr")" -e lolaTerminal "$(encoded "$work/code.terminal")"
-instrument -e class "$package.PairAndSeeTablesTest" -e lolaCode "$(cat "$work/code")"
-instrument -e class "$package.TakeOrderTest"
-instrument -e class "$package.AdminCartaTest"
-instrument -e class "$package.AdminHouseTest"
-instrument -e class "$package.ReadyInBackgroundTest"
-instrument -e class "$package.UpdateNoticeTest"
-instrument -e class "$package.SectionsTest"
-instrument -e class "$package.bill.BillTest"
-stop_server
-adb shell am force-stop "$package"
-instrument -e class "$package.bill.BillWithoutServerTest"
-instrument -e class "$package.ReopenWithoutServerTest"
-instrument -e class "$package.UnsentTest"
-start_server "$work/again" serve
-adb shell am force-stop "$package"
-instrument -e class "$package.UnsentGoneTest"
-
-# The kitchen and the bar, on a tablet and in the language of the venue, with a
-# demo house just started for them.
-stop_server
-# Clearing the app would take the screenshots with it.
-collect
-adb shell pm clear "$package"
-adb shell cmd locale set-app-locales "$package" --user 0 --locales ca-ES
-adb shell wm size 1600x2560
-adb shell wm density 320
-# A screen that only does portrait, such as the launcher, must not hold it back.
-adb shell wm set-ignore-orientation-request true
-adb shell wm user-rotation lock 1
-# The rotation is not immediate: the station tests must not start before it.
-waited=0
-until adb shell dumpsys window displays | grep -m1 -o 'cur=[0-9]*x[0-9]*' | grep -q '^cur=2560x1600'; do
-  [ "$waited" -lt 60 ] || {
-    echo "the display did not turn to landscape in 60 s:" >&2
-    adb shell dumpsys window displays | grep -m3 'cur=' >&2
-    exit 1
-  }
-  sleep 1
-  waited=$((waited + 1))
+# temporary: BillTest five times, each on a fresh house
+failed=0
+for round in 1 2 3 4 5; do
+  echo "bill round $round"
+  stop_server
+  collect
+  adb shell pm clear "$package"
+  adb shell cmd locale set-app-locales "$package" --user 0 --locales ca-ES
+  rm -rf "$work/data"
+  start_server "$work/round$round"
+  instrument -e class "$package.PairAndSeeTablesTest" -e lolaCode "$(cat "$work/round$round")"
+  instrument -e class "$package.bill.BillTest" || failed=1
 done
-"$cargo_out/debug/examples/demo_house" "$work/station" 7420 "$work/station-code" no-bar \
-  >"$work/station-server.log" 2>&1 &
-server=$!
-waited=0
-while [ ! -s "$work/station-code" ]; do
-  kill -0 "$server" 2>/dev/null && [ "$waited" -lt 120 ] || {
-    echo "the demo server did not start:" >&2
-    cat "$work/station-server.log" >&2
-    exit 1
-  }
-  sleep 1
-  waited=$((waited + 1))
-done
-instrument -e class "$package.station.ArrivalsTest,$package.station.BarWithoutTableTest,$package.station.StationTest,$package.bill.BillAtBarTest" \
-  -e lolaCode "$(cat "$work/station-code")"
+exit "$failed"

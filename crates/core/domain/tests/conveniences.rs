@@ -107,6 +107,16 @@ fn a_category_keeps_its_colour() {
 }
 
 #[test]
+fn setting_a_colour_keeps_what_the_others_show() {
+    let mut house = House::new();
+    house.ok(in_category(SOUP, "Soups", 0));
+    // Data from before colours were kept: they are shown by their order.
+    house.state.category_colours.clear();
+    house.ok(set_colour("Demo", 5));
+    assert_eq!(colours(&house), BTreeMap::from([("Demo", 5), ("Soups", 1)]));
+}
+
+#[test]
 fn a_new_table_takes_a_number_nobody_has() {
     let table = |n: u128, name: &str, kind| Table {
         id: TableId(Uuid::from_u128(n)),
@@ -124,8 +134,15 @@ fn a_new_table_takes_a_number_nobody_has() {
     let new = |tables: &[Table], kind| new_table(tables, kind, id, "Bar").name;
     assert_eq!(new(&tables, TableKind::Inside), "5");
     assert_eq!(new(&tables, TableKind::Terrace), "5");
-    assert_eq!(new(&tables[..2], TableKind::Terrace), "T1");
+    assert_eq!(new(&tables[..2], TableKind::Terrace), "T3");
+    assert_eq!(new(&[], TableKind::Terrace), "T1");
     assert_eq!(new(&[], TableKind::Inside), "1");
     assert_eq!(new(&tables, TableKind::Bar), "Bar");
     assert_eq!(new_table(&tables, TableKind::Inside, id, "Bar").position, 5);
+    // The number counts, not the name: "16" and "T16" are the same one.
+    let tables = [
+        table(1, "15", TableKind::Inside),
+        table(2, "T16", TableKind::Terrace),
+    ];
+    assert_eq!(new(&tables, TableKind::Inside), "17");
 }

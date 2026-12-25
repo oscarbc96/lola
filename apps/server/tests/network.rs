@@ -160,7 +160,7 @@ fn administration_sees_the_wifi_name_and_when_a_device_was_here() {
     set_up(&mut admin);
     admin.done(&ClientMessage::SetWifi {
         name: WIFI.to_owned(),
-        password: Secret::new(WIFI_PASSWORD),
+        password: Some(Secret::new(WIFI_PASSWORD)),
     });
     // Only the name: the password is not in the answer.
     let answer = admin.ask(&ClientMessage::ListDevices);
@@ -322,7 +322,7 @@ fn the_server_checks_the_role() {
         },
         ClientMessage::SetWifi {
             name: WIFI.to_owned(),
-            password: Secret::new(WIFI_PASSWORD),
+            password: Some(Secret::new(WIFI_PASSWORD)),
         },
     ] {
         assert_eq!(phone.ask(&message), error(ErrorCode::Forbidden));
@@ -632,6 +632,25 @@ fn files(dir: &Path) -> Vec<(String, Vec<u8>)> {
 }
 
 #[test]
+fn renaming_the_wifi_keeps_the_password_until_the_network_is_open() {
+    let house = House::new();
+    let mut admin = house.admin();
+    let wifi = |name: &str, password: Option<&str>| ClientMessage::SetWifi {
+        name: name.to_owned(),
+        password: password.map(Secret::new),
+    };
+    admin.done(&wifi(WIFI, Some(WIFI_PASSWORD)));
+    admin.done(&wifi("Demo two", None));
+    let pairing = admin.create_pairing(Role::Waiter);
+    assert_eq!(pairing.wifi_name, "Demo two");
+    assert_eq!(pairing.wifi_password.expose(), WIFI_PASSWORD);
+    // An open network is said, with a password that is empty.
+    admin.done(&wifi("Demo two", Some("")));
+    let pairing = admin.create_pairing(Role::Waiter);
+    assert_eq!(pairing.wifi_password.expose(), "");
+}
+
+#[test]
 fn secrets_are_not_kept_as_they_are() {
     let mut house = House::new();
     let mut admin = house.admin();
@@ -641,7 +660,7 @@ fn secrets_are_not_kept_as_they_are() {
     });
     admin.done(&ClientMessage::SetWifi {
         name: WIFI.to_owned(),
-        password: Secret::new(WIFI_PASSWORD),
+        password: Some(Secret::new(WIFI_PASSWORD)),
     });
     // It is all there after starting again: the QR has the wifi.
     house.restart();

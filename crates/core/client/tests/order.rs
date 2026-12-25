@@ -976,7 +976,7 @@ fn administration_learns_the_wifi_name() {
     let admin = house.admin();
     admin.request(Action::SetWifi {
         name: "Demo wifi".to_owned(),
-        password: Secret::new("invented-password"),
+        password: Some(Secret::new("invented-password")),
     });
     admin.request(Action::ListDevices);
     eventually("the name", || {

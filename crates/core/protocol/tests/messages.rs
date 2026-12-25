@@ -165,7 +165,7 @@ fn client_unlink_device() {
 fn client_set_wifi() {
     insta::assert_snapshot!(json(&ClientMessage::SetWifi {
         name: "Demo".to_owned(),
-        password: Secret::new("invented-password"),
+        password: Some(Secret::new("invented-password")),
     }));
 }
 
@@ -375,7 +375,7 @@ fn secrets_not_in_debug_output() {
         },
         ClientMessage::SetWifi {
             name: "Demo".to_owned(),
-            password: secret(),
+            password: Some(secret()),
         },
     ];
     let from_server = [

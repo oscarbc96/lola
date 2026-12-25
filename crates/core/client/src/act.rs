@@ -684,6 +684,7 @@ fn round(inner: &Inner, table: TableId, now: Timestamp) -> Vec<DraftLine> {
         drafts: &inner.drafts,
         problems: &inner.problems,
         pending: &pending,
+        ready_since: &inner.ready_since,
         now,
     };
     let open = inner

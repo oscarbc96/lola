@@ -513,6 +513,26 @@ impl LolaCore {
         Some(self.client.look(|look| views::bill(look, sitting)).into())
     }
 
+    /// Each of `parts` equal parts of what is left to pay.
+    pub fn equal_parts(&self, sitting: String, parts: u32) -> Vec<i64> {
+        let Ok(sitting) = uuid(&sitting) else {
+            return Vec::new();
+        };
+        let sitting = domain::SittingId(sitting);
+        let amounts = self
+            .client
+            .look(|look| views::equal_parts(look, sitting, parts));
+        amounts.into_iter().map(|amount| amount.0).collect()
+    }
+
+    /// What a payment made now would charge, if it can be made.
+    pub fn quote(&self, sitting: String, split: Split) -> Option<i64> {
+        let sitting = domain::SittingId(uuid(&sitting).ok()?);
+        let split = domain::Split::try_from(split).ok()?;
+        let amount = self.client.look(|look| views::quote(look, sitting, &split));
+        amount.map(|amount| amount.0)
+    }
+
     pub fn serve(&self) -> ServeView {
         self.client.look(views::serve).into()
     }

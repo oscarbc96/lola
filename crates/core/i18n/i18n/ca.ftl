@@ -381,3 +381,53 @@ special-price-example = 0,00
 goes-kitchen = Va a cuina
 goes-bar = Va a barra
 menu-noted = (nota)
+
+bill-button = Compte
+bill-title = Compte taula { $name }
+bill-mode-equal = Parts iguals
+bill-mode-items = Per articles
+bill-left = Falta per pagar { $amount }
+bill-no-receipt = Lola no emet tiquets ni factures.
+bill-people = Persones
+bill-people-less = Una persona menys
+bill-people-more = Una persona més
+bill-per-person = per persona, exacte
+bill-uneven = { $first } paguen { $amount } i { $second } paguen { $rest }
+bill-items-paid = Ja pagat per articles: { $amount }. Es divideix la resta.
+bill-tap-paid = Toca qui ja ha pagat
+bill-person = Persona { $number }
+bill-paid = Pagat
+bill-tap-items = Toca el que paga la persona { $number }
+bill-units-left = { $count ->
+    [one] 1 pendent
+   *[other] { $count } pendents
+    }
+bill-parts-left = { $count ->
+    [one] 1 part pendent
+   *[other] { $count } parts pendents
+    }
+bill-picked = { $taken } de { $left }
+bill-share = Compartir
+bill-share-of = Compartir { $name }
+bill-between = Entre { $number }
+bill-charge-next = Cobrat { $amount }, següent
+bill-choose = Tria què paga
+bill-only-equal = El que falta només es pot cobrar a parts iguals.
+bill-close = Tancar la taula
+bill-close-ask = Tancar la taula { $name }?
+bill-unserved = Encara falta servir: { $items }.
+bill-close-yes = Sí, tanca
+bill-closed-undo = Desfer: taula { $name } tancada
+bill-was-closed = Aquesta taula ja està tancada.
+bill-split-ask = { $name }: entre quants?
+bill-split-more = Més persones, escriure el número
+bill-split-how-many = Quantes persones?
+bill-split-none = No compartir
+bill-unpriced-title = Falta un preu per poder cobrar
+bill-unpriced-hint = Posa 0 si convida la casa.
+bill-special = Comanda especial
+bill-continue = Continuar al compte
+bill-already-paid = Ja cobrada.
+bill-changed = El compte ha canviat. Torna-ho a mirar.
+bill-payments = Cobraments
+bill-equal-part = Part d'una divisió entre { $number }

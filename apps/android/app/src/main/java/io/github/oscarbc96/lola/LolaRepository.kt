@@ -22,6 +22,7 @@ import io.github.oscarbc96.lola.core.ScannedCode
 import io.github.oscarbc96.lola.core.ServeView
 import io.github.oscarbc96.lola.core.SessionView
 import io.github.oscarbc96.lola.core.SoldOutView
+import io.github.oscarbc96.lola.core.Split
 import io.github.oscarbc96.lola.core.Staff
 import io.github.oscarbc96.lola.core.Station
 import io.github.oscarbc96.lola.core.StationView
@@ -122,6 +123,12 @@ class LolaRepository(
         changes.map { core.search(table, query) }.flowOn(Dispatchers.IO)
 
     fun parseMoney(text: String): Long? = core.parseMoney(text)
+
+    /** Each of `parts` equal parts of what is left of a bill. */
+    fun equalParts(sitting: String, parts: Int): List<Long> = core.equalParts(sitting, parts.toUInt())
+
+    /** What a payment made now would charge, if it can be made. */
+    fun quote(sitting: String, split: Split): Long? = core.quote(sitting, split)
 
     /**
      * Does what only the server answers and waits for it. Gives back why not,

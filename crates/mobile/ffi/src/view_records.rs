@@ -656,6 +656,22 @@ pub struct PaymentView {
     pub at: i64,
     pub parts: Option<u32>,
     pub can_undo: bool,
+    pub names: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct BillRowView {
+    pub units: Vec<String>,
+    pub name: String,
+    pub price: Option<i64>,
+    pub shares: u32,
+    pub shares_paid: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct UnservedItem {
+    pub count: u32,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -668,6 +684,14 @@ pub struct BillView {
     pub payments: Vec<PaymentView>,
     pub unpriced: Option<String>,
     pub can_close: bool,
+    pub rows: Vec<BillRowView>,
+    pub table: Option<String>,
+    pub table_name: String,
+    pub people: Option<u32>,
+    pub equal_paid: u32,
+    pub unserved: Vec<UnservedItem>,
+    pub closed: bool,
+    pub can_reopen: bool,
 }
 
 impl From<source::BillView> for BillView {
@@ -698,10 +722,33 @@ impl From<source::BillView> for BillView {
                     at: payment.at.0,
                     parts: payment.parts,
                     can_undo: payment.can_undo,
+                    names: payment.names,
                 })
                 .collect(),
             unpriced: value.unpriced.map(|unit| text(unit.0)),
             can_close: value.can_close,
+            rows: value
+                .rows
+                .into_iter()
+                .map(|row| BillRowView {
+                    units: row.units.into_iter().map(|unit| text(unit.0)).collect(),
+                    name: row.name,
+                    price: row.price.map(|price| price.0),
+                    shares: row.shares,
+                    shares_paid: row.shares_paid,
+                })
+                .collect(),
+            table: value.table.map(|table| text(table.0)),
+            table_name: value.table_name,
+            people: value.people,
+            equal_paid: value.equal_paid,
+            unserved: value
+                .unserved
+                .into_iter()
+                .map(|(count, name)| UnservedItem { count, name })
+                .collect(),
+            closed: value.closed,
+            can_reopen: value.can_reopen,
         }
     }
 }

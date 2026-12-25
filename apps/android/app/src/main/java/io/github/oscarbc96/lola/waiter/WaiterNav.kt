@@ -1,6 +1,10 @@
 package io.github.oscarbc96.lola.waiter
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,7 +12,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import io.github.oscarbc96.lola.LolaRepository
+import io.github.oscarbc96.lola.bill.BillClosedUndo
+import io.github.oscarbc96.lola.bill.BillScreen
 import io.github.oscarbc96.lola.refusalText
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
@@ -19,7 +27,7 @@ import io.github.oscarbc96.lola.waiter.table.TableScreen
 import io.github.oscarbc96.lola.waiter.tables.TablesScreen
 import kotlinx.coroutines.launch
 
-private enum class Step { TABLE, ORDER, REVIEW }
+private enum class Step { TABLE, ORDER, REVIEW, BILL }
 
 /** The tables, one of them, its order and the last look before sending it. */
 @Composable
@@ -35,6 +43,9 @@ internal fun WaiterNav(
     var fromTable by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf<String?>(null) }
     var serving by rememberSaveable { mutableStateOf(false) }
+    // The sitting whose bill is open, and the last one closed from here.
+    var billing by rememberSaveable { mutableStateOf<String?>(null) }
+    var closed by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     // Why the last thing asked was not done. It goes with the next step.
     var refused by remember(table, step) { mutableStateOf<String?>(null) }
@@ -60,11 +71,20 @@ internal fun WaiterNav(
             return@frame
         }
         if (open == null) {
-            TablesScreen(repository, banner, who, onServe = { serving = true }) { tile ->
-                table = tile.id
-                step = if (tile.sitting == null) Step.ORDER else Step.TABLE
-                fromTable = tile.sitting != null
-                tab = null
+            Column {
+                Box(Modifier.weight(1f)) {
+                    TablesScreen(repository, banner, who, onServe = { serving = true }) { tile ->
+                        table = tile.id
+                        step = if (tile.sitting == null) Step.ORDER else Step.TABLE
+                        fromTable = tile.sitting != null
+                        tab = null
+                    }
+                }
+                closed?.let { sitting ->
+                    BillClosedUndo(repository, sitting, Modifier.navigationBarsPadding().padding(12.dp)) {
+                        closed = null
+                    }
+                }
             }
             return@frame
         }
@@ -72,6 +92,7 @@ internal fun WaiterNav(
             when {
                 step == Step.REVIEW -> step = Step.ORDER
                 step == Step.ORDER && fromTable -> step = Step.TABLE
+                step == Step.BILL -> step = Step.TABLE
                 else -> table = null
             }
         }
@@ -85,7 +106,18 @@ internal fun WaiterNav(
                 onOrder = { step = Step.ORDER },
                 onMove = actThenLeave,
                 onRepeat = { actThen(Action.RepeatRound(open)) {} },
+                onBill = {
+                    billing = it
+                    step = Step.BILL
+                },
             )
+
+            Step.BILL -> billing?.let { sitting ->
+                BillScreen(repository, sitting, told, onBack = back, onClosed = {
+                    closed = sitting
+                    table = null
+                })
+            }
 
             Step.ORDER -> OrderScreen(
                 repository,

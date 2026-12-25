@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.oscarbc96.lola.MainActivity
+import io.github.oscarbc96.lola.awaitCount
 import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.screenshot
 import io.github.oscarbc96.lola.station.BEER
@@ -37,10 +38,10 @@ class BillAtBarTest {
             compose.tap("pending-bill-open")
             compose.waitForTag("bill-screen")
             compose.screenshot("bill-bar")
-            repeat(2) {
+            repeat(2) { paid ->
                 compose.waitForTag("bill-part")
                 compose.onAllNodesWithTag("bill-part").onFirst().performClick()
-                compose.waitForIdle()
+                compose.awaitCount(hasTestTag("bill-part-paid"), paid + 1)
             }
             compose.tap("bill-close")
             compose.tap("bill-confirm")

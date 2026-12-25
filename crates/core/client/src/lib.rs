@@ -41,12 +41,12 @@ pub use queue::{Entry, Pending, Queue};
 pub use sync::{ConnectError, Connection, Download, Tls, Transport};
 pub use update::DownloadError;
 pub use views::{
-    AlertKind, ArticleTile, BillLineView, BillView, ConnectionView, DailyMenuTile, DraftLineView,
-    DraftView, Look, MenuCategory, MenuDishTile, MenuView, MoveTarget, NoticeView, PaymentView,
-    PendingState, PendingTable, PendingView, ProblemView, ReviewSection, ReviewView, RoundLine,
-    SectionView, SendState, ServeItem, ServeView, ShownAllergies, SoldOutItem, SoldOutView,
-    StationAlert, StationItem, StationLine, StationTicket, StationView, TableTile, TableView,
-    TablesView, UnitView,
+    AlertKind, ArticleTile, BillLineView, BillRowView, BillView, ConnectionView, DailyMenuTile,
+    DraftLineView, DraftView, Look, MenuCategory, MenuDishTile, MenuView, MoveTarget, NoticeView,
+    PaymentView, PendingState, PendingTable, PendingView, ProblemView, ReviewSection, ReviewView,
+    RoundLine, SectionView, SendState, ServeItem, ServeView, ShownAllergies, SoldOutItem,
+    SoldOutView, StationAlert, StationItem, StationLine, StationTicket, StationView, TableTile,
+    TableView, TablesView, UnitView,
 };
 
 /// The clock of the device.

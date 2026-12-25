@@ -1,5 +1,6 @@
 //! The waiter's screens: a table, the menu, the order being written and the bill.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use domain::{
@@ -857,6 +858,30 @@ pub struct BillView {
     /// A special order that needs a price before anything is charged.
     pub unpriced: Option<UnitId>,
     pub can_close: bool,
+    /// The lines as the screen lists them.
+    pub rows: Vec<BillRowView>,
+    /// `None` for a sitting this device does not know.
+    pub table: Option<TableId>,
+    pub table_name: String,
+    /// Among how many it is being split, once an equal part has been paid.
+    pub people: Option<u32>,
+    /// How many equal parts have been paid.
+    pub equal_paid: u32,
+    /// What is not on the table yet, by name.
+    pub unserved: Vec<(u32, String)>,
+    pub closed: bool,
+    pub can_reopen: bool,
+}
+
+/// Units that read the same, or one unit that was shared.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BillRowView {
+    pub units: Vec<UnitId>,
+    pub name: String,
+    /// Of each of the units.
+    pub price: Option<Cents>,
+    pub shares: u32,
+    pub shares_paid: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -877,7 +902,12 @@ pub struct PaymentView {
     /// The equal parts it was one of, or `None` when it paid items.
     pub parts: Option<u32>,
     pub can_undo: bool,
+    /// The items it paid; empty for an equal part.
+    pub names: Vec<String>,
 }
+
+/// Two digits of people.
+const MAX_PARTS: u32 = 99;
 
 pub fn bill(look: &Look, sitting: SittingId) -> BillView {
     let shown = domain::bill(look.state, sitting);
@@ -897,9 +927,31 @@ pub fn bill(look: &Look, sitting: SittingId) -> BillView {
                 sitting,
                 payment: payment.id,
             }),
+            names: payment
+                .units
+                .iter()
+                .filter_map(|(unit, _)| shown.lines.iter().find(|line| line.unit == *unit))
+                .map(|line| line.name.clone())
+                .collect(),
         })
         .collect();
     payments.sort_by_key(|payment| (payment.at, payment.id));
+    let mut equal: Vec<_> = payments
+        .iter()
+        .filter_map(|payment| Some((payment.at, Reverse(payment.parts?))))
+        .collect();
+    equal.sort_unstable();
+    let equal_paid = u32::try_from(equal.len()).unwrap_or(u32::MAX);
+    let people = equal
+        .last()
+        .map(|(_, Reverse(parts))| parts.saturating_add(equal_paid - 1));
+    let mut unserved = BTreeMap::<&str, u32>::new();
+    for unit in found.into_iter().flat_map(|found| found.units.values()) {
+        if !matches!(unit.state, UnitState::Served | UnitState::Cancelled) {
+            *unserved.entry(unit.name.as_str()).or_default() += 1;
+        }
+    }
+    let table = found.map(|found| found.table);
     BillView {
         sitting,
         unpriced: shown.unpriced(),
@@ -920,5 +972,54 @@ pub fn bill(look: &Look, sitting: SittingId) -> BillView {
         due: shown.due,
         payments,
         can_close: look.allowed(Command::CloseSitting { sitting }),
+        rows: rows(&shown.lines),
+        table,
+        table_name: table
+            .and_then(|table| look.state.tables.get(&table))
+            .map(|table| table.name.clone())
+            .unwrap_or_default(),
+        people,
+        equal_paid,
+        unserved: unserved
+            .into_iter()
+            .map(|(name, count)| (count, name.to_owned()))
+            .collect(),
+        closed: found.is_some_and(|found| found.closed_at.is_some()),
+        can_reopen: look.allowed(Command::ReopenSitting { sitting }),
     }
+}
+
+/// Whole units of the same name and price go together, the paid ones apart.
+fn rows(lines: &[domain::BillLine]) -> Vec<BillRowView> {
+    let mut rows: Vec<BillRowView> = Vec::new();
+    for line in lines {
+        let same = rows.iter_mut().find(|row| {
+            (row.shares, line.shares) == (1, 1)
+                && row.shares_paid == line.shares_paid
+                && row.price == line.price
+                && row.name == line.name
+        });
+        match same {
+            Some(row) => row.units.push(line.unit),
+            None => rows.push(BillRowView {
+                units: vec![line.unit],
+                name: line.name.clone(),
+                price: line.price,
+                shares: line.shares,
+                shares_paid: line.shares_paid,
+            }),
+        }
+    }
+    rows
+}
+
+/// Each of `parts` equal parts of what is left to pay.
+pub fn equal_parts(look: &Look, sitting: SittingId, parts: u32) -> Vec<Cents> {
+    domain::bill(look.state, sitting).equal_parts(parts.min(MAX_PARTS))
+}
+
+/// What a payment made now would charge, if it can be made.
+pub fn quote(look: &Look, sitting: SittingId, split: &Split) -> Option<Cents> {
+    let charge = domain::bill(look.state, sitting).charge(split);
+    charge.ok().map(|charge| charge.amount)
 }

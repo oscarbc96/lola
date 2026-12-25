@@ -26,9 +26,10 @@ pub use kitchen::{
     serve, sold_out, station,
 };
 pub use order::{
-    ArticleTile, BillLineView, BillView, DailyMenuTile, DraftLineView, DraftView, MenuCategory,
-    MenuDishTile, MenuView, MoveTarget, PaymentView, ReviewSection, ReviewView, RoundLine,
-    SectionView, ShownAllergies, TableView, UnitView, bill, draft, menu, review, search, table,
+    ArticleTile, BillLineView, BillRowView, BillView, DailyMenuTile, DraftLineView, DraftView,
+    MenuCategory, MenuDishTile, MenuView, MoveTarget, PaymentView, ReviewSection, ReviewView,
+    RoundLine, SectionView, ShownAllergies, TableView, UnitView, bill, draft, equal_parts, menu,
+    quote, review, search, table,
 };
 pub(crate) use order::{both_allergies, order_allergies, table_note};
 

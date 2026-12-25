@@ -6,6 +6,7 @@ import android.media.ToneGenerator
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,6 +37,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.oscarbc96.lola.bill.BillClosedUndo
+import io.github.oscarbc96.lola.bill.BillScreen
 import io.github.oscarbc96.lola.drawToTheEdges
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.Action
@@ -72,6 +75,9 @@ internal fun StationScreen(
     val view by flow.collectAsState()
     Chime(view?.queue?.map { it.unit }?.toSet())
     var soldOut by rememberSaveable { mutableStateOf(false) }
+    // The sitting whose bill is open, and the last one closed from it.
+    var billing by rememberSaveable { mutableStateOf<String?>(null) }
+    var closed by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Dark whatever the phone says: it is read from across the kitchen.
     LolaTheme(darkTheme = true) {
@@ -79,6 +85,15 @@ internal fun StationScreen(
             val page = Modifier.fillMaxSize().padding(padding)
             when {
                 soldOut -> SoldOutScreen(repository, station, page, onDone = { soldOut = false })
+
+                billing != null -> billing?.let { sitting ->
+                    Box(page) {
+                        BillScreen(repository, sitting, banner, onBack = { billing = null }, onClosed = {
+                            closed = sitting
+                            billing = null
+                        })
+                    }
+                }
 
                 barOrder -> BarOrder(repository, page, onDone = { onBarOrder(false) })
 
@@ -91,7 +106,14 @@ internal fun StationScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         banner?.let { ConnectionBanner(it) }
-                        view?.let { Board(repository, station, it, onBarOrder = { onBarOrder(true) }) }
+                        closed?.let { sitting ->
+                            BillClosedUndo(repository, sitting) { closed = null }
+                        }
+                        view?.let {
+                            Board(repository, station, it, onBarOrder = { onBarOrder(true) }) { sitting ->
+                                billing = sitting
+                            }
+                        }
                     }
                     Column(Modifier.width(260.dp).fillMaxHeight().padding(12.dp)) {
                         SoldOutList(
@@ -116,6 +138,7 @@ private fun Board(
     station: Station,
     view: StationView,
     onBarOrder: () -> Unit,
+    onBill: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     fun tap(sitting: String, units: List<String>) {
@@ -167,7 +190,7 @@ private fun Board(
         Tickets(view.upcoming) { UpcomingCard(it) }
     }
     if (station == Station.BAR) {
-        PendingSection(repository, Modifier.fillMaxWidth().heightIn(min = 48.dp), onBarOrder)
+        PendingSection(repository, Modifier.fillMaxWidth().heightIn(min = 48.dp), onBarOrder, onBill)
     }
 }
 

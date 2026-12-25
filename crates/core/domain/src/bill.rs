@@ -113,6 +113,18 @@ impl Bill {
             .map(|line| line.unit)
     }
 
+    /// What is left, in `parts` equal parts: the first of them is what the
+    /// next payment charges. Empty when nothing can be charged.
+    pub fn equal_parts(&self, parts: u32) -> Vec<Cents> {
+        if self.due.0 == 0 || self.unpriced().is_some() {
+            return Vec::new();
+        }
+        let due = self.due.0;
+        (0..parts)
+            .map(|i| Cents(first_parts(due, parts, i + 1) - first_parts(due, parts, i)))
+            .collect()
+    }
+
     /// What a split charges now. Leftover cents go to the first parts, and
     /// never more than what is left to pay.
     pub fn charge(&self, split: &Split) -> Result<Charge, Rejection> {

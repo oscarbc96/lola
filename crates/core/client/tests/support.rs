@@ -235,6 +235,8 @@ struct GateInner {
     connects: AtomicUsize,
     /// Other limits for the connections made from now on.
     limits: Mutex<Option<TimedTls>>,
+    /// Outgoing commands never arrive, and the link still looks fine.
+    lose_commands: AtomicBool,
     /// The ids of every command written, repeats included.
     sent: Mutex<Vec<CommandId>>,
     chaos: Mutex<Option<Rng>>,
@@ -255,6 +257,10 @@ impl Gate {
 
     pub fn cut(&self) {
         self.0.generation.fetch_add(1, SeqCst);
+    }
+
+    pub fn lose_commands(&self, on: bool) {
+        self.0.lose_commands.store(on, SeqCst);
     }
 
     pub fn swallow_answers(&self, on: bool) {
@@ -378,6 +384,11 @@ impl GateConnection {
 impl Connection for GateConnection {
     fn send(&mut self, message: &ClientMessage) -> io::Result<()> {
         self.check()?;
+        if matches!(message, ClientMessage::SendCommand { .. })
+            && self.gate.0.lose_commands.load(SeqCst)
+        {
+            return Ok(());
+        }
         self.inner.send(message)?;
         if let ClientMessage::SendCommand { command } = message {
             self.gate.0.sent.lock().unwrap().push(command.id);

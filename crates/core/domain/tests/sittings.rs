@@ -2,7 +2,7 @@
 
 use domain::{
     Allergen, Audience, Command, Event, NoticeKind, Rejection, Release, SittingId, State, TableId,
-    UnitState::*,
+    Timestamp, UnitState::*,
 };
 
 use crate::support::*;
@@ -90,6 +90,105 @@ fn an_order_taken_before_the_table_was_freed_is_for_the_people_who_left() {
     house.taken_at = Some(taken_at);
     assert_eq!(house.refused(soup(T1, late, 2)), Rejection::SittingClosed);
     assert_eq!(house.state.sittings[&S2].units.len(), 1);
+}
+
+/// What the phone did at `taken_at` reaches the server at `house.now`.
+fn late(house: &mut House, taken_at: i64, command: Command) {
+    house.taken_at = Some(taken_at);
+    house.ok(command);
+    house.taken_at = None;
+}
+
+fn pay_all(house: &mut House) {
+    house.pay_equal(1).expect("the rest can be charged");
+}
+
+#[test]
+fn a_close_that_arrives_late_counts_from_when_it_was_taken() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    house.now += 1_000;
+    pay_all(&mut house);
+    house.now += 60_000;
+    let taken_at = house.now - 30_000;
+    late(&mut house, taken_at, Command::CloseSitting { sitting: S1 });
+    assert_eq!(house.sitting().closed_at, Some(Timestamp(taken_at)));
+    // The next people, taken in the same millisecond.
+    late(&mut house, taken_at, soup(T1, S2, 2));
+    assert_eq!(house.state.sittings[&S2].units.len(), 1);
+}
+
+#[test]
+fn a_payment_and_a_new_sitting_keep_when_they_were_taken() {
+    let mut house = House::new();
+    let taken_at = house.now;
+    house.now += 60_000;
+    late(&mut house, taken_at, soup(T1, S1, 1));
+    assert_eq!(house.sitting().opened_at, Timestamp(taken_at));
+    house.taken_at = Some(taken_at);
+    pay_all(&mut house);
+    let paid_at: Vec<_> = house.sitting().payments.values().map(|p| p.at).collect();
+    assert_eq!(paid_at, [Timestamp(taken_at)]);
+}
+
+#[test]
+fn a_close_is_never_before_the_last_thing_of_the_sitting_nor_after_now() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    house.now += 1_000;
+    let paid = house.now;
+    pay_all(&mut house);
+    house.now += 1_000;
+    late(
+        &mut house,
+        paid - 500,
+        Command::CloseSitting { sitting: S1 },
+    );
+    assert_eq!(house.sitting().closed_at, Some(Timestamp(paid)));
+
+    house.ok(Command::ReopenSitting { sitting: S1 });
+    let now = house.now;
+    late(
+        &mut house,
+        now + 60_000,
+        Command::CloseSitting { sitting: S1 },
+    );
+    assert_eq!(house.sitting().closed_at, Some(Timestamp(now)));
+}
+
+#[test]
+fn a_move_that_arrives_late_frees_the_table_when_it_was_taken() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    house.now += 60_000;
+    let taken_at = house.now - 30_000;
+    late(&mut house, taken_at, relocate(T2));
+    late(&mut house, taken_at, soup(T1, S2, 2));
+    assert_eq!(house.state.sittings[&S2].units.len(), 1);
+}
+
+#[test]
+fn a_late_move_never_takes_the_mark_of_a_table_back() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    house.now += 1_000;
+    let before = house.now;
+    house.now += 1_000;
+    house.ok(soup(T2, S2, 2));
+    house.close(S2);
+    let freed = house.now;
+    house.now += 1_000;
+    late(&mut house, before, relocate(T2));
+    house.now += 1_000;
+    late(
+        &mut house,
+        before,
+        Command::MoveSitting {
+            sitting: S1,
+            table: T1,
+        },
+    );
+    assert_eq!(house.state.freed_at[&T2], Timestamp(freed));
 }
 
 #[test]

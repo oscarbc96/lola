@@ -2,6 +2,7 @@
 
 mod backoff;
 mod chaos;
+mod clock;
 mod moving;
 mod order;
 mod sections;

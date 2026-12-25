@@ -35,7 +35,9 @@ import io.github.oscarbc96.lola.pairing.PairViewModel
 import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
 import io.github.oscarbc96.lola.theme.LolaTheme
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,7 +93,10 @@ private fun StartScreen(content: @Composable () -> Unit) {
 /** Shown while the core opens. */
 @Composable
 internal fun Loading() {
-    val words = remember { startText("app-loading") }
+    // The words load the native library: the sign turns meanwhile, off the main thread.
+    val words by produceState<String?>(null) {
+        value = withContext(Dispatchers.IO) { startText("app-loading") }
+    }
     CircularProgressIndicator(
         Modifier.testTag("loading").semantics { words?.let { contentDescription = it } },
     )

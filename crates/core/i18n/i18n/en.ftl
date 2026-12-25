@@ -36,7 +36,7 @@ time-days-ago =
 # unused-ok: banner-kitchen banner-bar banner-refused tables-title table-title zone-inside
 # unused-ok: zone-terrace zone-bar zone-free section-now course-first
 # unused-ok: course-starters course-mains course-extra course-desserts table-empty
-# unused-ok: order-unsent back undo start-failed
+# unused-ok: order-unsent back undo app-loading start-failed
 # unused-ok: pair-address pair-code
 # unused-ok: pair-bad-code pair-wrong-server pair-unreachable pair-refused pair-failed
 # unused-ok: error-offline error-unsupported-version error-bad-frame
@@ -79,7 +79,7 @@ time-days-ago =
 # unused-ok: pending-preparing pending-serve pending-part
 # unused-ok: pending-served pending-bill pending-charge
 # unused-ok: pending-unserved pending-unpriced pending-offline
-# unused-ok: pending-undo bar-order bar-send sold-out sold-out-add
+# unused-ok: pending-undo bar-order bar-send sold-out sold-out-add sold-out-button
 # unused-ok: sold-out-title sold-out-ask sold-out-stops
 # unused-ok: sold-out-still sold-out-now sold-out-some
 # unused-ok: sold-out-how-many sold-out-save sold-out-none

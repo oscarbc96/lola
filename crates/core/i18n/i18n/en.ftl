@@ -365,6 +365,7 @@ ready-title = Ready to serve
 ready-line = { $name }, table { $table }
 # unused-ok: update-notice update-install update-downloading update-failed
 # unused-ok: update-storage update-permission update-permission-open update-later
+# unused-ok: goes-kitchen goes-bar note-label note-example special-example special-price-example
 update-notice = A new version is available
 update-install = Update
 update-downloading = Downloading…

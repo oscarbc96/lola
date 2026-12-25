@@ -3,7 +3,7 @@
 use std::sync::atomic::Ordering::SeqCst;
 
 use client::{Action, views};
-use domain::{Release, Role, Station};
+use domain::{Release, Role, SittingId, Split, Station};
 
 use crate::support::{ANNA, BEER, BERTA, House, Phone, STEAK, T1, eventually, now, units_at};
 
@@ -25,12 +25,20 @@ fn corrected(phone: &Phone) {
     });
 }
 
+/// Everything, as the phone shows it now.
+fn pay(phone: &Phone, sitting: SittingId) -> Action {
+    let split = Split::Equal { parts: 1 };
+    phone.look(|look| Action::Pay {
+        sitting,
+        amount: views::quote(look, sitting, &split).unwrap(),
+        due: views::bill(look, sitting).due,
+        split,
+    })
+}
+
 fn close_at_bar(bar: &Phone, waiter: &Phone) {
     let sitting = waiter.look(|look| look.state.occupied[&T1]);
-    bar.ok(Action::Pay {
-        sitting,
-        split: domain::Split::Equal { parts: 1 },
-    });
+    bar.ok(pay(bar, sitting));
     bar.ok(Action::Charge { sitting });
     bar.idle();
 }
@@ -104,10 +112,7 @@ fn closing_and_ordering_on_one_phone_is_never_refused() {
         let sent = waiter.order(T1, &[BEER]);
         let sitting = sent[0].sitting;
         waiter.idle();
-        waiter.ok(Action::Pay {
-            sitting,
-            split: domain::Split::Equal { parts: 1 },
-        });
+        waiter.ok(pay(&waiter, sitting));
         waiter.ok(Action::Charge { sitting });
         waiter.idle();
         eventually("closed", || {

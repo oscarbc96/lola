@@ -11,8 +11,8 @@ use std::{
 
 use client::{ActResult, Action, Client, LinkState, Options, views};
 use domain::{
-    Article, ArticleId, Cents, Command, Release, Role, Staff, StaffId, Station, Table, TableId,
-    TableKind,
+    Article, ArticleId, Cents, Command, Course, Release, Role, Staff, StaffId, Station, Table,
+    TableId, TableKind,
 };
 use protocol::{PairingCode, Secret};
 use uuid::Uuid;
@@ -111,7 +111,7 @@ fn send(waiter: &Client, at: u128, round: usize) {
         waiter,
         Action::SendDraft {
             table: table(at),
-            release: Release::First,
+            release: Release::All,
         },
     );
 }
@@ -152,7 +152,7 @@ fn a_full_service_stays_fast() {
                 position: u32::try_from(n).unwrap(),
                 price: Cents(500),
                 station: Station::Kitchen,
-                course: None,
+                course: Some(Course::Starters),
                 variations: Vec::new(),
                 components: Vec::new(),
                 reviewed: true,

@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use fluent_bundle::concurrent::FluentBundle;
-use fluent_bundle::{FluentArgs, FluentResource};
+use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
 use unic_langid::LanguageIdentifier;
 
 use crate::catalog::{Catalog, CatalogError};
@@ -27,6 +27,20 @@ struct Entry {
     bundle: OnceLock<Option<Bundle>>,
 }
 
+/// `ELIDES($name)`: "yes" when the name starts with a vowel or an h, so that
+/// Catalan writes "d'" before it instead of "de".
+fn elides<'a>(args: &[FluentValue<'a>], _: &FluentArgs) -> FluentValue<'a> {
+    let first = match args.first() {
+        Some(FluentValue::String(name)) => name.chars().flat_map(char::to_lowercase).next(),
+        _ => None,
+    };
+    if first.is_some_and(|c| "aàeèéiíïoòóuúüh".contains(c)) {
+        "yes".into()
+    } else {
+        "no".into()
+    }
+}
+
 impl Entry {
     fn parse(&self) -> Result<Bundle, CatalogError> {
         let parse_err = |message: String| CatalogError::Parse {
@@ -41,6 +55,9 @@ impl Entry {
         // Registers NUMBER(); without it every NUMBER() placeable fails.
         bundle
             .add_builtins()
+            .map_err(|e| parse_err(format!("{e:?}")))?;
+        bundle
+            .add_function("ELIDES", elides)
             .map_err(|e| parse_err(format!("{e:?}")))?;
         bundle.set_formatter(Some(crate::format::fluent_number));
         if self.pseudo {

@@ -149,7 +149,11 @@ station-cancelled-banner = Plat anul·lat
 station-seen-cancelled = Vist, anul·lat
 bar-no-table = Falta la taula de la barra. L'ha d'afegir l'administració.
 station-contains = Conté { $names }
-station-traces = Traces de { $names }
+station-traces =
+    { ELIDES($names) ->
+        [yes] Traces d'{ $names }
+       *[no] Traces de { $names }
+    }
 station-unreviewed = Al·lèrgens sense revisar
 station-removed = Sense { $name }
 station-moved =
@@ -290,7 +294,11 @@ refused-offline = Cal connexió amb el servidor. Torna-ho a provar quan torni el
 refused-queue = Encara hi ha coses per enviar. Espera que surtin.
 refused-other = Ara no es pot fer.
 shift-channel = Torn en marxa
-shift-on = Torn de { $name }
+shift-on =
+    { ELIDES($name) ->
+        [yes] Torn d'{ $name }
+       *[no] Torn de { $name }
+    }
 ready-title = Per portar
 ready-line = { $name }, taula { $table }
 update-notice = Hi ha una versió nova

@@ -174,7 +174,7 @@ private fun Dish(
                         },
                     )
                 },
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().testTag("menu-allergens-$name"),
                 enabled = !saver.busy,
             )
         }

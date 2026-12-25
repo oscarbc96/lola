@@ -779,3 +779,52 @@ fn a_refused_allergy_change_stays_in_sight_and_says_so() {
 fn a_refused_allergy_change_survives_the_refusal_of_the_order_before_it() {
     kept_and_told(&refused_change(true));
 }
+
+#[test]
+fn administration_sees_what_components_and_additions_hold() {
+    let house = House::new();
+    let admin = house.admin();
+    let levels = |held: &[Allergen]| -> BTreeMap<Allergen, Presence> {
+        held.iter().map(|&a| (a, Presence::Contains)).collect()
+    };
+    let cases = [
+        (21, true, levels(&[Allergen::Milk]), levels(&[])),
+        (
+            22,
+            true,
+            levels(&[Allergen::Milk]),
+            levels(&[Allergen::Gluten]),
+        ),
+        (23, true, levels(&[]), levels(&[])),
+        (24, false, levels(&[Allergen::Milk]), levels(&[])),
+    ];
+    let id = |n: u128| ArticleId(Uuid::from_u128(n));
+    for (n, reviewed, component, added_allergens) in cases {
+        admin.ok(Action::Admin(Command::UpsertArticle(Article {
+            id: id(n),
+            name: format!("Dish {n}"),
+            category: "Snacks".to_owned(),
+            position: 0,
+            price: Cents(350),
+            station: Station::Kitchen,
+            course: Some(Course::Starters),
+            variations: Vec::new(),
+            components: vec![Component {
+                id: ONION,
+                name: "Cheese".to_owned(),
+                allergens: component,
+            }],
+            reviewed,
+            added_allergens,
+        })));
+    }
+    admin.idle();
+    let seen = admin.look(views::admin_allergens);
+    assert_eq!(seen.get(&id(21)), Some(&levels(&[Allergen::Milk])));
+    assert_eq!(
+        seen.get(&id(22)),
+        Some(&levels(&[Allergen::Gluten, Allergen::Milk]))
+    );
+    assert_eq!(seen.get(&id(23)), Some(&levels(&[])));
+    assert_eq!(seen.get(&id(24)), None);
+}

@@ -3,8 +3,10 @@ package io.github.oscarbc96.lola
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -21,6 +23,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
+import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.LolaCore
 import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.core.TableKind
@@ -113,6 +116,7 @@ class AdminHouseTest {
         compose.tap("menu-pick-$MAIN_DISH")
         type("menu-supplement-$MAIN_DISH", "3")
         compose.screenshot("18-menu")
+        dishAllergens(bar)
         compose.tap("admin-nav-TABLES")
         compose.waitForTag("dialog-confirm")
         compose.tap("dialog-cancel")
@@ -123,6 +127,34 @@ class AdminHouseTest {
         // The dishes of the house carry none.
         assertEquals(listOf(300L), bar.adminMenus().single().dishes.map { it.supplement }.filter { it > 0 })
         compose.screenshot("20-menu-active")
+    }
+
+    /** The row of a dish says what its components hold and what was added by hand. */
+    private fun dishAllergens(bar: LolaCore) {
+        val button = "menu-allergens-$MAIN_DISH"
+        fun says(words: String) = compose.waitUntil(60_000) {
+            val row = hasTestTag(button) and isEnabled() and hasText("Al·lèrgens: $words")
+            compose.onAllNodes(row).fetchSemanticsNodes().isNotEmpty()
+        }
+        fun added() = bar.adminArticles().first { it.name == MAIN_DISH }.addedAllergens.map { it.allergen }
+        compose.onNodeWithTag(button).performScrollTo()
+        compose.screenshot("18-menu-dish")
+        compose.onNodeWithTag(button).assertTextEquals("Al·lèrgens: Gluten, Llet")
+        compose.onNodeWithTag("menu-allergens-Llenties").assertTextEquals("Al·lèrgens: No en té cap")
+        // Nothing added by hand, and still the grid does not offer "none".
+        compose.tap(button)
+        compose.onNodeWithTag("allergen-done").assertTextEquals("Fet")
+        compose.tap("allergen-EGGS")
+        compose.tap("allergen-done")
+        compose.waitUntil(60_000) { added() == listOf(Allergen.EGGS) }
+        says("Gluten, Llet, Ous")
+        // Back as it was, for the tests that follow.
+        compose.tap(button)
+        compose.tap("allergen-EGGS")
+        compose.tap("allergen-EGGS")
+        compose.tap("allergen-done")
+        compose.waitUntil(60_000) { added().isEmpty() }
+        says("Gluten, Llet")
     }
 
     private fun tables(bar: LolaCore) {
@@ -165,6 +197,7 @@ class AdminHouseTest {
         compose.tap("admin-wifi")
         type("wifi-name", "Demo")
         type("wifi-password", "invented")
+        compose.onAllNodes(hasText("Es detecta sol. No cal internet.")).assertCountEquals(1)
         compose.screenshot("28-wifi")
         compose.tap("back")
         compose.waitForTag("dialog-confirm")

@@ -28,6 +28,15 @@ class AdminFormsTest {
     }
 
     @Test
+    fun aNewTableIsNamedLikeThoseOfItsZone() {
+        val numbered = listOf(
+            Table("a", "16", TableKind.TERRACE, 16u),
+            Table("b", "35", TableKind.TERRACE, 35u),
+        )
+        assertEquals("36", newTable(numbered, TableKind.TERRACE, "n", "Bar").name)
+    }
+
+    @Test
     fun theLastTableOfAZoneLeavesFirst() {
         assertEquals("b", lastTable(tables, TableKind.INSIDE)?.id)
         assertNull(lastTable(tables, TableKind.BAR))

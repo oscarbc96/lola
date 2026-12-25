@@ -6,9 +6,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use lola_ffi::{
-    ActResult, Action, Allergen, CoreListener, ErrorCode, LinkState, LolaCore, PairingError,
-    PairingOffer, Refusal, Release, RequestError, Role, SendState, Staff, Station, Table,
-    TableKind, TileStatus, Topic,
+    ActResult, Action, Allergen, AllergenLevel, Component, CoreListener, ErrorCode, LinkState,
+    LolaCore, PairingError, PairingOffer, Presence, Refusal, Release, RequestError, Role,
+    SendState, Staff, Station, Table, TableKind, TileStatus, Topic, merged_allergens,
 };
 use server::{Clocks, Config, Server, link_admin};
 use tokio::sync::oneshot;
@@ -547,6 +547,43 @@ fn catalan_elides_de_before_a_name_that_starts_with_a_vowel_or_h() {
     assert_eq!(shift("Àngels"), "Torn d'Àngels");
     assert_eq!(shift("Hèctor"), "Torn d'Hèctor");
     assert_eq!(shift("Berta"), "Torn de Berta");
+}
+
+#[test]
+fn what_is_added_by_hand_joins_what_the_components_hold() {
+    let level = |allergen, presence| AllergenLevel { allergen, presence };
+    let milk = level(Allergen::Milk, Presence::Contains);
+    let cheese = Component {
+        id: String::new(),
+        name: "Cheese".into(),
+        allergens: vec![milk.clone()],
+    };
+    assert_eq!(
+        merged_allergens(Vec::new(), vec![cheese.clone()]),
+        std::slice::from_ref(&milk)
+    );
+    let gluten = level(Allergen::Gluten, Presence::Traces);
+    let traces = level(Allergen::Milk, Presence::Traces);
+    assert_eq!(
+        merged_allergens(vec![traces, gluten.clone()], vec![cheese]),
+        [gluten, milk]
+    );
+    assert_eq!(merged_allergens(Vec::new(), Vec::new()), []);
+}
+
+#[test]
+fn the_wifi_of_the_venue_says_that_it_is_found_alone() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let core = open(&dir);
+    for (locale, said) in [
+        ("ca", "Es detecta sol. No cal internet."),
+        ("es", "Se detecta solo. No hace falta internet."),
+        ("en", "It is found on its own. No internet needed."),
+    ] {
+        core.set_locale(locale.into());
+        let shown = core.localize("admin-wifi-detected".into(), Default::default());
+        assert_eq!(shown, said);
+    }
 }
 
 #[test]

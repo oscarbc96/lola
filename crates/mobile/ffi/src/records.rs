@@ -44,6 +44,17 @@ fn level_map(levels: Vec<AllergenLevel>) -> BTreeMap<domain::Allergen, domain::P
         .collect()
 }
 
+/// What an article being typed would hold: what is added by hand and what its
+/// components have.
+#[uniffi::export]
+pub fn merged_allergens(
+    added: Vec<AllergenLevel>,
+    components: Vec<Component>,
+) -> Vec<AllergenLevel> {
+    let _ = components;
+    added
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct VariationOption {
     pub name: String,

@@ -19,7 +19,9 @@ use domain::{
 
 use crate::{Draft, LinkState, Pending, Problem, Queue, Session, Why};
 
-pub use admin::{admin_articles, admin_devices, admin_menus, admin_staff, admin_tables};
+pub use admin::{
+    admin_allergens, admin_articles, admin_devices, admin_menus, admin_staff, admin_tables,
+};
 pub use kitchen::{
     AlertKind, PendingState, PendingTable, PendingView, ServeItem, ServeView, SoldOutItem,
     SoldOutView, StationAlert, StationItem, StationLine, StationTicket, StationView, pending,

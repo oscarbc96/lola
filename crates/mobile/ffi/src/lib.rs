@@ -21,7 +21,7 @@ pub use actions::*;
 pub use linking::{KeyVault, LinkedServer, ScannedCode, VaultError};
 pub use records::{
     AllergenLevel, Article, Component, DailyMenu, Device, MenuDish, Staff, Table, Variation,
-    VariationOption,
+    VariationOption, merged_allergens,
 };
 pub use session::{BackupView, PairingOffer, RequestError, RequestFailure, SessionView};
 pub use station_records::*;

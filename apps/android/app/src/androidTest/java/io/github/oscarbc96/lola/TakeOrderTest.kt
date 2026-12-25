@@ -1,7 +1,10 @@
 package io.github.oscarbc96.lola
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -63,6 +66,10 @@ class TakeOrderTest {
         compose.screenshot("Opcio1")
         compose.tap("option-Al punt", scroll = true)
         compose.tap("component-Ceba", scroll = true)
+        // Taking a part out says so, and does not look like adding an extra.
+        compose.onNodeWithTag("component-Ceba").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Sense Ceba"),
+        )
         compose.screenshot("Variacions")
         compose.tap("sheet-add")
         compose.tap("review")
@@ -285,6 +292,12 @@ class TakeOrderTest {
         compose.await(hasTestTag("menu-sum") and hasText("12,00", substring = true))
         compose.onNodeWithTag("menu-sum").assertIsDisplayed()
         compose.onNodeWithTag("menu-notes").assertIsDisplayed()
+        // There is nobody after the only person.
+        compose.onNodeWithTag("menu-next").assertDoesNotExist()
+        compose.tap("diner-add")
+        // A person with no dishes has nothing to pay yet.
+        compose.onNodeWithTag("menu-sum").assertTextEquals("Tria els plats")
+        compose.tap("diner-1")
         compose.onNodeWithTag("menu-next").assertIsDisplayed()
     }
 

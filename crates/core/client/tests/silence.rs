@@ -11,8 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use client::{Connection, LinkState, TimedTls, Transport};
 use client::{Action, views};
+use client::{Connection, LinkState, TimedTls, Transport};
 use domain::Role;
 use protocol::{ClientMessage, PROTOCOL_VERSION, PairingCode, Secret, ServerMessage};
 
@@ -156,7 +156,11 @@ fn a_silent_link_is_dropped_and_tried_again() {
     proxy.silence();
     let before = waiter.gate.connects();
     eventually("offline", || waiter.link() != LinkState::Online);
-    assert!(start.elapsed() < LIMITS.silence * 3, "{:?}", start.elapsed());
+    assert!(
+        start.elapsed() < LIMITS.silence * 3,
+        "{:?}",
+        start.elapsed()
+    );
     eventually("another try", || waiter.gate.connects() > before);
 
     proxy.speak();

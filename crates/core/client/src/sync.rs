@@ -127,11 +127,15 @@ impl Transport for TimedTls {
         fingerprint: &str,
     ) -> Result<Box<dyn Connection>, ConnectError> {
         let tcp = dial(server)?;
+        tcp.set_write_timeout(Some(self.send))?;
         let refused = Arc::new(AtomicBool::new(false));
         let tls = tls_client(Some(fingerprint), Arc::clone(&refused))?;
-        let stream = StreamOwned::new(tls, tcp);
+        let stream = StreamOwned::new(tls, Wire::new(tcp));
         match tungstenite::client("wss://lola.local/v1/ws", stream) {
-            Ok((socket, _)) => Ok(Box::new(Socket { socket })),
+            Ok((socket, _)) => Ok(Box::new(Socket {
+                socket,
+                silence: self.silence,
+            })),
             Err(_) if refused.load(Ordering::SeqCst) => Err(ConnectError::WrongServer),
             Err(HandshakeError::Failure(error)) => Err(io::Error::other(error).into()),
             Err(HandshakeError::Interrupted(_)) => Err(io::Error::from(ErrorKind::TimedOut).into()),
@@ -311,8 +315,59 @@ fn sha256(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// The TCP stream of a link. It notes when bytes last came, part of a frame
+/// included, and gives up for good on a write that does not go through.
+struct Wire {
+    tcp: TcpStream,
+    heard: Instant,
+    stuck: bool,
+}
+
+impl Wire {
+    fn new(tcp: TcpStream) -> Self {
+        Self {
+            tcp,
+            heard: Instant::now(),
+            stuck: false,
+        }
+    }
+}
+
+impl Read for Wire {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let read = self.tcp.read(buffer)?;
+        if read > 0 {
+            self.heard = Instant::now();
+        }
+        Ok(read)
+    }
+}
+
+impl Write for Wire {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        // TLS and the WebSocket keep what did not go out and would try again.
+        if self.stuck {
+            return Err(ErrorKind::BrokenPipe.into());
+        }
+        self.tcp.write(buffer).inspect_err(|error| {
+            self.stuck = matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut);
+        })
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.tcp.flush()
+    }
+}
+
 struct Socket {
-    socket: WebSocket<StreamOwned<ClientConnection, TcpStream>>,
+    socket: WebSocket<StreamOwned<ClientConnection, Wire>>,
+    silence: Duration,
+}
+
+impl Socket {
+    fn wire(&self) -> &Wire {
+        &self.socket.get_ref().sock
+    }
 }
 
 impl Connection for Socket {
@@ -320,12 +375,21 @@ impl Connection for Socket {
         let text = serde_json::to_string(message).map_err(io::Error::other)?;
         self.socket
             .send(Message::from(text))
-            .map_err(io::Error::other)
+            .map_err(io::Error::other)?;
+        // TLS hides a failed write until the next one.
+        if self.wire().stuck {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        Ok(())
     }
 
     fn recv(&mut self, wait: Duration) -> io::Result<Option<ServerMessage>> {
         let wait = wait.max(Duration::from_millis(1));
-        self.socket.get_mut().sock.set_read_timeout(Some(wait))?;
+        self.socket
+            .get_mut()
+            .sock
+            .tcp
+            .set_read_timeout(Some(wait))?;
         loop {
             match self.socket.read() {
                 // A frame of a newer server that this app does not know is skipped.
@@ -339,6 +403,11 @@ impl Connection for Socket {
                 Err(tungstenite::Error::Io(error))
                     if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
                 {
+                    // Also a write of its own, as a pong, can end up here.
+                    let wire = self.wire();
+                    if wire.stuck || wire.heard.elapsed() >= self.silence {
+                        return Err(ErrorKind::TimedOut.into());
+                    }
                     return Ok(None);
                 }
                 Err(error) => return Err(io::Error::other(error)),

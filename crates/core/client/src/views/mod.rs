@@ -249,6 +249,8 @@ pub struct ProblemView {
     pub taken_at: Timestamp,
     /// It was an order, and lines of it wait in the draft.
     pub held: bool,
+    /// It was a move, and the people are still at this table.
+    pub stayed_at: Option<TableId>,
 }
 
 pub fn connection(look: &Look) -> ConnectionView {
@@ -276,6 +278,7 @@ pub fn connection(look: &Look) -> ConnectionView {
                 why: problem.why,
                 taken_at: problem.envelope.taken_at,
                 held: held(look, &problem.envelope.command),
+                stayed_at: None,
             })
             .collect(),
         update: look.session.update.clone(),

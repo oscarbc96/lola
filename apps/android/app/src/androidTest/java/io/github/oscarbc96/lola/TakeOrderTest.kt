@@ -160,14 +160,54 @@ class TakeOrderTest {
         compose.screenshot("AlFitxa")
         compose.tap("sheet-close")
 
-        compose.tap("tab-menu", scroll = true)
-        compose.waitForTag("menu-sum")
-        compose.screenshot("AlMenu")
-        compose.tap("tab-Carta", scroll = true)
         compose.tap(article("Amanida verda"))
         compose.tap("review")
         compose.await(hasTestTag("draft-line") and hasText("Falten al·lèrgens", substring = true))
         compose.screenshot("AlRevisar")
+    }
+
+    private fun glutenAt(table: String) {
+        compose.waitForTables()
+        compose.openTable(table)
+        compose.tap("allergies")
+        compose.tap("allergy-GLUTEN", scroll = true)
+        compose.tap("allergy-save")
+        compose.waitForTag("allergy-bar")
+    }
+
+    @Test
+    fun changingTheAllergiesOpensThemFromTheReviewAndTheTable() {
+        glutenAt("11")
+        compose.tap(article("Canya"))
+        compose.tap("review")
+        compose.waitForTag("review-screen")
+        compose.tap("allergy-bar")
+        compose.waitForTag("allergy-sheet")
+        compose.tap("allergy-save")
+        compose.tap("send")
+        compose.waitForTables()
+        compose.openTable("11")
+        compose.waitForTag("table-screen")
+        compose.tap("allergy-bar")
+        compose.waitForTag("allergy-sheet")
+    }
+
+    @Test
+    fun theDailyMenuMarksADishThatClashes() {
+        glutenAt("14")
+        compose.tap("tab-menu", scroll = true)
+        compose.await(hasTestTag("dish-Macarrons") and hasText("Conté al·lèrgia", substring = true))
+        compose.screenshot("AlMenu")
+    }
+
+    @Test
+    fun theSheetOfAnArticleListsItsAllergens() {
+        compose.waitForTables()
+        compose.openTable("17")
+        compose.tap("tab-Carta", scroll = true)
+        compose.tap(article("Hamburguesa"))
+        compose.waitForTag("options")
+        compose.await(hasText("Al·lèrgens: Gluten, Llet"))
     }
 
     @Test
@@ -190,6 +230,9 @@ class TakeOrderTest {
         compose.tap("review")
         compose.awaitCount(hasTestTag("draft-line"), 3)
         compose.screenshot("DosRevisar")
+        // What is picked at starts before the starters, named as the menu names them.
+        compose.await(hasText("Primer de tot"))
+        compose.await(hasText("Primers"))
     }
 
     @Test

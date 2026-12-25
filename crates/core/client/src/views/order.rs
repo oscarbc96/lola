@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use domain::{
     Allergen, ArticleId, Availability, Cents, Clash, Command, Component, Course, MenuCourse,
-    MenuId, MenuPick, PaymentId, SectionId, Sitting, SittingId, Split, StaffId, Station, TableId,
-    Timestamp, UNDO_MARCH_MILLIS, Unit, UnitId, UnitState, Variation, menu_price,
+    MenuId, MenuPick, PaymentId, Presence, SectionId, Sitting, SittingId, Split, StaffId, Station,
+    TableId, Timestamp, UNDO_MARCH_MILLIS, Unit, UnitId, UnitState, Variation, menu_price,
 };
 
 use super::{Look, NoticeView, SendState};
@@ -475,6 +475,8 @@ pub struct ArticleTile {
     pub clash: Clash,
     /// Some option has to be chosen before ordering it.
     pub needs_choice: bool,
+    /// What it has, without removing anything. `None` if nobody checked.
+    pub allergens: Option<Vec<(Allergen, Presence)>>,
     pub variations: Vec<Variation>,
     pub components: Vec<Component>,
 }
@@ -535,6 +537,7 @@ fn article_tile(look: &Look, article: &domain::Article, allergies: &[Allergen]) 
         availability: availability(look, article.id),
         clash: look.clash(Some(article.id), &[], allergies),
         needs_choice: article.variations.iter().any(|v| v.required),
+        allergens: None,
         variations: article.variations.clone(),
         components: article.components.clone(),
     }

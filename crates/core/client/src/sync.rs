@@ -981,7 +981,49 @@ fn answer(inner: &mut Inner, id: CommandId, outcome: CommandOutcome) -> Next {
 
 #[cfg(test)]
 mod tests {
+    use domain::{Command, CommandEnvelope, SittingId, Staff, StaffId, Timestamp};
+    use uuid::Uuid;
+
     use super::*;
+    use crate::{Client, Entry, Options, store::Store};
+
+    /// The copy holds the whole menu: writing it for each event kept the disk
+    /// busy and the taps waiting. What the server took stays in the queue on
+    /// disk until the copy with it is there, so nothing is lost in between.
+    #[test]
+    fn events_do_not_write_the_copy_and_the_queue_waits_for_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let client = Client::open(dir.path(), Options::default()).unwrap();
+        let mut inner = client.shared.lock();
+        let id = CommandId(Uuid::from_u128(1));
+        let envelope = CommandEnvelope {
+            id,
+            device: DeviceId(Uuid::from_u128(2)),
+            staff: None,
+            taken_at: Timestamp(0),
+            command: Command::CloseSitting {
+                sitting: SittingId(Uuid::from_u128(3)),
+            },
+        };
+        let entry = Entry {
+            envelope: envelope.clone(),
+            accepted: None,
+        };
+        inner.store.push(&entry).unwrap();
+        inner.queue.push(envelope);
+        answer(&mut inner, id, CommandOutcome::Accepted { seq: 1 });
+
+        let event = Event::StaffUpserted(Staff {
+            id: StaffId(Uuid::from_u128(4)),
+            name: "Anna".to_owned(),
+        });
+        assert!(apply_events(&mut inner, &[NumberedEvent { seq: 1, event }]));
+        assert_eq!(inner.queue.entries(), []);
+
+        let on_disk = Store::open(dir.path()).unwrap().load().unwrap();
+        assert_eq!(on_disk.seq, None);
+        assert_eq!(on_disk.queue.len(), 1);
+    }
 
     #[test]
     fn fingerprint_is_lowercase_hex() {

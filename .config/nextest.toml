@@ -10,6 +10,11 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 filter = "package(client) & test(=speed::act_returns_without_network)"
 threads-required = "num-test-threads"
 
+# The same: 20 devices at once, against the limits of the spec.
+[[profile.default.overrides]]
+filter = "package(server) & test(=load::a_full_service_stays_fast)"
+threads-required = "num-test-threads"
+
 # CI reports every failing test, not only the first.
 [profile.ci]
 fail-fast = false

@@ -5,7 +5,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
@@ -31,6 +31,8 @@ private const val WAITER = "Zeta demo"
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class AdminHouseTest {
+    // The v2 rule queues effects on the test dispatcher: with the old one a view
+    // that arrives on a worker thread recomposes there, and Android refuses.
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 

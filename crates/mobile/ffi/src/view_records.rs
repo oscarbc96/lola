@@ -509,6 +509,8 @@ impl From<source::ReviewView> for ReviewView {
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct ArticleTile {
     pub id: String,
+    /// The colour of its category.
+    pub colour: u8,
     pub name: String,
     pub price: i64,
     pub station: Station,
@@ -537,6 +539,7 @@ impl From<source::ArticleTile> for ArticleTile {
     fn from(value: source::ArticleTile) -> Self {
         Self {
             id: text(value.id.0),
+            colour: value.colour,
             name: value.name,
             price: value.price.0,
             station: value.station.into(),
@@ -595,12 +598,15 @@ pub struct DailyMenuTile {
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct MenuView {
     pub categories: Vec<MenuCategory>,
+    /// The ones marked as usual.
+    pub usual: Vec<ArticleTile>,
     pub menus: Vec<DailyMenuTile>,
 }
 
 impl From<source::MenuView> for MenuView {
     fn from(value: source::MenuView) -> Self {
         Self {
+            usual: value.usual.into_iter().map(Into::into).collect(),
             categories: value
                 .categories
                 .into_iter()

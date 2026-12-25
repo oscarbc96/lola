@@ -93,6 +93,8 @@ pub struct Article {
     pub components: Vec<Component>,
     pub reviewed: bool,
     pub added_allergens: Vec<AllergenLevel>,
+    /// Shown among the usual ones when taking an order.
+    pub usual: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -191,6 +193,7 @@ impl From<domain::Article> for Article {
             components: value.components.into_iter().map(Into::into).collect(),
             reviewed: value.reviewed,
             added_allergens: levels(&value.added_allergens),
+            usual: value.usual,
         }
     }
 }
@@ -236,6 +239,7 @@ impl TryFrom<Article> for domain::Article {
                 .collect::<Result<_, BadId>>()?,
             reviewed: value.reviewed,
             added_allergens: level_map(value.added_allergens),
+            usual: value.usual,
         })
     }
 }

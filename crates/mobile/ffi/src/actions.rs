@@ -202,6 +202,10 @@ pub enum Action {
     RemoveStaff {
         staff: String,
     },
+    SetCategoryColour {
+        category: String,
+        colour: u8,
+    },
     StartShift {
         staff: String,
         pin: String,
@@ -509,6 +513,9 @@ impl TryFrom<Action> for client::Action {
             Action::RemoveTable { table } => Self::Admin(Command::RemoveTable(id!(TableId, table))),
             Action::UpsertStaff { staff } => Self::Admin(Command::UpsertStaff(staff.try_into()?)),
             Action::RemoveStaff { staff } => Self::Admin(Command::RemoveStaff(id!(StaffId, staff))),
+            Action::SetCategoryColour { category, colour } => {
+                Self::Admin(Command::SetCategoryColour { category, colour })
+            }
             Action::StartShift { staff, pin } => Self::StartShift {
                 staff: id!(StaffId, staff),
                 pin: Secret::new(pin),

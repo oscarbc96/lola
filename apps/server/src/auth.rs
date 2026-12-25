@@ -91,7 +91,8 @@ pub fn allows(role: Role, device: DeviceId, command: &Command, state: &State) ->
         | Command::UpsertTable(_)
         | Command::RemoveTable(_)
         | Command::UpsertStaff(_)
-        | Command::RemoveStaff(_) => role == Role::Admin,
+        | Command::RemoveStaff(_)
+        | Command::SetCategoryColour { .. } => role == Role::Admin,
     }
 }
 

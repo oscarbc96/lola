@@ -7,8 +7,28 @@ use crate::{
     CommandEnvelope, CommandId, Course, DailyMenu, DeviceId, Event, InMenu, LineItem, March,
     NewSection, Notice, NoticeId, NoticeKind, OrderLine, Payment, PaymentId, Rejection, Release,
     SectionId, SeenAllergy, Sitting, SittingId, SkipReason, SkippedLine, Split, State, Station,
-    TableId, TakenOff, Timestamp, Unit, UnitId, UnitState, bill,
+    TableId, TakenOff, Timestamp, Unit, UnitId, UnitState, bill, house::CATEGORY_COLOURS,
+    house::colour_categories,
 };
+
+/// The article, and a colour to keep for every category that has none yet.
+fn upsert_article(state: &State, article: &Article) -> Vec<Event> {
+    let others = state
+        .articles
+        .values()
+        .filter(|other| other.id != article.id);
+    let colours = colour_categories(others.chain([article]), &state.category_colours);
+    let mut events = vec![Event::ArticleUpserted(article.clone())];
+    events.extend(
+        colours
+            .into_iter()
+            .map(|(category, colour)| Event::CategoryColourSet {
+                category: category.to_owned(),
+                colour,
+            }),
+    );
+    events
+}
 
 /// How long a march can be undone.
 pub const UNDO_MARCH_MILLIS: i64 = 5_000;
@@ -103,7 +123,11 @@ pub fn decide(
                 left,
             }])
         }
-        Command::UpsertArticle(article) => Ok(vec![Event::ArticleUpserted(article.clone())]),
+        Command::UpsertArticle(article) => Ok(upsert_article(state, article)),
+        Command::SetCategoryColour { category, colour } => Ok(vec![Event::CategoryColourSet {
+            category: category.clone(),
+            colour: colour % CATEGORY_COLOURS,
+        }]),
         Command::RemoveArticle(article) => Ok(vec![Event::ArticleRemoved(*article)]),
         Command::UpsertDailyMenu(menu) => upsert_menu(menu),
         Command::UpsertTable(table) => Ok(vec![Event::TableUpserted(table.clone())]),

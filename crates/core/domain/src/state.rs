@@ -41,6 +41,13 @@ pub struct State {
     pub merged: BTreeMap<SittingId, SittingId>,
     /// The ones nobody has acknowledged, oldest first.
     pub notices: Vec<Notice>,
+    /// What each daily menu had before its dishes last changed.
+    #[serde(default)]
+    pub replaced_menus: BTreeMap<MenuId, DailyMenu>,
+    /// By the name of the category, one of the
+    /// [`CATEGORY_COLOURS`](crate::CATEGORY_COLOURS).
+    #[serde(default)]
+    pub category_colours: BTreeMap<String, u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -274,7 +281,15 @@ impl State {
                 self.articles.remove(article);
                 self.stock.remove(article);
             }
+            Event::CategoryColourSet { category, colour } => {
+                self.category_colours.insert(category.clone(), *colour);
+            }
             Event::DailyMenuUpserted(menu) => {
+                if let Some(old) = self.menus.get(&menu.id)
+                    && old.dishes != menu.dishes
+                {
+                    self.replaced_menus.insert(menu.id, old.clone());
+                }
                 self.menus.insert(menu.id, menu.clone());
             }
             Event::TableUpserted(table) => {

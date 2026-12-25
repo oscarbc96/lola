@@ -808,6 +808,7 @@ fn topics_of(event: &Event) -> &'static [Topic] {
         Event::ArticleUpserted(_)
         | Event::ArticleRemoved(_)
         | Event::DailyMenuUpserted(_)
+        | Event::CategoryColourSet { .. }
         | Event::StockSet { .. } => &[Topic::Menu, Topic::Admin, Topic::Station],
         Event::TableUpserted(_) | Event::TableRemoved(_) => &[Topic::Tables, Topic::Admin],
         Event::StaffUpserted(_) | Event::StaffRemoved(_) => &[Topic::Admin, Topic::Session],

@@ -122,4 +122,8 @@ pub enum Event {
     TableRemoved(TableId),
     StaffUpserted(Staff),
     StaffRemoved(StaffId),
+    CategoryColourSet {
+        category: String,
+        colour: u8,
+    },
 }

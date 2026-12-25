@@ -43,6 +43,8 @@ pub(super) fn load(conn: &Connection, since: Timestamp) -> Result<State, Error> 
         freed_at: load_map(conn, "freed_at")?,
         merged: load_map(conn, "merged")?,
         notices,
+        replaced_menus: load_map(conn, "replaced_menus")?,
+        category_colours: load_map(conn, "category_colours")?,
     })
 }
 
@@ -76,6 +78,8 @@ pub(super) fn save(tx: &Transaction<'_>, before: &State, after: &State) -> Resul
         freed_at,
         merged,
         notices,
+        replaced_menus,
+        category_colours,
     } = after;
     save_map(tx, "articles", &before.articles, articles)?;
     save_map(tx, "daily_menus", &before.menus, menus)?;
@@ -86,6 +90,13 @@ pub(super) fn save(tx: &Transaction<'_>, before: &State, after: &State) -> Resul
     save_map(tx, "occupied", &before.occupied, occupied)?;
     save_map(tx, "freed_at", &before.freed_at, freed_at)?;
     save_map(tx, "merged", &before.merged, merged)?;
+    save_map(tx, "replaced_menus", &before.replaced_menus, replaced_menus)?;
+    save_map(
+        tx,
+        "category_colours",
+        &before.category_colours,
+        category_colours,
+    )?;
     save_notices(tx, &before.notices, notices)
 }
 

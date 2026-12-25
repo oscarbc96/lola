@@ -87,6 +87,9 @@ pub struct Article {
     pub reviewed: bool,
     /// Added by hand, whatever the components say.
     pub added_allergens: BTreeMap<Allergen, Presence>,
+    /// Shown among the usual ones when taking an order.
+    #[serde(default)]
+    pub usual: bool,
 }
 
 impl Article {

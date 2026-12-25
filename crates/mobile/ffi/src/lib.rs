@@ -573,6 +573,26 @@ impl LolaCore {
         list.into_iter().map(Into::into).collect()
     }
 
+    /// What each daily menu had before its dishes last changed.
+    pub fn admin_replaced_menus(&self) -> Vec<DailyMenu> {
+        let list = self.client.look(views::admin_replaced_menus);
+        list.into_iter().map(Into::into).collect()
+    }
+
+    /// The colour of every category.
+    pub fn admin_category_colours(&self) -> HashMap<String, u8> {
+        let colours = self.client.look(views::admin_category_colours);
+        colours.into_iter().collect()
+    }
+
+    /// The next table of a zone, with a number nobody has. `bar` is the name of
+    /// the counter.
+    pub fn new_table(&self, kind: TableKind, bar: String) -> Table {
+        let tables = self.client.look(views::admin_tables);
+        let id = domain::TableId(client::new_id());
+        domain::new_table(&tables, kind.into(), id, &bar).into()
+    }
+
     pub fn admin_staff(&self) -> Vec<Staff> {
         let list = self.client.look(views::admin_staff);
         list.into_iter().map(Into::into).collect()

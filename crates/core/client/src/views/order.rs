@@ -665,6 +665,8 @@ fn goes_out(look: &Look, table: TableId) -> BTreeSet<Option<Course>> {
 pub struct MenuView {
     /// In alphabetical order, articles in their place.
     pub categories: Vec<MenuCategory>,
+    /// The ones marked as usual, in the order of the categories.
+    pub usual: Vec<ArticleTile>,
     pub menus: Vec<DailyMenuTile>,
 }
 
@@ -677,6 +679,8 @@ pub struct MenuCategory {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArticleTile {
     pub id: ArticleId,
+    /// The colour of its category.
+    pub colour: u8,
     pub name: String,
     pub price: Cents,
     pub station: Station,
@@ -741,8 +745,14 @@ fn categories<'a>(look: &Look<'a>) -> Vec<(&'a str, Vec<&'a domain::Article>)> {
     categories
 }
 
-fn article_tile(look: &Look, article: &domain::Article, allergies: &[Allergen]) -> ArticleTile {
+fn article_tile(
+    look: &Look,
+    colours: &BTreeMap<&str, u8>,
+    article: &domain::Article,
+    allergies: &[Allergen],
+) -> ArticleTile {
     ArticleTile {
+        colour: colours.get(article.category.as_str()).copied().unwrap_or(0),
         id: article.id,
         name: article.name.clone(),
         price: article.price,
@@ -771,6 +781,7 @@ pub fn search(look: &Look, table: TableId, query: &str) -> Vec<ArticleTile> {
     let empty = Draft::default();
     let allergies = draft_allergies(look, table, look.drafts.get(&table).unwrap_or(&empty));
     let word = format!(" {query}");
+    let colours = category_colours(look);
     categories(look)
         .into_iter()
         .flat_map(|(_, articles)| articles)
@@ -778,7 +789,7 @@ pub fn search(look: &Look, table: TableId, query: &str) -> Vec<ArticleTile> {
             let name = fold(&article.name);
             name.starts_with(&query) || name.contains(&word)
         })
-        .map(|article| article_tile(look, article, &allergies))
+        .map(|article| article_tile(look, &colours, article, &allergies))
         .collect()
 }
 
@@ -800,17 +811,33 @@ fn fold(text: &str) -> String {
         .collect()
 }
 
+/// The colour of every category, also of the ones from before colours were
+/// kept.
+pub fn category_colours<'a>(look: &Look<'a>) -> BTreeMap<&'a str, u8> {
+    let kept = &look.state.category_colours;
+    let new = domain::colour_categories(look.state.articles.values(), kept);
+    let kept = kept.iter().map(|(name, &colour)| (name.as_str(), colour));
+    kept.chain(new).collect()
+}
+
 /// The menu for a table, with what clashes with its allergies.
 pub fn menu(look: &Look, table: TableId) -> MenuView {
     let empty = Draft::default();
     let allergies = draft_allergies(look, table, look.drafts.get(&table).unwrap_or(&empty));
+    let colours = category_colours(look);
+    let usual = categories(look)
+        .into_iter()
+        .flat_map(|(_, articles)| articles)
+        .filter(|article| article.usual)
+        .map(|article| article_tile(look, &colours, article, &allergies))
+        .collect();
     let categories = categories(look)
         .into_iter()
         .map(|(name, articles)| MenuCategory {
             name: name.to_owned(),
             articles: articles
                 .into_iter()
-                .map(|article| article_tile(look, article, &allergies))
+                .map(|article| article_tile(look, &colours, article, &allergies))
                 .collect(),
         })
         .collect();
@@ -843,7 +870,11 @@ pub fn menu(look: &Look, table: TableId) -> MenuView {
                 .collect(),
         })
         .collect();
-    MenuView { categories, menus }
+    MenuView {
+        categories,
+        usual,
+        menus,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

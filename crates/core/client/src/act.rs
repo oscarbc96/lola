@@ -379,7 +379,8 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
             | Command::UpsertTable(_)
             | Command::RemoveTable(_)
             | Command::UpsertStaff(_)
-            | Command::RemoveStaff(_) => online_queue(inner, command, now),
+            | Command::RemoveStaff(_)
+            | Command::SetCategoryColour { .. } => online_queue(inner, command, now),
             _ => refused(Refusal::NotAllowed),
         },
         Action::StartShift { staff, pin } => {

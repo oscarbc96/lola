@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use domain::{
-    Allergen, AllergenInfo, Article, Audience, Clash, Command, Component, ComponentId, NoticeKind,
-    Presence, Release, Station, allergens, clash,
+    Allergen, AllergenInfo, AllergyNote, Article, Audience, Clash, Command, CommandId, Component,
+    ComponentId, Event, NoticeKind, Presence, Release, SeenAllergy, Station, allergens, clash,
 };
 use uuid::Uuid;
 
@@ -104,10 +104,44 @@ fn the_worst_clash_with_the_table_counts() {
     );
 }
 
-fn set_allergies(allergies: &[Allergen]) -> Command {
+fn change(added: &[Allergen], removed: &[SeenAllergy]) -> Command {
     Command::SetTableAllergies {
         sitting: S1,
-        allergies: allergies.to_vec(),
+        added: added.to_vec(),
+        removed: removed.to_vec(),
+        note: None,
+    }
+}
+
+fn add(allergies: &[Allergen]) -> Command {
+    change(allergies, &[])
+}
+
+/// What a sheet opened now knows about an allergy.
+fn seen(house: &House, allergen: Allergen) -> SeenAllergy {
+    SeenAllergy {
+        allergen,
+        added_by: house.sitting().allergy_marks.get(&allergen).copied(),
+    }
+}
+
+fn known_allergies(house: &House) -> Vec<Allergen> {
+    house.sitting().allergies.iter().copied().collect()
+}
+
+fn note(text: &str, seen: &str) -> AllergyNote {
+    AllergyNote {
+        text: text.to_owned(),
+        seen: seen.to_owned(),
+    }
+}
+
+fn write(text: &str, seen: &str) -> Command {
+    Command::SetTableAllergies {
+        sitting: S1,
+        added: Vec::new(),
+        removed: Vec::new(),
+        note: Some(note(text, seen)),
     }
 }
 
@@ -120,7 +154,7 @@ fn added(allergies: &[Allergen]) -> NoticeKind {
 #[test]
 fn allergy_set_after_sending_raises_notice() {
     let mut house = House::with(vec![line(1, STEAK, Some(MAINS)), line(2, BEER, None)]);
-    house.ok(set_allergies(&[Allergen::Nuts]));
+    house.ok(add(&[Allergen::Nuts]));
     assert!(house.sitting().allergies.contains(&Allergen::Nuts));
     for station in [Station::Kitchen, Station::Bar] {
         assert_eq!(
@@ -128,9 +162,10 @@ fn allergy_set_after_sending_raises_notice() {
             [added(&[Allergen::Nuts])]
         );
     }
-    // The same again changes nothing, and taking one away warns nobody.
-    assert!(house.ok(set_allergies(&[Allergen::Nuts])).is_empty());
-    house.ok(set_allergies(&[]));
+    // One that is there already warns nobody, nor does taking one away.
+    house.ok(add(&[Allergen::Nuts]));
+    let nuts = seen(&house, Allergen::Nuts);
+    house.ok(change(&[], &[nuts]));
     assert!(house.sitting().allergies.is_empty());
     assert_eq!(house.state.notices.len(), 2);
 }
@@ -146,7 +181,7 @@ fn only_stations_with_something_left_are_warned() {
     house.serve(2).expect("the beer is served");
     house.cancel(1);
     house.cancel(3);
-    house.ok(set_allergies(&[Allergen::Nuts]));
+    house.ok(add(&[Allergen::Nuts]));
     for station in [Station::Kitchen, Station::Bar] {
         assert!(
             !house
@@ -170,4 +205,169 @@ fn an_allergy_sent_with_a_later_order_warns_about_the_earlier_units() {
     );
     // The beer came with the allergy.
     assert!(house.notices(Audience::Station(Station::Bar)).is_empty());
+}
+
+#[test]
+fn a_change_only_touches_what_it_names() {
+    use Allergen::{Eggs, Milk, Nuts};
+    let mut house = House::with(vec![line(1, STEAK, Some(MAINS))]);
+    house.ok(add(&[Milk, Nuts]));
+    let milk = seen(&house, Milk);
+    house.ok(add(&[Eggs]));
+    house.ok(change(&[], &[milk]));
+    assert_eq!(known_allergies(&house), [Eggs, Nuts]);
+}
+
+#[test]
+fn an_allergy_told_again_survives_a_removal_that_did_not_know() {
+    use Allergen::Milk;
+    let mut house = House::with(vec![line(1, STEAK, Some(MAINS))]);
+    house.ok(add(&[Milk]));
+    let old = seen(&house, Milk);
+    // Whichever arrives first, the allergy stays.
+    house.ok(add(&[Milk]));
+    house.ok(change(&[], &[old]));
+    assert_eq!(known_allergies(&house), [Milk]);
+    let last = seen(&house, Milk);
+    house.ok(change(&[], &[last]));
+    assert!(known_allergies(&house).is_empty());
+    house.ok(add(&[Milk]));
+    assert_eq!(known_allergies(&house), [Milk]);
+    // Nor in one change that says both.
+    let now = seen(&house, Milk);
+    house.ok(change(&[Milk], &[now]));
+    assert_eq!(known_allergies(&house), [Milk]);
+}
+
+#[test]
+fn an_order_that_tells_an_allergy_again_keeps_it_too() {
+    use Allergen::{Milk, Nuts};
+    let mut house = House::with(vec![line(1, STEAK, Some(MAINS))]);
+    house.ok(add(&[Milk, Nuts]));
+    let (milk, nuts) = (seen(&house, Milk), seen(&house, Nuts));
+    let mut command = order(T1, S1, vec![line(2, BEER, None)], Release::First);
+    if let Command::SendOrder {
+        allergies, told, ..
+    } = &mut command
+    {
+        // The nuts only travel with it: nobody told them again.
+        *allergies = vec![Milk, Nuts];
+        *told = vec![Milk];
+    }
+    house.ok(command);
+    house.ok(change(&[], &[milk, nuts]));
+    assert_eq!(known_allergies(&house), [Milk]);
+}
+
+#[test]
+fn the_same_change_twice_gives_the_same_result() {
+    use Allergen::{Eggs, Milk};
+    let mut house = House::with(vec![line(1, STEAK, Some(MAINS))]);
+    house.ok(add(&[Milk]));
+    let milk = seen(&house, Milk);
+    let command = Command::SetTableAllergies {
+        sitting: S1,
+        added: vec![Eggs],
+        removed: vec![milk],
+        note: Some(note("menu 2", "")),
+    };
+    let events = house.ok(command);
+    let after = house.state.clone();
+    for event in events {
+        house.apply(event);
+    }
+    assert_eq!(house.sitting(), after.sitting(S1).unwrap());
+    // The same command again, as after an answer that got lost.
+    let again = domain::CommandEnvelope {
+        id: house.last_command(),
+        device: PHONE,
+        staff: Some(WAITER),
+        taken_at: domain::Timestamp(house.now),
+        command: Command::SetTableAllergies {
+            sitting: S1,
+            added: vec![Eggs],
+            removed: vec![milk],
+            note: Some(note("menu 2", "")),
+        },
+    };
+    let now = domain::Timestamp(house.now);
+    assert_eq!(domain::decide(&after, &again, now), Ok(Vec::new()));
+}
+
+#[test]
+fn a_note_told_after_sending_warns_like_an_allergy() {
+    let mut house = House::with(vec![line(1, STEAK, Some(MAINS)), line(2, BEER, None)]);
+    house.ok(write("menu 2, very serious", ""));
+    assert_eq!(house.sitting().allergy_note, "menu 2, very serious");
+    for station in [Station::Kitchen, Station::Bar] {
+        assert_eq!(
+            house.notices(Audience::Station(station)),
+            [NoticeKind::AllergyNoteChanged {
+                note: "menu 2, very serious".to_owned()
+            }]
+        );
+    }
+    assert!(house.ok(write("menu 2, very serious", "")).is_empty());
+}
+
+#[test]
+fn the_last_note_wins_and_an_empty_one_only_erases_what_it_saw() {
+    let mut house = House::with(vec![line(1, STEAK, Some(MAINS))]);
+    house.ok(write("menu 2", ""));
+    house.ok(write("the child", ""));
+    assert_eq!(house.sitting().allergy_note, "the child");
+    // From phones that saw no note, or the one before.
+    for before in ["", "menu 2"] {
+        assert!(house.ok(write("", before)).is_empty());
+    }
+    house.ok(write("", "the child"));
+    assert_eq!(house.sitting().allergy_note, "");
+}
+
+#[test]
+fn a_note_that_only_travels_with_an_order_fills_an_empty_one() {
+    let mut house = House::new();
+    let with_note = |n, text: &str| {
+        let mut command = order(T1, S1, vec![line(n, BEER, None)], Release::First);
+        if let Command::SendOrder { allergy_note, .. } = &mut command {
+            *allergy_note = Some(note(text, text));
+        }
+        command
+    };
+    house.ok(with_note(1, "menu 2"));
+    assert_eq!(house.sitting().allergy_note, "menu 2");
+    house.ok(write("the child", "menu 2"));
+    house.ok(with_note(2, "menu 2"));
+    assert_eq!(house.sitting().allergy_note, "the child");
+}
+
+#[test]
+fn what_was_stored_before_the_marks_and_the_note_still_loads() {
+    use Allergen::{Milk, Nuts};
+    let mut house = House::with(vec![line(1, STEAK, Some(MAINS))]);
+    let old = format!(
+        r#"{{"AllergiesSet":{{"sitting":"{}","allergies":["Milk","Nuts"]}}}}"#,
+        S1.0
+    );
+    house.apply(serde_json::from_str::<Event>(&old).expect("an old event loads"));
+    assert_eq!(known_allergies(&house), [Milk, Nuts]);
+    let milk = seen(&house, Milk);
+    assert_eq!(milk.added_by, None::<CommandId>);
+    house.ok(change(&[], &[milk]));
+    assert_eq!(known_allergies(&house), [Nuts]);
+
+    let mut stored = serde_json::to_value(house.sitting()).unwrap();
+    for new in ["allergy_marks", "allergy_note"] {
+        stored.as_object_mut().unwrap().remove(new).unwrap();
+    }
+    let sitting: domain::Sitting = serde_json::from_value(stored).expect("an old sitting loads");
+    assert_eq!(sitting.allergy_note, "");
+
+    // A whole list that waited on a phone adds and takes nothing away.
+    let queued = format!(
+        r#"{{"SetTableAllergies":{{"sitting":"{}","allergies":["Milk"]}}}}"#,
+        S1.0
+    );
+    let queued: Command = serde_json::from_str(&queued).expect("an old change loads");
+    assert_eq!(queued, add(&[Milk]));
 }

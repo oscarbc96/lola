@@ -1,12 +1,14 @@
 //! What happened. Events carry every value they change, so applying them needs
 //! no rules.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Allergen, Article, ArticleId, Cents, Course, DailyMenu, DeviceId, March, Notice, NoticeId,
-    Payment, PaymentId, SectionId, SittingId, Staff, StaffId, Table, TableId, TakenOff, Timestamp,
-    Unit, UnitId, UnitState,
+    Allergen, Article, ArticleId, Cents, CommandId, Course, DailyMenu, DeviceId, March, Notice,
+    NoticeId, Payment, PaymentId, SectionId, SittingId, Staff, StaffId, Table, TableId, TakenOff,
+    Timestamp, Unit, UnitId, UnitState,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,6 +36,13 @@ pub enum Event {
     AllergiesSet {
         sitting: SittingId,
         allergies: Vec<Allergen>,
+        /// The last command that told each one. Missing in old events.
+        #[serde(default)]
+        marks: BTreeMap<Allergen, CommandId>,
+    },
+    AllergyNoteSet {
+        sitting: SittingId,
+        note: String,
     },
     SectionAdded {
         sitting: SittingId,

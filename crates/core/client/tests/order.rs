@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use client::{ActResult, Action, Refusal, Why, views};
+use client::{ActResult, Action, Refusal, ShownAllergies, Why, views};
 use domain::{
     Allergen, Article, ArticleId, Cents, Command, Component, ComponentId, Course, DailyMenu,
     MenuCourse, MenuDish, MenuId, Presence, Release, Role, Station, TableId, TableKind, Variation,
@@ -458,17 +458,36 @@ fn sending_a_refused_order_again_from_the_draft_drops_its_problem() {
 
 /// A sheet opened and saved at once: it saw what the screen shows.
 fn allergies(phone: &Phone, table: TableId, list: &[Allergen]) {
-    let seen = phone.look(|look| views::draft(look, table)).allergies;
-    draft_sheet(phone, table, list, &seen);
+    draft_sheet(phone, table, list, &sheet(phone, table));
 }
 
-fn draft_sheet(phone: &Phone, table: TableId, list: &[Allergen], seen: &[Allergen]) {
+/// What a sheet opened now shows.
+fn sheet(phone: &Phone, table: TableId) -> ShownAllergies {
+    phone.look(|look| views::draft(look, table)).shown_allergies
+}
+
+fn draft_sheet(phone: &Phone, table: TableId, list: &[Allergen], seen: &ShownAllergies) {
     done(
         phone,
         Action::DraftAllergies {
             table,
             allergies: list.to_vec(),
-            seen: seen.to_vec(),
+            note: seen.note.clone(),
+            seen: seen.clone(),
+        },
+    );
+}
+
+/// Saves the sheet of an occupied table 1.
+fn save(phone: &Phone, list: &[Allergen], note: &str, seen: &ShownAllergies) {
+    let sitting = phone.look(|look| views::table(look, T1)).unwrap().sitting;
+    done(
+        phone,
+        Action::SetTableAllergies {
+            sitting: sitting.unwrap(),
+            allergies: list.to_vec(),
+            note: note.to_owned(),
+            seen: seen.clone(),
         },
     );
 }
@@ -515,21 +534,8 @@ fn an_allergy_saved_on_an_occupied_table_shows_and_can_be_taken_back() {
     opened_by_another(&admin, &first, &[]);
     assert_eq!(shown(&first), all(&[Gluten]));
 
-    let sitting = first
-        .look(|look| views::table(look, T1))
-        .unwrap()
-        .sitting
-        .unwrap();
     let save = |list: &[Allergen]| {
-        let seen = shown(&first)[0].clone();
-        done(
-            &first,
-            Action::SetTableAllergies {
-                sitting,
-                allergies: list.to_vec(),
-                seen,
-            },
-        );
+        save(&first, list, "", &sheet(&first, T1));
         first.idle();
     };
     save(&[Gluten, Milk]);
@@ -602,12 +608,12 @@ fn a_refused_order_keeps_its_allergies_over_a_later_none() {
     );
 
     // A sheet opened before they came back does not take them away.
-    draft_sheet(&bar, T2, &[], &[]);
+    draft_sheet(&bar, T2, &[], &ShownAllergies::default());
     assert_eq!(
         bar.look(|look| views::draft(look, T2)).allergies,
         [Allergen::Gluten]
     );
-    draft_sheet(&bar, T2, &[], &[Allergen::Gluten]);
+    draft_sheet(&bar, T2, &[], &sheet(&bar, T2));
     assert!(bar.look(|look| views::draft(look, T2)).allergies.is_empty());
 }
 
@@ -659,20 +665,8 @@ fn saving_a_sheet_never_removes_an_allergy_that_came_after_it_opened() {
     let house = House::new();
     let (admin, first) = restaurant_and_admin(&house);
     let second = opened_by_another(&admin, &first, &[]);
-    let sitting = first
-        .look(|look| views::table(look, T1))
-        .unwrap()
-        .sitting
-        .unwrap();
-    let save = |phone: &Phone, list: &[Allergen], seen: &[Allergen]| {
-        done(
-            phone,
-            Action::SetTableAllergies {
-                sitting,
-                allergies: list.to_vec(),
-                seen: seen.to_vec(),
-            },
-        );
+    let save = |phone: &Phone, list: &[Allergen], seen: &ShownAllergies| {
+        save(phone, list, "", seen);
         phone.idle();
     };
     let arrives = |phone: &Phone, list: &[Allergen]| {
@@ -682,18 +676,130 @@ fn saving_a_sheet_never_removes_an_allergy_that_came_after_it_opened() {
     };
 
     // Opened with nothing on the table.
-    save(&second, &[Milk], &[]);
+    let nothing = ShownAllergies::default();
+    save(&second, &[Milk], &nothing);
     arrives(&first, &[Milk]);
-    save(&first, &[Gluten], &[]);
+    save(&first, &[Gluten], &nothing);
     assert_eq!(shown(&first), all(&[Gluten, Milk]));
 
     // "No allergy" on a sheet that did not see the last one.
     arrives(&second, &[Gluten, Milk]);
-    save(&second, &[Gluten, Eggs, Milk], &[Gluten, Milk]);
+    let before = sheet(&first, T1);
+    save(&second, &[Gluten, Eggs, Milk], &sheet(&second, T1));
     arrives(&first, &[Gluten, Eggs, Milk]);
-    save(&first, &[], &[Gluten, Milk]);
+    save(&first, &[], &before);
     assert_eq!(shown(&first), all(&[Eggs]));
     arrives(&second, &[Eggs]);
+}
+
+/// Both phones say these allergies and this note.
+fn both_say(phones: [&Phone; 2], list: &[Allergen], note: &str) {
+    for phone in phones {
+        eventually("the same on both phones", || {
+            let shown = sheet(phone, T1);
+            let table = phone.look(|look| views::table(look, T1)).unwrap();
+            table.allergies == list && shown == table.shown_allergies && shown.note == note
+        });
+    }
+}
+
+#[test]
+fn of_two_phones_one_offline_each_adds_an_allergy_and_both_stay() {
+    use Allergen::{Gluten, Milk};
+    let house = House::new();
+    let (admin, first) = restaurant_and_admin(&house);
+    let second = opened_by_another(&admin, &first, &[]);
+    second.idle();
+    second.offline();
+    let nothing = ShownAllergies::default();
+    save(&second, &[Milk], "", &nothing);
+    save(&first, &[Gluten], "", &nothing);
+    first.idle();
+    second.gate.open();
+    second.idle();
+    both_say([&first, &second], &[Gluten, Milk], "");
+}
+
+#[test]
+fn one_phone_removes_what_it_saw_while_the_other_adds() {
+    use Allergen::{Gluten, Milk, Nuts};
+    let house = House::new();
+    let (admin, first) = restaurant_and_admin(&house);
+    let second = opened_by_another(&admin, &first, &[Gluten, Nuts]);
+    second.idle();
+    both_say([&first, &second], &[Gluten, Nuts], "");
+    second.offline();
+    save(&second, &[Nuts], "", &sheet(&second, T1));
+    save(&first, &[Gluten, Milk, Nuts], "", &sheet(&first, T1));
+    first.idle();
+    second.gate.open();
+    second.idle();
+    both_say([&first, &second], &[Milk, Nuts], "");
+}
+
+#[test]
+fn an_allergy_one_phone_removes_and_the_other_tells_stays() {
+    use Allergen::Gluten;
+    let house = House::new();
+    let (admin, first) = restaurant_and_admin(&house);
+    let second = opened_by_another(&admin, &first, &[]);
+    second.idle();
+    second.offline();
+    // The other waiter was told of the gluten too, and could not see it here.
+    save(&first, &[Gluten], "", &ShownAllergies::default());
+    first.idle();
+    let seen = sheet(&first, T1);
+    save(&second, &[Gluten], "", &ShownAllergies::default());
+    second.gate.open();
+    second.idle();
+    save(&first, &[], "", &seen);
+    first.idle();
+    both_say([&first, &second], &[Gluten], "");
+}
+
+#[test]
+fn a_note_is_never_erased_by_a_phone_that_did_not_see_it() {
+    use Allergen::Gluten;
+    let house = House::new();
+    let (admin, first) = restaurant_and_admin(&house);
+    let second = opened_by_another(&admin, &first, &[]);
+    second.idle();
+    second.offline();
+    save(&second, &[Gluten], "", &ShownAllergies::default());
+    save(&first, &[], " menu 2 ", &ShownAllergies::default());
+    first.idle();
+    second.gate.open();
+    second.idle();
+    both_say([&first, &second], &[Gluten], "menu 2");
+
+    // Seen, it can be changed and taken away.
+    save(&second, &[Gluten], "the child", &sheet(&second, T1));
+    second.idle();
+    both_say([&first, &second], &[Gluten], "the child");
+    save(&first, &[Gluten], "", &sheet(&first, T1));
+    first.idle();
+    both_say([&first, &second], &[Gluten], "");
+}
+
+#[test]
+fn a_note_written_before_the_first_order_travels_with_it() {
+    let house = House::new();
+    let (admin, first) = restaurant_and_admin(&house);
+    let second = Phone::waiter(&admin, BERTA);
+    done(
+        &first,
+        Action::DraftAllergies {
+            table: T1,
+            allergies: Vec::new(),
+            note: "menu 2".to_owned(),
+            seen: sheet(&first, T1),
+        },
+    );
+    assert_eq!(sheet(&first, T1).note, "menu 2");
+    add(&first, BEER);
+    send(&first);
+    first.idle();
+    both_say([&first, &second], &[], "menu 2");
 }
 
 /// The bar with people at table 2, then offline while administration makes
@@ -730,7 +836,8 @@ fn refused_change(send_first: bool) -> Phone {
         Action::SetTableAllergies {
             sitting,
             allergies: vec![Allergen::Gluten],
-            seen: Vec::new(),
+            note: "menu 2".to_owned(),
+            seen: ShownAllergies::default(),
         },
     );
     admin.ok(Action::Admin(Command::UpsertTable(table_named(
@@ -746,6 +853,7 @@ fn refused_change(send_first: bool) -> Phone {
 }
 
 fn kept_and_told(bar: &Phone) {
+    assert_eq!(sheet(bar, T2).note, "menu 2");
     assert_eq!(
         bar.look(|look| views::draft(look, T2)).allergies,
         [Allergen::Gluten]
@@ -761,7 +869,7 @@ fn kept_and_told(bar: &Phone) {
             .any(|problem| problem.allergies_refused && problem.table == Some(T2))
     );
     // Saving the sheet again is the answer to the message.
-    draft_sheet(bar, T2, &[Allergen::Gluten], &[Allergen::Gluten]);
+    draft_sheet(bar, T2, &[Allergen::Gluten], &sheet(bar, T2));
     assert!(
         !bar.look(views::connection)
             .problems

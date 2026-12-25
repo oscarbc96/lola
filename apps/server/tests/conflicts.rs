@@ -3,8 +3,8 @@
 use std::sync::Barrier;
 
 use domain::{
-    Audience, Availability, Cents, Command, NoticeKind, Rejection, Release, SkipReason, Station,
-    UnitState, bill,
+    Allergen, Audience, Availability, Cents, Command, NoticeKind, Rejection, Release, SeenAllergy,
+    SkipReason, Station, UnitState, bill,
 };
 use protocol::CommandOutcome;
 
@@ -146,4 +146,50 @@ fn cancelling_a_dish_being_prepared_is_accepted_and_the_kitchen_is_told() {
     };
     assert_eq!(notice.audience, Audience::Station(Station::Kitchen));
     assert_eq!(notice.kind, NoticeKind::UnitCancelled { unit: unit(1) });
+}
+
+#[test]
+fn two_changes_of_the_allergies_never_erase_each_other() {
+    use Allergen::{Eggs, Milk, Nuts};
+    let server = Server::new();
+    server.ok(steak(S1, 1));
+    let change = |added: &[Allergen], removed: &[SeenAllergy]| Command::SetTableAllergies {
+        sitting: S1,
+        added: added.to_vec(),
+        removed: removed.to_vec(),
+        note: None,
+    };
+    let known = || -> Vec<Allergen> {
+        let state = server.state();
+        state
+            .sitting(S1)
+            .unwrap()
+            .allergies
+            .iter()
+            .copied()
+            .collect()
+    };
+    // Each phone wrote its own without seeing the other's.
+    let offline = server.envelope(OTHER_PHONE, change(&[Milk], &[]));
+    server.ok(change(&[Nuts], &[]));
+    let first = server.submit(offline.clone());
+    assert!(matches!(first, CommandOutcome::Accepted { .. }));
+    assert_eq!(known(), [Milk, Nuts]);
+
+    let state = server.state();
+    let marks = &state.sitting(S1).unwrap().allergy_marks;
+    let nuts = SeenAllergy {
+        allergen: Nuts,
+        added_by: marks.get(&Nuts).copied(),
+    };
+    let removal = server.envelope(OTHER_PHONE, change(&[], &[nuts]));
+    server.ok(change(&[Eggs], &[]));
+    let removed = server.submit(removal.clone());
+    assert_eq!(known(), [Eggs, Milk]);
+
+    // Sent again after the answer got lost.
+    let before = server.state();
+    assert_eq!(server.submit(offline), first);
+    assert_eq!(server.submit(removal), removed);
+    assert_eq!(server.state(), before);
 }

@@ -4,6 +4,7 @@ use domain::{Cents, Command};
 use protocol::Secret;
 
 use crate::records::{BadId, text, uuid};
+use crate::view_records::ShownAllergies;
 use crate::{
     Allergen, Article, Availability, Course, DailyMenu, ErrorCode, Release, Role, Staff, Station,
     Table, UnitState,
@@ -92,7 +93,9 @@ pub enum Action {
     DraftAllergies {
         table: String,
         allergies: Vec<Allergen>,
-        seen: Vec<Allergen>,
+        note: String,
+        /// What the sheet showed when it opened.
+        seen: ShownAllergies,
     },
     SendDraft {
         table: String,
@@ -133,7 +136,9 @@ pub enum Action {
     SetTableAllergies {
         sitting: String,
         allergies: Vec<Allergen>,
-        seen: Vec<Allergen>,
+        note: String,
+        /// What the sheet showed when it opened.
+        seen: ShownAllergies,
     },
     MoveSitting {
         sitting: String,
@@ -250,6 +255,23 @@ fn allergen_list(allergies: Vec<Allergen>) -> Vec<domain::Allergen> {
     allergies.into_iter().map(Into::into).collect()
 }
 
+fn shown(value: ShownAllergies) -> Result<client::ShownAllergies, BadId> {
+    let allergies = value.allergies.into_iter().map(|seen| {
+        Ok(domain::SeenAllergy {
+            allergen: seen.allergen.into(),
+            added_by: seen
+                .added_by
+                .map(|command| uuid(&command))
+                .transpose()?
+                .map(domain::CommandId),
+        })
+    });
+    Ok(client::ShownAllergies {
+        allergies: allergies.collect::<Result<_, BadId>>()?,
+        note: value.note,
+    })
+}
+
 impl TryFrom<Split> for domain::Split {
     type Error = BadId;
 
@@ -359,11 +381,13 @@ impl TryFrom<Action> for client::Action {
             Action::DraftAllergies {
                 table,
                 allergies,
+                note,
                 seen,
             } => Self::DraftAllergies {
                 table: id!(TableId, table),
                 allergies: allergen_list(allergies),
-                seen: allergen_list(seen),
+                note,
+                seen: shown(seen)?,
             },
             Action::SendDraft { table, release } => Self::SendDraft {
                 table: id!(TableId, table),
@@ -414,11 +438,13 @@ impl TryFrom<Action> for client::Action {
             Action::SetTableAllergies {
                 sitting,
                 allergies,
+                note,
                 seen,
             } => Self::SetTableAllergies {
                 sitting: id!(SittingId, sitting),
                 allergies: allergen_list(allergies),
-                seen: allergen_list(seen),
+                note,
+                seen: shown(seen)?,
             },
             Action::MoveSitting { sitting, table } => Self::MoveSitting {
                 sitting: id!(SittingId, sitting),

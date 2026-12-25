@@ -1,9 +1,8 @@
 //! The kitchen and the bar: what to prepare, what to take out and what is left.
 
 use domain::{
-    Allergen, AllergenInfo, ArticleId, Availability, Cents, Clash, Course, NoticeId, NoticeKind,
-    Presence, Sitting, SittingId, Station, TableId, TableKind, Timestamp, Unit, UnitId, UnitState,
-    allergens,
+    Allergen, ArticleId, Availability, Cents, Clash, Course, NoticeId, NoticeKind, Sitting,
+    SittingId, Station, TableId, TableKind, Timestamp, Unit, UnitId, UnitState,
 };
 
 use super::{Look, NoticeView, SendState, order::availability};
@@ -42,6 +41,8 @@ pub struct StationTicket {
     /// Since the oldest of it went out.
     pub minutes: u32,
     pub allergies: Vec<Allergen>,
+    /// Who or what else, in the words of the waiter.
+    pub allergy_note: String,
     /// When it was taken, if it arrived late.
     pub late_taken_at: Option<Timestamp>,
     pub lines: Vec<StationLine>,
@@ -95,6 +96,10 @@ pub enum AlertKind {
     Undone,
     Allergies {
         allergies: Vec<Allergen>,
+    },
+    /// Empty when it was taken away.
+    AllergyNote {
+        note: String,
     },
     Merged,
     Skipped,
@@ -338,6 +343,7 @@ fn ticket(
             u32::try_from(look.now.millis_since(since) / 60_000).unwrap_or(0)
         }),
         allergies: sitting.allergies.iter().copied().collect(),
+        allergy_note: sitting.allergy_note.clone(),
         late_taken_at: about
             .iter()
             .filter(|unit| unit.sent_at.millis_since(unit.taken_at) > LATE_MILLIS)
@@ -372,22 +378,12 @@ fn merged(look: &Look, sitting: &Sitting, units: &[&Unit]) -> Vec<StationLine> {
 fn line(look: &Look, sitting: &Sitting, unit: &Unit) -> StationLine {
     let removed: Vec<_> = unit.removed.iter().map(|component| component.id).collect();
     let table: Vec<_> = sitting.allergies.iter().copied().collect();
-    let (mut contains, mut traces, mut clash) = (Vec::new(), Vec::new(), Clash::None);
-    if !table.is_empty() {
-        clash = look.clash(unit.article, &removed, &table);
-        let article = unit.article.and_then(|id| look.state.articles.get(&id));
-        if let Some(AllergenInfo::Known(found)) =
-            article.map(|article| allergens(article, &removed))
-        {
-            for allergen in &table {
-                match found.get(allergen) {
-                    Some(Presence::Contains) => contains.push(*allergen),
-                    Some(Presence::Traces) => traces.push(*allergen),
-                    None => {}
-                }
-            }
-        }
-    }
+    let clash = if table.is_empty() {
+        Clash::None
+    } else {
+        look.clash(unit.article, &removed, &table)
+    };
+    let (contains, traces) = look.clashing(unit.article, &removed, &table);
     StationLine {
         units: vec![unit.id],
         name: unit.name.clone(),
@@ -438,6 +434,9 @@ fn alert(look: &Look, notice: &domain::Notice) -> StationAlert {
             },
             Vec::new(),
         ),
+        NoticeKind::AllergyNoteChanged { note } => {
+            (AlertKind::AllergyNote { note: note.clone() }, Vec::new())
+        }
         NoticeKind::OrdersMerged => (AlertKind::Merged, Vec::new()),
         NoticeKind::LinesSkipped { .. } => (AlertKind::Skipped, Vec::new()),
     };

@@ -138,6 +138,8 @@ fn send_order() -> impl Strategy<Value = Command> {
             table,
             sitting,
             allergies: Vec::new(),
+            told: Vec::new(),
+            allergy_note: None,
             sections: extra.into_iter().chain(SECTIONS).collect(),
             lines,
             release,

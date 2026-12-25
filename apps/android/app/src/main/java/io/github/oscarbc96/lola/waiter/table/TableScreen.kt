@@ -135,7 +135,7 @@ internal fun TableScreen(
                 Header(repository, shown?.let { repository.text("table-title", "name" to it.name) }.orEmpty(), onBack)
                 (refused ?: banner)?.let { ConnectionBanner(it) }
                 if (shown == null) return@Column
-                AllergyBar(repository, shown.allergies) { changing = true }
+                AllergyBar(repository, shown.shownAllergies) { changing = true }
                 if (shown.send == SendState.UNSENT) {
                     Box(Modifier.testTag("unsent")) { ConnectionBanner(repository.text("order-unsent")) }
                 }
@@ -193,7 +193,7 @@ internal fun TableScreen(
                 table,
                 view?.name.orEmpty(),
                 view?.sitting,
-                view?.allergies.orEmpty(),
+                view?.shownAllergies,
             ) { changing = false }
         }
     }

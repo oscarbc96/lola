@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -38,6 +39,7 @@ import io.github.oscarbc96.lola.core.StationTicket
 import io.github.oscarbc96.lola.core.UnitState
 import io.github.oscarbc96.lola.theme.LolaLight
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
+import io.github.oscarbc96.lola.ui.AllergenIcon
 import java.text.DateFormat
 import java.util.Date
 
@@ -133,9 +135,10 @@ internal fun TicketCard(
                     ticket.who?.let { Text(it, color = head, fontSize = 14.sp) }
                 }
             }
+            Allergy(ticket)
             ticket.banner?.let {
                 Row(
-                    Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp).testTag("ticket-banner"),
+                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp).testTag("ticket-banner"),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(Icons.Filled.Warning, contentDescription = null, tint = head)
@@ -152,7 +155,6 @@ internal fun TicketCard(
                 fontWeight = FontWeight.Bold,
             )
         }
-        ticket.allergyLabel?.let { Allergy(it) }
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(ticket.linesTitle, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             ticket.lines.forEach { line ->
@@ -199,7 +201,7 @@ internal fun UpcomingCard(ticket: StationTicket) {
     Card("upcoming-${ticket.tableName}") {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(ticket.title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            ticket.allergyLabel?.let { Allergy(it) }
+            Allergy(ticket)
             Later(ticket)
         }
     }
@@ -214,18 +216,34 @@ private fun Later(ticket: StationTicket) {
     }
 }
 
+/** The allergies of the table and their note, at the head of the ticket. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Allergy(label: String) {
-    Row(
+private fun Allergy(ticket: StationTicket) {
+    val label = ticket.allergyLabel ?: return
+    Column(
         Modifier
             .fillMaxWidth()
             .background(LolaThemeTokens.colors.allergy)
-            .padding(10.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .semantics(mergeDescendants = true) {}
             .testTag("allergy"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Icon(Icons.Filled.Warning, contentDescription = null, tint = Color.White)
-        Text(label, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (ticket.allergies.isEmpty()) {
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = Color.White)
+            }
+            ticket.allergies.forEach { AllergenIcon(it, 40.dp, outlined = true) }
+            Text(label, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        }
+        if (ticket.allergyNote.isNotEmpty()) {
+            Text(ticket.allergyNote, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
@@ -251,8 +269,14 @@ private fun Line(line: StationLine, modifier: Modifier, color: Color = Color.Uns
                 Text(line.note, color = LolaThemeTokens.colors.amber, fontSize = 16.sp)
             }
             line.clashLabel?.let {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Filled.Warning, contentDescription = null, tint = Clash)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (line.clashAllergens.isEmpty()) {
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = Clash)
+                    }
+                    line.clashAllergens.forEach { allergen -> AllergenIcon(allergen, 26.dp) }
                     Text(it, color = Clash, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }

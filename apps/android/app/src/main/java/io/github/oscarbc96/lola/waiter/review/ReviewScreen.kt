@@ -136,7 +136,7 @@ internal fun ReviewScreen(
                 )
                 banner?.let { ConnectionBanner(it) }
                 val shown = review ?: return@Column
-                AllergyBar(repository, shown.allergies) { changing = true }
+                AllergyBar(repository, shown.shownAllergies) { changing = true }
                 if (used.size > 1) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Choice(
@@ -195,7 +195,7 @@ internal fun ReviewScreen(
                 table,
                 view?.name.orEmpty(),
                 view?.sitting,
-                review?.allergies.orEmpty(),
+                review?.shownAllergies,
             ) { changing = false }
         }
     }

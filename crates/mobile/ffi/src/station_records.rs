@@ -5,8 +5,8 @@ use client::views as source;
 use crate::records::{count, text};
 use crate::view_records::{allergies, notices, station_items};
 use crate::{
-    Allergen, Availability, CATALOG, LolaCore, NoticeId, SoldOutItem, SoldOutView, StationView,
-    UnitState,
+    Allergen, Availability, CATALOG, Clash, LolaCore, NoticeId, SoldOutItem, SoldOutView,
+    StationView, UnitState,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -25,6 +25,8 @@ pub struct StationTicket {
     pub late_taken_at: Option<i64>,
     pub allergies: Vec<Allergen>,
     pub allergy_label: Option<String>,
+    /// Who or what else.
+    pub allergy_note: String,
     pub lines_title: String,
     pub lines: Vec<StationLine>,
     /// Says that what is under it is not to be prepared.
@@ -51,6 +53,8 @@ pub struct StationLine {
     pub state_label: Option<String>,
     /// How it goes with the allergies of the table.
     pub clash_label: Option<String>,
+    /// The allergens that label names.
+    pub clash_allergens: Vec<Allergen>,
     pub send_label: Option<String>,
 }
 
@@ -117,10 +121,28 @@ impl LolaCore {
         .to_lowercase()
     }
 
-    fn allergen_names(&self, list: &[domain::Allergen]) -> String {
+    /// What clashes, by its name: "Conté gluten", "Traces d'ous". `unknown` is
+    /// the message for what nobody checked.
+    pub(crate) fn clash_label(
+        &self,
+        clash: Clash,
+        allergens: &[Allergen],
+        unknown: &str,
+    ) -> Option<String> {
+        let id = match clash {
+            Clash::None => return None,
+            Clash::Unknown => return Some(self.message(unknown)),
+            Clash::Contains => "station-contains",
+            Clash::Traces => "station-traces",
+        };
+        Some(self.say(id, &[("names", &self.allergen_names(allergens))]))
+    }
+
+    fn allergen_names<T: Copy + Into<Allergen>>(&self, list: &[T]) -> String {
         let names: Vec<_> = list
             .iter()
-            .map(|allergen| {
+            .map(|&allergen| {
+                let allergen: Allergen = allergen.into();
                 let id = format!("allergen-{}", format!("{allergen:?}").to_lowercase());
                 self.message(&id).to_lowercase()
             })
@@ -147,14 +169,13 @@ impl LolaCore {
             domain::UnitState::Ready => Some("station-ready"),
             _ => None,
         };
-        let clash =
-            |id, list: &[domain::Allergen]| self.say(id, &[("names", &self.allergen_names(list))]);
-        let clash_label = match line.clash {
-            domain::Clash::None => None,
-            domain::Clash::Unknown => Some(self.message("station-unreviewed")),
-            domain::Clash::Contains => Some(clash("station-contains", &line.contains)),
-            domain::Clash::Traces => Some(clash("station-traces", &line.traces)),
-        };
+        let clash_allergens = allergies(match line.clash {
+            domain::Clash::None | domain::Clash::Unknown => Vec::new(),
+            domain::Clash::Contains => line.contains,
+            domain::Clash::Traces => line.traces,
+        });
+        let clash_label =
+            self.clash_label(line.clash.into(), &clash_allergens, "station-unreviewed");
         StationLine {
             quantity: count(line.units.len()),
             units: line.units.into_iter().map(|unit| text(unit.0)).collect(),
@@ -164,6 +185,7 @@ impl LolaCore {
             state: line.state.into(),
             state_label: state_label.map(|id| self.message(id)),
             clash_label,
+            clash_allergens,
             send_label: self.send_label(line.send.into()),
         }
     }
@@ -190,10 +212,14 @@ impl LolaCore {
                 name
             }
         });
-        let allergy_label = (!ticket.allergies.is_empty()).then(|| {
+        let allergy_label = if !ticket.allergies.is_empty() {
             let names = self.allergen_names(&ticket.allergies);
-            self.say("allergies-bar", &[("names", &names)])
-        });
+            Some(self.say("allergies-bar", &[("names", &names)]))
+        } else if !ticket.allergy_note.is_empty() {
+            Some(self.message("allergies"))
+        } else {
+            None
+        };
         let lines_title = match self.shared_course(&ticket.lines) {
             Some(course) => self.say("station-now", &[("course", &course)]),
             None => self.message("section-now"),
@@ -226,6 +252,7 @@ impl LolaCore {
             late_taken_at: ticket.late_taken_at.map(|at| at.0),
             allergies: allergies(ticket.allergies),
             allergy_label,
+            allergy_note: ticket.allergy_note,
             lines_title,
             lines: self.station_lines(ticket.lines),
             later_title,
@@ -255,6 +282,13 @@ impl LolaCore {
                 let names = self.allergen_names(&allergies);
                 self.say("station-allergies", &[("table", &table), ("names", &names)])
             }
+            client::AlertKind::AllergyNote { note } if note.is_empty() => {
+                self.say("station-allergy-note-gone", &base)
+            }
+            client::AlertKind::AllergyNote { note } => self.say(
+                "station-allergy-note",
+                &[("table", &table), ("note", &note)],
+            ),
             client::AlertKind::Merged => self.say("station-merged", &base),
             client::AlertKind::Skipped => self.say("station-skipped", &base),
         };

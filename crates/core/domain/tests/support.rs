@@ -111,6 +111,8 @@ pub fn order(
         table,
         sitting,
         allergies: Vec::new(),
+        told: Vec::new(),
+        allergy_note: None,
         sections: SECTIONS.to_vec(),
         lines,
         release,

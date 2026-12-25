@@ -352,8 +352,9 @@ private fun Tabs(
     onTab: (String) -> Unit,
 ) {
     val colors = LolaThemeTokens.colors
-    // Room for a name of two lines, more with large text.
-    val lines = with(LocalDensity.current) { (TAB_LINE * 2).toDp() }
+    // Room for a name of two lines. One line first and then twice: the system makes
+    // big text grow less, so 38 sp are less than two lines of 19 sp.
+    val lines = with(LocalDensity.current) { TAB_LINE.toDp() * 2 }
     Row(Modifier.fillMaxWidth().height(maxOf(56.dp, lines + 8.dp + TAB_MARK))) {
         tabs.forEach { name ->
             val menu = name == MENU_TAB
@@ -391,8 +392,7 @@ private fun Tabs(
 
 /**
  * The name of a tab in the largest size that reads whole: with six tabs or large
- * text it gets smaller. Not `TextAutoSize`: the first time it cut a name of two
- * lines that did fit.
+ * text it gets smaller. It looks at the width alone, the row has the height.
  */
 @Composable
 private fun TabName(label: String, on: Boolean, modifier: Modifier) {

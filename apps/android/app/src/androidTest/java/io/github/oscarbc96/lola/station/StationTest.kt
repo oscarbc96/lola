@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
@@ -131,6 +132,7 @@ class StationTest {
     @Test
     fun aNoticeStaysUntilSeenAndAllergiesShow() {
         open(Role.KITCHEN)
+        Devices.clearKitchen()
         Devices.waiter.order(id(10), CAKE, STEAK, release = Release.ALL)
         wait(ticket("10"))
         val view = Devices.waiter.table(id(10))!!
@@ -143,6 +145,8 @@ class StationTest {
         assertTrue(top < compose.onNode(line("10", "Pastís")).fetchSemanticsNode().positionInRoot.y)
         assertTrue(top < compose.onNode(line("10", "Entrecot")).fetchSemanticsNode().positionInRoot.y)
         compose.onNode(line("10", "Pastís")).assertTextContains("Conté gluten", substring = true)
+        // In sight on a landscape tablet without scrolling to it.
+        compose.onNode(band).assertIsDisplayed()
         compose.screenshot("11-kitchen")
 
         // Other tests share the server and may leave notices of their own.

@@ -153,6 +153,7 @@ class TakeOrderTest {
         assertEquals(1, cells.take(4).map { it.y }.distinct().size)
         assertEquals(cells[0].x, cells[4].x, 1f)
         assertTrue(cells[4].y > cells[0].y)
+        compose.screenshot("AlGraella")
         compose.type("allergy-note", "menú 2, molt greu")
         compose.screenshot("AlTaula")
         compose.tap("allergy-save")

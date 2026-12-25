@@ -845,6 +845,8 @@ fn answer(inner: &mut Inner, id: CommandId, outcome: CommandOutcome) -> Next {
     };
     inner.queue.remove(id);
     let _ = inner.store.remove(id);
+    let command = entry.envelope.command.clone();
+    crate::act::give_back(inner, &command);
     let problem = Problem {
         envelope: entry.envelope,
         why,
@@ -852,6 +854,7 @@ fn answer(inner: &mut Inner, id: CommandId, outcome: CommandOutcome) -> Next {
     let _ = inner.store.add_problem(&problem);
     inner.problems.push(problem);
     inner.rebuild();
+    crate::act::move_back(inner, &command);
     Next::Go
 }
 

@@ -70,12 +70,29 @@ pub enum Action {
         table: String,
         unit: String,
     },
+    /// One more like this line.
+    DraftDuplicate {
+        table: String,
+        unit: String,
+    },
+    /// The same menu dishes for one more person, named by their first dish.
+    DraftCopyPerson {
+        table: String,
+        person: String,
+    },
+    DraftRepeat {
+        table: String,
+    },
+    RepeatRound {
+        table: String,
+    },
     DraftClear {
         table: String,
     },
     DraftAllergies {
         table: String,
         allergies: Vec<Allergen>,
+        seen: Vec<Allergen>,
     },
     SendDraft {
         table: String,
@@ -116,6 +133,7 @@ pub enum Action {
     SetTableAllergies {
         sitting: String,
         allergies: Vec<Allergen>,
+        seen: Vec<Allergen>,
     },
     MoveSitting {
         sitting: String,
@@ -323,12 +341,31 @@ impl TryFrom<Action> for client::Action {
                 table: id!(TableId, table),
                 unit: id!(UnitId, unit),
             },
+            Action::DraftDuplicate { table, unit } => Self::DraftDuplicate {
+                table: id!(TableId, table),
+                unit: id!(UnitId, unit),
+            },
+            Action::DraftCopyPerson { table, person } => Self::DraftCopyPerson {
+                table: id!(TableId, table),
+                person: id!(UnitId, person),
+            },
+            Action::DraftRepeat { table } => Self::DraftRepeat {
+                table: id!(TableId, table),
+            },
+            Action::RepeatRound { table } => Self::RepeatRound {
+                table: id!(TableId, table),
+            },
             Action::DraftClear { table } => Self::DraftClear {
                 table: id!(TableId, table),
             },
-            Action::DraftAllergies { table, allergies } => Self::DraftAllergies {
+            Action::DraftAllergies {
+                table,
+                allergies,
+                seen,
+            } => Self::DraftAllergies {
                 table: id!(TableId, table),
                 allergies: allergen_list(allergies),
+                seen: allergen_list(seen),
             },
             Action::SendDraft { table, release } => Self::SendDraft {
                 table: id!(TableId, table),
@@ -376,9 +413,14 @@ impl TryFrom<Action> for client::Action {
                     index: notice.index,
                 },
             },
-            Action::SetTableAllergies { sitting, allergies } => Self::SetTableAllergies {
+            Action::SetTableAllergies {
+                sitting,
+                allergies,
+                seen,
+            } => Self::SetTableAllergies {
                 sitting: id!(SittingId, sitting),
                 allergies: allergen_list(allergies),
+                seen: allergen_list(seen),
             },
             Action::MoveSitting { sitting, table } => Self::MoveSitting {
                 sitting: id!(SittingId, sitting),

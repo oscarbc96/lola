@@ -3,6 +3,7 @@ package io.github.oscarbc96.lola
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.Article
+import io.github.oscarbc96.lola.core.ArticleTile
 import io.github.oscarbc96.lola.core.BillView
 import io.github.oscarbc96.lola.core.ConnectionView
 import io.github.oscarbc96.lola.core.CoreListener
@@ -32,6 +33,7 @@ import io.github.oscarbc96.lola.core.UpdateDownload
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Why something was not done, in words; `reason` when the server says no. */
@@ -90,7 +93,35 @@ class LolaRepository(
 
     fun bill(sitting: String): StateFlow<BillView?> = view { bill(sitting) }
 
-    suspend fun act(action: Action): ActResult = withContext(Dispatchers.IO) { core.act(action) }
+    // One at a time and in order: a tap on "send" never overtakes the taps before it.
+    private val acts = Dispatchers.IO.limitedParallelism(1)
+
+    suspend fun act(action: Action): ActResult = withContext(acts) { core.act(action) }
+
+    /** Does what a tap asks, even if its screen is left right away. */
+    fun tap(action: Action) {
+        scope.launch(acts) { core.act(action) }
+    }
+
+    /**
+     * Puts a dish on the menu of the person at [person], or takes it off. The order
+     * is read again here: quick taps must not start a second person.
+     */
+    fun menuDish(table: String, person: Int, add: Action.DraftAddMenuDish) {
+        scope.launch(acts) {
+            val lines = core.draft(table)?.lines.orEmpty()
+            val head = lines.mapNotNull { it.menu }.distinct().getOrNull(person)
+            val there = lines.find { head != null && it.menu == head && it.article == add.article }
+            core.act(
+                if (there != null) Action.DraftRemove(table, there.unit) else add.copy(person = head),
+            )
+        }
+    }
+
+    fun search(table: String, query: String): Flow<List<ArticleTile>> =
+        changes.map { core.search(table, query) }.flowOn(Dispatchers.IO)
+
+    fun parseMoney(text: String): Long? = core.parseMoney(text)
 
     /**
      * Does what only the server answers and waits for it. Gives back why not,
@@ -168,8 +199,9 @@ class LolaRepository(
             .stateIn(scope, SharingStarted.WhileSubscribed(), null)
 }
 
-private fun refusalText(refusal: Refusal): String = when (refusal) {
+internal fun refusalText(refusal: Refusal): String = when (refusal) {
     is Refusal.Offline, is Refusal.NotPaired -> "refused-offline"
     is Refusal.QueueNotEmpty -> "refused-queue"
+    is Refusal.NotAllowed -> "error-forbidden"
     else -> "refused-other"
 }

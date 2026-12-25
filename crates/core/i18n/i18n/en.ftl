@@ -28,7 +28,7 @@ time-days-ago =
 
 # unused-ok: money table-free table-busy table-draft table-ready
 # unused-ok: table-sending table-unsent banner-offline banner-wrong-server banner-unlinked
-# unused-ok: banner-kitchen banner-bar tables-title table-title zone-inside
+# unused-ok: banner-kitchen banner-bar banner-refused tables-title table-title zone-inside
 # unused-ok: zone-terrace zone-bar zone-free section-now course-first
 # unused-ok: course-starters course-mains course-extra course-desserts table-empty
 # unused-ok: order-unsent back undo loading
@@ -40,6 +40,19 @@ time-days-ago =
 # unused-ok: error-invalid-pin error-too-many-attempts error-no-shift
 # unused-ok: error-no-admin-session error-forbidden error-storage-full
 # unused-ok: error-internal
+# unused-ok: send review review-count review-title review-add add add-priced remove-one add-one
+# unused-ok: close save done next menu-tab note-hint notes required missing-choice without
+# unused-ok: remove-hint hint-choose hint-options sold-out available-again left
+# unused-ok: search search-hint search-empty special special-what special-price
+# unused-ok: special-bad-price station-kitchen station-bar allergies allergies-title
+# unused-ok: allergies-bar allergies-change allergies-none clash-contains clash-traces
+# unused-ok: clash-unknown allergen-gluten allergen-crustaceans allergen-eggs allergen-fish
+# unused-ok: allergen-peanuts allergen-soybeans allergen-milk allergen-nuts allergen-celery
+# unused-ok: allergen-mustard allergen-sesame allergen-sulphites allergen-lupin
+# unused-ok: allergen-molluscs menu-diner menu-diner-add menu-same menu-choose menu-half
+# unused-ok: menu-full menu-starter menu-main menu-dessert menu-drink repeat-round edit-round
+# unused-ok: move-table move-to move-none
+# unused-ok: banner-allergies-refused banner-move-refused allergens-list allergens-none allergens-traces
 # unused-ok: station-kitchen station-bar station-summary
 # unused-ok: station-minutes station-who-terrace station-taken-at
 # unused-ok: station-now station-later station-later-mixed
@@ -79,6 +92,9 @@ banner-wrong-server = This is not the linked server.
 banner-unlinked = Administration unlinked this device.
 banner-kitchen = The kitchen is not connected: tell them in person.
 banner-bar = The bar is not connected: tell them in person.
+banner-refused = Table { $name }: the order was refused. It was not sent, check it.
+banner-allergies-refused = Table { $name }: the allergy change was refused. This phone keeps them: check them.
+banner-move-refused = Table { $name }: it could not be moved to table { $to }. It is still at { $name }.
 tables-title = Tables
 table-title = Table { $name }
 zone-inside = Inside
@@ -123,8 +139,51 @@ error-no-admin-session = Enter the administration PIN again.
 error-forbidden = This device is not allowed to do that.
 error-storage-full = The server could not save it: it did not happen.
 error-internal = The server had a problem.
+send = Send
+review = Review
+review-count = Review { $count }
+review-title = Order, table { $name }
+review-add = Add more items
+add = Add
+add-priced = Add { $price }
+remove-one = Remove one
+add-one = Add one
+close = Close
+save = Save
+done = Done
+next = Next
+menu-tab = Menu
+note-hint = Note for the kitchen
+notes = Notes
+required = Required
+missing-choice = Choose: { $name }
+without = No { $name }
+remove-hint = Tap to remove
+hint-choose = choose
+hint-options = options
+sold-out = Sold out
+available-again = Available again
+left = { $count } left
+search = Search
+search-hint = Two letters are enough
+search-empty = Nothing found
+special = Special order
+special-what = What do they want?
+special-price = Price (€), or asked when paying
+special-bad-price = That price is not valid.
 station-kitchen = Kitchen
 station-bar = Bar
+allergies = Allergies
+allergies-title = Allergies, table { $name }
+allergies-bar = Allergy: { $names }
+allergies-change = Change
+allergies-none = No allergy
+allergens-list = Allergens: { $names }
+allergens-none = Allergens: none
+allergens-traces = { $name } (traces)
+clash-contains = Has allergen
+clash-traces = Traces
+clash-unknown = Allergens missing
 station-summary =
     { $count ->
         [one] { $count } order to prepare, oldest first
@@ -146,7 +205,7 @@ station-just-now = Now
 station-seen = Seen
 station-marched =
     { $course ->
-        [first] First course marched
+        [first] First marched
         [starters] Starters marched
         [mains] Mains marched
         [desserts] Desserts marched
@@ -166,13 +225,12 @@ station-undone = { $table }: waiting again, { $name }
 station-allergies = { $table }: allergy added, { $names }
 station-merged = { $table }: orders merged
 station-skipped = { $table }: some lines did not go in
-allergies-bar = Allergy: { $names }
 allergen-gluten = Gluten
 allergen-crustaceans = Crustaceans
 allergen-eggs = Eggs
 allergen-fish = Fish
 allergen-peanuts = Peanuts
-allergen-soybeans = Soybeans
+allergen-soybeans = Soy
 allergen-milk = Milk
 allergen-nuts = Nuts
 allergen-celery = Celery
@@ -181,6 +239,21 @@ allergen-sesame = Sesame
 allergen-sulphites = Sulphites
 allergen-lupin = Lupin
 allergen-molluscs = Molluscs
+menu-diner = Person { $number }
+menu-diner-add = One more person
+menu-same = Same as { $number }
+menu-choose = Choose the dishes
+menu-half = Half menu
+menu-full = Menu
+menu-starter = Starters
+menu-main = Mains
+menu-dessert = Desserts
+menu-drink = Drink
+repeat-round = Repeat round
+edit-round = Edit
+move-table = Move table
+move-to = Table { $name }
+move-none = There is no free table.
 pending-title = To be charged
 pending-preparing = Preparing drinks
 pending-serve = Drinks to take
@@ -194,7 +267,6 @@ pending-offline = Charging needs the connection.
 pending-undo = Undo: { $table } charged
 bar-order = Order for the bar
 bar-send = Send
-sold-out = Sold out
 sold-out-add = Mark an article as sold out
 sold-out-title = What has run out?
 sold-out-ask = { $name }: has it run out?
@@ -216,9 +288,6 @@ sold-out-left =
         [one] { $count } left
        *[other] { $count } left
     }
-close = Close
-done = Done
-search = Search
 
 # unused-ok: pair-no-address pair-code-expired scan-title scan-help
 # unused-ok: scan-camera scan-type code-title code-help key-erase setup-title

@@ -318,6 +318,7 @@ fn what_is_done_offline_is_unsent_until_the_server_has_it() {
         Action::SetTableAllergies {
             sitting,
             allergies: vec![Allergen::Gluten],
+            seen: Vec::new(),
         },
     );
     let view = core.table(table.clone()).expect("table");
@@ -465,6 +466,26 @@ fn money_is_formatted_for_the_locale() {
 }
 
 #[test]
+fn a_typed_price_is_read_as_cents() {
+    let dir = tempfile::tempdir().expect("dir");
+    let core = open(&dir);
+    for (typed, cents) in [("13,50", 1350), ("6", 600), (" 6.5 ", 650), ("0", 0)] {
+        assert_eq!(core.parse_money(typed.to_owned()), Some(cents), "{typed}");
+    }
+    for typed in [
+        "",
+        "abc",
+        "1,234",
+        "-1",
+        "1,2,3",
+        ",",
+        "999999999999999999999",
+    ] {
+        assert_eq!(core.parse_money(typed.to_owned()), None, "{typed}");
+    }
+}
+
+#[test]
 fn catalan_elides_de_before_a_section_that_starts_with_a_vowel() {
     let dir = tempfile::tempdir().expect("tempdir");
     let core = open(&dir);
@@ -480,12 +501,52 @@ fn catalan_elides_de_before_a_section_that_starts_with_a_vowel() {
         core.localize("station-moved".into(), args.into())
     };
     for (from, said) in [
-        ("entrants", "d'entrants"),
+        ("primers", "de primers"),
+        ("primer de tot", "de primer de tot"),
         ("extra", "d'extra"),
         ("postres", "de postres"),
     ] {
         assert_eq!(moved(from), format!("T: N passa {said} a segons"));
     }
+}
+
+#[test]
+fn catalan_elides_de_before_a_name_that_starts_with_a_vowel_or_h() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let core = open(&dir);
+    core.set_locale("ca".into());
+    let say = |id: &str, key: &str, value: &str| {
+        core.localize(id.into(), [(key.to_owned(), value.to_owned())].into())
+    };
+    for (allergen, said) in [
+        ("gluten", "de gluten"),
+        ("crustaceans", "de crustacis"),
+        ("eggs", "d'ous"),
+        ("fish", "de peix"),
+        ("peanuts", "de cacauets"),
+        ("soybeans", "de soja"),
+        ("milk", "de llet"),
+        ("nuts", "de fruits secs"),
+        ("celery", "d'api"),
+        ("mustard", "de mostassa"),
+        ("sesame", "de sèsam"),
+        ("sulphites", "de sulfits"),
+        ("lupin", "de tramussos"),
+        ("molluscs", "de mol·luscs"),
+    ] {
+        let name = core
+            .localize(format!("allergen-{allergen}"), Default::default())
+            .to_lowercase();
+        let traces = say("station-traces", "names", &name);
+        assert_eq!(traces, format!("Traces {said}"));
+    }
+    let traces = |names| say("station-traces", "names", names);
+    assert_eq!(traces("ous, llet"), "Traces d'ous, llet");
+    assert_eq!(traces("llet, ous"), "Traces de llet, ous");
+    let shift = |name| say("shift-on", "name", name);
+    assert_eq!(shift("Àngels"), "Torn d'Àngels");
+    assert_eq!(shift("Hèctor"), "Torn d'Hèctor");
+    assert_eq!(shift("Berta"), "Torn de Berta");
 }
 
 #[test]

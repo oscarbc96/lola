@@ -1,7 +1,7 @@
 //! What the bill screen paints and asks.
 
-use client::{ActResult, Action, Refusal, views};
-use domain::{Cents, ItemShare, Rejection, Release, SittingId, Split};
+use client::{ActResult, Action, LinkState, Refusal, views};
+use domain::{Cents, ItemShare, Rejection, Release, SittingId, Split, Station, TableId};
 
 use crate::support::*;
 
@@ -156,5 +156,113 @@ fn a_dish_that_arrives_is_not_charged_without_being_shown() {
     assert_eq!(
         waiter.act(shown),
         ActResult::Refused(Refusal::Rules(Rejection::BillChanged))
+    );
+}
+
+/// A beer written on `table` and not sent.
+fn write(phone: &Phone, table: TableId) {
+    let add = Action::DraftAdd {
+        table,
+        article: BEER,
+        choices: Vec::new(),
+        removed: Vec::new(),
+        note: String::new(),
+    };
+    assert_eq!(phone.act(add), ActResult::Done);
+}
+
+fn written(phone: &Phone, table: TableId) -> usize {
+    phone.look(|look| views::draft(look, table).lines.len())
+}
+
+#[test]
+fn closing_drops_what_is_half_written_on_that_table_only() {
+    let (_house, _admin, waiter, sitting) = served();
+    let unsent = || waiter.look(|look| views::bill(look, sitting).unsent);
+    assert!(!unsent());
+    write(&waiter, T1);
+    write(&waiter, T2);
+    assert!(unsent());
+
+    // Money is due: the close is refused and nothing is lost.
+    assert!(matches!(
+        waiter.act(Action::CloseSitting { sitting }),
+        ActResult::Refused(_)
+    ));
+    assert_eq!(written(&waiter, T1), 1);
+
+    waiter.ok(pay(&waiter, sitting, Split::Equal { parts: 1 }));
+    waiter.ok(Action::CloseSitting { sitting });
+    assert_eq!((written(&waiter, T1), written(&waiter, T2)), (0, 1));
+    // Nor after closing the app.
+    waiter.idle();
+    let waiter = waiter.reopen();
+    assert_eq!((written(&waiter, T1), written(&waiter, T2)), (0, 1));
+}
+
+/// After an equal part, the items and the undo of the part, what is left can
+/// only be charged in equal parts, also with a free dish still open.
+#[test]
+fn only_equal_parts_can_charge_what_is_left_over_a_free_dish() {
+    let (_house, _admin, waiter, sitting) = served();
+    let bill = || waiter.look(|look| views::bill(look, sitting));
+    let free = Action::DraftAddSpecial {
+        table: T1,
+        text: "Bread".to_owned(),
+        station: Station::Kitchen,
+        price: Some(Cents(0)),
+        course: None,
+    };
+    assert_eq!(waiter.act(free), ActResult::Done);
+    waiter.ok(Action::SendDraft {
+        table: T1,
+        release: Release::First,
+    });
+    waiter.idle();
+    waiter.ok(pay(&waiter, sitting, Split::Equal { parts: 4 }));
+    waiter.idle();
+    let first = bill().payments[0].id;
+    let items = bill()
+        .lines
+        .iter()
+        .filter(|line| line.price != Some(Cents(0)))
+        .map(|line| ItemShare {
+            unit: line.unit,
+            shares: 1,
+            of: 1,
+        })
+        .collect();
+    assert!(!bill().only_equal);
+    waiter.ok(pay(&waiter, sitting, Split::Items(items)));
+    waiter.idle();
+    assert!(!bill().only_equal);
+    waiter.ok(Action::UndoPayment {
+        sitting,
+        payment: first,
+    });
+    waiter.idle();
+    assert!(bill().due > Cents(0));
+    assert!(bill().only_equal);
+}
+
+#[test]
+fn a_server_restart_with_the_bill_open_keeps_what_was_paid() {
+    let (mut house, _admin, waiter, sitting) = served();
+    let bill = || waiter.look(|look| views::bill(look, sitting));
+    waiter.ok(pay(&waiter, sitting, Split::Equal { parts: 4 }));
+    waiter.idle();
+    let before = bill();
+
+    house.stop();
+    eventually("cut off", || waiter.link() != LinkState::Online);
+    house.restart();
+    eventually("back", || waiter.link() == LinkState::Online);
+
+    assert_eq!(bill(), before);
+    waiter.ok(pay(&waiter, sitting, Split::Equal { parts: 3 }));
+    waiter.idle();
+    assert_eq!(
+        (bill().equal_paid, bill().due),
+        (2, Cents(before.due.0 - before.due.0 / 3))
     );
 }

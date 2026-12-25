@@ -1,7 +1,5 @@
 package io.github.oscarbc96.lola
 
-import android.os.ParcelFileDescriptor
-import android.os.SystemClock
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -13,7 +11,6 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
@@ -22,10 +19,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.oscarbc96.lola.core.ActResult
@@ -136,7 +129,7 @@ class AdminHouseTest {
         // Installing now would lose what is typed.
         compose.onAllNodesWithTag("update-notice").assertCountEquals(0)
         compose.screenshot("16-article-variations")
-        withKeyboard("variation-name", "article-save")
+        compose.withKeyboard(compose.activity, "variation-name", "article-save")
         compose.tap("article-save")
         compose.waitUntil(60_000) { bar.adminArticles().any { it.variations.firstOrNull()?.name == "Salsa" } }
         val option = bar.adminArticles().first { it.name == ARTICLE }.variations.first().options.single()
@@ -162,7 +155,7 @@ class AdminHouseTest {
 
     private fun dailyMenu(bar: LolaCore) {
         compose.tap("admin-nav-MENU")
-        withKeyboard("menu-full", "menu-activate")
+        compose.withKeyboard(compose.activity, "menu-full", "menu-activate")
         compose.type("menu-full", "15,50")
         compose.type("menu-half", "10,50")
         compose.type("menu-extra", "5")
@@ -316,104 +309,6 @@ class AdminHouseTest {
             other.session().error == null
         }
         becomes(Role.BAR)
-    }
-
-    /** With the keyboard out, the button is still over it. The run has it off: it is on for this. */
-    private fun withKeyboard(field: String, button: String) {
-        softKeyboard(true)
-        try {
-            staysAboveTheKeyboard(field, button)
-        } finally {
-            softKeyboard(false)
-        }
-    }
-
-    private fun softKeyboard(on: Boolean) {
-        val wanted = if (on) "1" else "0"
-        shell("settings put secure show_ime_with_hard_keyboard $wanted")
-        compose.waitUntil(10_000) { shell("settings get secure show_ime_with_hard_keyboard").trim() == wanted }
-        // A system dialog, such as of a launcher that stopped answering, keeps
-        // the focus of the window, and a window without it gets no keyboard.
-        if (on) shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
-    }
-
-    private fun shell(command: String): String {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        // Read to its end: the command is over by then.
-        return ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
-            .use { it.readBytes().decodeToString() }
-    }
-
-    private fun staysAboveTheKeyboard(field: String, button: String) {
-        val window = compose.activity.window
-        val ime = WindowInsetsCompat.Type.ime()
-        val keys = WindowCompat.getInsetsController(window, window.decorView)
-        fun insets() = requireNotNull(ViewCompat.getRootWindowInsets(window.decorView))
-        fun keyboard() = compose.runOnUiThread { insets().getInsets(ime).bottom }
-        // The handle of the cursor is a second root.
-        fun height() = compose.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().size.height
-        // The hide can land late, over the next keyboard: waited until it stays away.
-        fun leave() {
-            compose.runOnUiThread {
-                compose.activity.currentFocus?.clearFocus()
-                keys.hide(ime)
-            }
-            var gone = 0L
-            compose.waitUntil(30_000) {
-                val now = SystemClock.uptimeMillis()
-                if (keyboard() > 0) gone = 0L else if (gone == 0L) gone = now
-                gone != 0L && now - gone >= 1_000
-            }
-        }
-        fun ask() {
-            compose.onNodeWithTag(field).performClick()
-            compose.runOnUiThread { keys.show(ime) }
-        }
-        compose.waitForTag(field)
-        runCatching { compose.waitUntil(10_000) { compose.activity.hasWindowFocus() } }
-        // The emulator can drop a request for its keyboard: asked again.
-        var asked = 0
-        do {
-            if (asked > 0) leave()
-            ask()
-            val out = runCatching { compose.waitUntil(10_000) { keyboard() > 0 } }.isSuccess
-        } while (!out && ++asked < 3)
-        var covered = keyboard()
-        val shown = covered > 0
-        if (!shown) {
-            // An image that shows none: the app is told of one, and its layout still checked.
-            covered = height() / 3
-            compose.runOnUiThread {
-                val given = WindowInsetsCompat.Builder(insets())
-                    .setInsets(ime, Insets.of(0, 0, 0, covered))
-                    .setVisible(ime, true)
-                    .build()
-                ViewCompat.dispatchApplyWindowInsets(window.decorView, given)
-            }
-        }
-        // A keyboard that is out can still settle at another height, or leave: read it each time.
-        fun over() = if (shown) keyboard() else covered
-        fun bottom() = compose.onNodeWithTag(button).fetchSemanticsNode().boundsInRoot.bottom
-        fun waitToFit() = runCatching {
-            compose.waitUntil(10_000) { over().let { it > 0 && bottom() <= height() - it } }
-        }
-        var fits = waitToFit()
-        var again = 0
-        while (fits.isFailure && over() == 0 && again++ < 3) {
-            ask()
-            fits = waitToFit()
-        }
-        fits.exceptionOrNull()?.let {
-            compose.screenshot("failed-$button-keyboard")
-            throw AssertionError(
-                "$button over the keyboard: bottom ${bottom()}, root ${height()}, keyboard ${over()}",
-                it,
-            )
-        }
-        leave()
-        if (!shown) {
-            compose.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(window.decorView, insets()) }
-        }
     }
 
     companion object {

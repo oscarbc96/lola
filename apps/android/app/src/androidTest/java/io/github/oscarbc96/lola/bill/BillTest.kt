@@ -4,6 +4,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import io.github.oscarbc96.lola.withKeyboard
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
@@ -116,8 +120,8 @@ class BillTest {
         eventually("the server is there") { repository.core().connection().link == LinkState.ONLINE }
         val core = repository.core()
         val id = DemoHouse.id(table)
-        core.draft(id)?.lines.orEmpty().forEach { act(Action.DraftRemove(id, it.unit)) }
-        val sitting = core.table(id)?.sitting ?: return
+        // A draft of a free table would go with the next order; closing drops the others.
+        val sitting = core.table(id)?.sitting ?: return act(Action.DraftClear(id))
         core.bill(sitting)!!.lines.filter { it.price == null }
             .forEach { act(Action.SetSpecialPrice(sitting, it.unit, 0)) }
         settled()
@@ -227,11 +231,12 @@ class BillTest {
         left(220)
         compose.screenshot("Seu3")
         pick("Canya")
+        unlocked("bill-pay")
         compose.screenshot("PerPlats")
         pay()
         left(0)
-        compose.screenshot("Seu4")
         unlocked("bill-close")
+        compose.screenshot("Seu4")
         compose.tap("bill-close")
         compose.waitForTag("bill-confirm")
         compose.screenshot("Dialeg2")
@@ -252,7 +257,14 @@ class BillTest {
         openBill(21)
         people(4)
         awaitCount(hasTestTag("bill-part"), 4)
+        compose.onNodeWithTag("bill-people-less").assertWidthIsAtLeast(64.dp)
+        compose.onNodeWithTag("bill-people-more").assertWidthIsAtLeast(64.dp)
+        // The last part keeps the width of its column.
+        val parts = compose.onAllNodesWithTag("bill-part").fetchSemanticsNodes()
+        assertEquals(parts.first().size.width, parts.last().size.width)
         compose.screenshot("Iguals1")
+        // The keyboard leaves the bottom bar in sight, just over it.
+        compose.withKeyboard(compose.activity, "bill-people", "bill-no-receipt", snug = 20.dp)
         payPart(1)
         compose.screenshot("PartsIguals")
         payPart(2)
@@ -260,6 +272,7 @@ class BillTest {
         payPart(3)
         payPart(4)
         left(0)
+        unlocked("bill-close")
         compose.screenshot("Iguals3")
         close()
     }
@@ -280,6 +293,7 @@ class BillTest {
         payPart(2)
         payPart(3)
         left(0)
+        unlocked("bill-close")
         compose.screenshot("Mixt3")
         close()
     }
@@ -302,6 +316,12 @@ class BillTest {
         compose.tap("split-4")
         // A shared row shows what a part of it costs.
         await(row("Aigua") and hasText(money(45), substring = true))
+        pick("Aigua")
+        await(row("Aigua") and hasText("1 de 4 parts", substring = true))
+        pick("Aigua")
+        pick("Aigua")
+        pick("Aigua")
+        pick("Aigua")
         for (paid in 1..4) {
             pick("Aigua")
             pay()
@@ -333,7 +353,9 @@ class BillTest {
     fun aSpecialOrderWithoutPriceBlocksPayment() {
         compose.waitForTables()
         free(25)
-        act(Action.DraftAddSpecial(DemoHouse.id(25), "Arròs negre", Station.KITCHEN, null, Course.MAINS))
+        repeat(2) {
+            act(Action.DraftAddSpecial(DemoHouse.id(25), "Arròs negre", Station.KITCHEN, null, Course.MAINS))
+        }
         act(Action.DraftAdd(DemoHouse.id(25), DemoHouse.id(CANYA), emptyList(), emptyList(), ""))
         send(25)
         openBill(25)
@@ -342,11 +364,36 @@ class BillTest {
         compose.onAllNodesWithTag("bill-part").assertCountEquals(0)
         compose.onAllNodesWithTag("bill-close").assertCountEquals(0)
         compose.onNodeWithTag("bill-price-go").assertIsNotEnabled()
+        // Two of the same dish: one price for both.
+        compose.onAllNodesWithTag("bill-price").assertCountEquals(1)
+        await(hasText("Especial, preu de cada un"))
         compose.screenshot("PreuPendent")
+        compose.withKeyboard(compose.activity, "bill-price", "bill-no-receipt", snug = 20.dp)
         compose.onNodeWithTag("bill-price").performTextReplacement("12")
         compose.tap("bill-price-go")
         compose.waitForTag("bill-mode-items")
-        left(1420)
+        left(2620)
+    }
+
+    @Test
+    fun closingWithAHalfWrittenOrderAsksAndDropsIt() {
+        order(19, CANYA)
+        val id = DemoHouse.id(19)
+        act(Action.DraftAdd(id, DemoHouse.id(CREMA), emptyList(), emptyList(), ""))
+        openBill(19)
+        people(1)
+        payPart(1)
+        unlocked("bill-close")
+        compose.tap("bill-close")
+        compose.waitForTag("bill-confirm")
+        await(hasText("Hi ha articles a mitges que no s'han enviat.", substring = true))
+        await(hasText("Encara falta servir", substring = true))
+        compose.screenshot("bill-close-unsent")
+        compose.onNodeWithText(repository.text("back")).performClick()
+        compose.awaitGone(hasTestTag("bill-confirm"))
+        assertEquals(1, repository.core().draft(id)?.lines?.size)
+        close()
+        eventually("the draft is gone") { repository.core().draft(id)?.lines.orEmpty().isEmpty() }
     }
 
     @Test

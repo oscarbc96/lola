@@ -909,6 +909,10 @@ pub struct BillView {
     pub unserved: Vec<(u32, String)>,
     pub closed: bool,
     pub can_reopen: bool,
+    /// This device has an order of the table written and not sent.
+    pub unsent: bool,
+    /// Money is due and no item left to pay costs anything.
+    pub only_equal: bool,
 }
 
 /// Units that read the same, or one unit that was shared.
@@ -1027,6 +1031,8 @@ pub fn bill(look: &Look, sitting: SittingId) -> BillView {
             .collect(),
         closed: found.is_some_and(|found| found.closed_at.is_some()),
         can_reopen: look.allowed(Command::ReopenSitting { sitting }),
+        unsent: false,
+        only_equal: false,
     }
 }
 

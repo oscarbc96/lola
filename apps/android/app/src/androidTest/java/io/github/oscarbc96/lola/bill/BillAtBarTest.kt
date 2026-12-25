@@ -7,7 +7,9 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
+import io.github.oscarbc96.lola.withKeyboard
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.oscarbc96.lola.MainActivity
 import io.github.oscarbc96.lola.await
@@ -36,10 +38,14 @@ class BillAtBarTest {
         Devices.app(Role.BAR)
         Devices.waiter.order(id(20), BEER, BEER)
         ActivityScenario.launch(MainActivity::class.java).use {
+            lateinit var activity: MainActivity
+            it.onActivity { shown -> activity = shown }
             compose.tap("pending-20")
             compose.tap("pending-bill-open")
             compose.waitForTag("bill-screen")
             compose.screenshot("bill-bar")
+            // A tablet in landscape: the bottom bar stays over the keyboard, just over it.
+            compose.withKeyboard(activity, "bill-people", "bill-no-receipt", snug = 20.dp)
             repeat(2) { paid ->
                 // A payment locks the next tap for a moment, against double taps.
                 compose.await(hasTestTag("bill-part") and isEnabled())

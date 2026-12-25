@@ -87,6 +87,7 @@ internal fun DevicesSection(
             onWifi,
             Modifier.fillMaxWidth().testTag("admin-wifi"),
             icon = Icons.Filled.Settings,
+            detail = session?.wifi,
         )
         session?.backup?.let { backup ->
             Card(Modifier.testTag("backup-card")) {
@@ -128,7 +129,14 @@ private fun DeviceCard(repository: LolaRepository, device: Device, own: Boolean,
                 Text(repository.text(device.role.nameId))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(if (device.connected) Icons.Filled.Check else Icons.Filled.Close, contentDescription = null)
-                    Text(repository.text(if (device.connected) "admin-device-connected" else "admin-device-away"))
+                    val seen = device.lastSeen.takeUnless { device.connected }
+                    Text(
+                        when {
+                            device.connected -> repository.text("admin-device-connected")
+                            seen != null -> repository.text("admin-device-seen", "ago" to repository.ago(seen))
+                            else -> repository.text("admin-device-away")
+                        },
+                    )
                 }
                 device.clockDrift?.let {
                     val minutes = (kotlin.math.abs(it) / 60_000).coerceAtLeast(1).toString()
@@ -159,12 +167,15 @@ private fun DeviceCard(repository: LolaRepository, device: Device, own: Boolean,
     }
 }
 
-/** The wifi the QR carries. Nothing reads the stored one, and what is typed is not saved away. */
+/** The wifi the QR carries. Only its name comes back, and what is typed is not saved away. */
 @Composable
 internal fun WifiScreen(repository: LolaRepository, saver: Saver, host: AdminHost, onClose: () -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
+    val session by repository.session.collectAsState()
+    val saved = session?.wifi
+    var typed by rememberSaveable { mutableStateOf<String?>(null) }
     var password by remember { mutableStateOf("") }
-    val dirty = name.isNotEmpty() || password.isNotEmpty()
+    val name = typed ?: saved.orEmpty()
+    val dirty = name != saved.orEmpty() || password.isNotEmpty()
     val title = repository.text("admin-wifi")
     val leaveText = repository.text("admin-leave-text", "name" to title)
     SideEffect { host.unsaved(leaveText.takeIf { dirty }) }
@@ -178,12 +189,13 @@ internal fun WifiScreen(repository: LolaRepository, saver: Saver, host: AdminHos
         BackTitle(repository, title, leave)
         saver.problem?.let { ConnectionBanner(it) }
         Text(repository.text("admin-wifi-help"))
-        Field(repository.text("admin-wifi-name"), name, { name = it }, Modifier.testTag("wifi-name"))
+        Field(repository.text("admin-wifi-name"), name, { typed = it }, Modifier.testTag("wifi-name"))
         Field(
             repository.text("wifi-password"),
             password,
             { password = it },
             Modifier.testTag("wifi-password"),
+            hint = repository.text("admin-wifi-saved").takeIf { saved != null },
             transformation = PasswordVisualTransformation(),
         )
         Card {
@@ -194,7 +206,7 @@ internal fun WifiScreen(repository: LolaRepository, saver: Saver, host: AdminHos
         Pill(
             repository.text("admin-save"),
             {
-                saver.write(listOf(Action.SetWifi(name.trim(), password))) {
+                saver.write(listOf(Action.SetWifi(name.trim(), password), Action.ListDevices)) {
                     host.unsaved(null)
                     onClose()
                 }
@@ -202,7 +214,7 @@ internal fun WifiScreen(repository: LolaRepository, saver: Saver, host: AdminHos
             Modifier.fillMaxWidth().testTag("wifi-save"),
             color = LolaThemeTokens.colors.primary,
             content = LolaThemeTokens.colors.onPrimary,
-            enabled = name.isNotBlank() && !saver.busy,
+            enabled = name.isNotBlank() && dirty && !saver.busy,
         )
     }
 }

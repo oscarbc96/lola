@@ -10,6 +10,8 @@
 
 # unused-ok: move-gone send-now
 # unused-ok: time-just-now time-minutes-ago time-hours-ago time-days-ago
+# unused-ok: admin-wifi-saved article-usual article-colour article-colour-choice order-usual
+# unused-ok: admin-menu-copy admin-menu-copy-title admin-menu-copy-text admin-menu-copy-yes admin-device-seen
 # (the relative-time ids are chosen at run time in src/format.rs)
 time-just-now = just now
 time-minutes-ago =
@@ -433,6 +435,10 @@ article-search = Search article
 article-all = All
 article-none = No article with that name.
 article-add = Article
+article-usual = Show among the usual ones
+article-colour = Colour of { $category }
+article-colour-choice = Colour { $number }
+order-usual = Usual
 article-available = { $name } available
 article-sold-out = Sold out
 article-left = { $count } left
@@ -515,9 +521,14 @@ admin-staff-pin-hint = 4 to 8 digits
 admin-staff-remove-title = Remove { $name }?
 admin-staff-remove-text = Their PIN stops working now. Their open tables go on.
 admin-link-device = Link a device
+admin-menu-copy = Copy the last menu
+admin-menu-copy-title = Copy the last menu?
+admin-menu-copy-text = It will replace the dishes now on this screen.
+admin-menu-copy-yes = Copy
 admin-wifi = Wifi of the venue
 admin-wifi-help = Type it once. New devices will join on their own when they scan the QR.
 admin-wifi-name = Name of the wifi
+admin-wifi-saved = Saved, type to change it
 admin-wifi-server = Lola server
 admin-wifi-detected = It is found on its own. No internet needed.
 admin-backup = Backup
@@ -526,6 +537,7 @@ admin-backup-never = No copy yet.
 admin-backup-failed = The copy failed { $when }.
 admin-device-connected = Connected
 admin-device-away = Not connected
+admin-device-seen = Seen { $ago }
 admin-device-clock = Clock off by { $count } min
 admin-device-this = This device
 admin-unlink = Unlink

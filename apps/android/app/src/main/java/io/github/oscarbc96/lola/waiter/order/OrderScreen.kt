@@ -78,6 +78,9 @@ import kotlinx.coroutines.flow.flowOf
 
 private const val MENU_TAB = "\u0000menu"
 
+/** No category can have this name: it is the usual ones of all of them. */
+private const val USUAL_TAB = "\u0000usual"
+
 /** Where the menu tab goes among the categories: after what is asked for first. */
 private const val MENU_AT = 2
 
@@ -113,6 +116,8 @@ internal fun OrderScreen(
     val menus = menu?.menus.orEmpty()
     val tabs = categories.map { it.name }.toMutableList()
     if (menus.isNotEmpty()) tabs.add(minOf(MENU_AT, tabs.size), MENU_TAB)
+    val usual = menu?.usual.orEmpty()
+    if (usual.isNotEmpty()) tabs.add(0, USUAL_TAB)
     val current = tab?.takeIf { it in tabs } ?: tabs.firstOrNull()
     val lines = draft?.lines.orEmpty()
     val allergies = draft?.shownAllergies
@@ -185,9 +190,7 @@ internal fun OrderScreen(
                 banner?.let { ConnectionBanner(it) }
                 AllergyBar(repository, allergies) { panel = Panel.Allergies }
                 val open: (Tile) -> Unit = { panel = Panel.Options(it.id) }
-                val tint: (Tile) -> Color? = { tile ->
-                    categoryTint(categories.indexOfFirst { c -> c.articles.any { it.id == tile.id } })
-                }
+                val tint: (Tile) -> Color? = { categoryTint(it.colour.toInt()) }
                 when {
                     searching -> {
                         SearchField(repository, query, { query = it }) { searching = false }
@@ -201,7 +204,11 @@ internal fun OrderScreen(
                     else -> Grid(
                         repository,
                         table,
-                        categories.find { it.name == current }?.articles.orEmpty(),
+                        if (current == USUAL_TAB) {
+                            usual
+                        } else {
+                            categories.find { it.name == current }?.articles.orEmpty()
+                        },
                         lines,
                         tint,
                         open,
@@ -340,7 +347,13 @@ private fun Tabs(
                     .fillMaxHeight()
                     .heightIn(min = 56.dp)
                     .selectable(selected = on, role = Role.Tab) { onTab(name) }
-                    .testTag(if (menu) "tab-menu" else "tab-$name"),
+                    .testTag(
+                        when (name) {
+                            MENU_TAB -> "tab-menu"
+                            USUAL_TAB -> "tab-usual"
+                            else -> "tab-$name"
+                        },
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
@@ -351,7 +364,11 @@ private fun Tabs(
                 )
                 Box(Modifier.weight(1f).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        if (menu) repository.text("menu-tab") else name,
+                        when (name) {
+                            MENU_TAB -> repository.text("menu-tab")
+                            USUAL_TAB -> repository.text("order-usual")
+                            else -> name
+                        },
                         fontSize = 16.sp,
                         lineHeight = 19.sp,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,

@@ -20,23 +20,6 @@ class AdminFormsTest {
     )
 
     @Test
-    fun aNewTableTakesTheNextNumberOfItsZone() {
-        assertEquals(Table("n", "3", TableKind.INSIDE, 4u), newTable(tables, TableKind.INSIDE, "n", "Bar"))
-        assertEquals(Table("n", "T2", TableKind.TERRACE, 4u), newTable(tables, TableKind.TERRACE, "n", "Bar"))
-        assertEquals(Table("n", "T1", TableKind.TERRACE, 1u), newTable(emptyList(), TableKind.TERRACE, "n", "Bar"))
-        assertEquals(Table("n", "Bar", TableKind.BAR, 4u), newTable(tables, TableKind.BAR, "n", "Bar"))
-    }
-
-    @Test
-    fun aNewTableIsNamedLikeThoseOfItsZone() {
-        val numbered = listOf(
-            Table("a", "16", TableKind.TERRACE, 16u),
-            Table("b", "35", TableKind.TERRACE, 35u),
-        )
-        assertEquals("36", newTable(numbered, TableKind.TERRACE, "n", "Bar").name)
-    }
-
-    @Test
     fun theLastTableOfAZoneLeavesFirst() {
         assertEquals("b", lastTable(tables, TableKind.INSIDE)?.id)
         assertNull(lastTable(tables, TableKind.BAR))

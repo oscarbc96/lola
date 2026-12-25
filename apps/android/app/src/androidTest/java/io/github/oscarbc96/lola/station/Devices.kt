@@ -134,6 +134,7 @@ internal object Devices {
             Article(
                 id, name, "Demo", 0u, 500, station, course, emptyList(), emptyList(), true,
                 allergens.map { AllergenLevel(it, Presence.CONTAINS) },
+                false,
             ),
         ),
     )

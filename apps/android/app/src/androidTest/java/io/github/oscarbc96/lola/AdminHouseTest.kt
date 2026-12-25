@@ -88,6 +88,7 @@ class AdminHouseTest {
         // Installing now would lose what is typed.
         compose.onAllNodesWithTag("update-notice").assertCountEquals(0)
         compose.screenshot("16-article-variations")
+        staysAboveTheKeyboard("variation-name", "article-save")
         compose.tap("article-save")
         compose.waitUntil(60_000) { bar.adminArticles().any { it.variations.firstOrNull()?.name == "Salsa" } }
 

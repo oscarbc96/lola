@@ -342,23 +342,20 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
         Action::RemoveServed { sitting, unit } => {
             queue(inner, Command::RemoveServed { sitting, unit }, now)
         }
-        Action::Pay { sitting, split } => {
-            if !inner.online() {
-                return refused(Refusal::Offline);
-            }
-            let shown = bill(&inner.state, sitting);
-            let charge = match shown.charge(&split) {
-                Ok(charge) => charge,
-                Err(rejection) => return refused(Refusal::Rules(rejection)),
-            };
+        Action::Pay {
+            sitting,
+            split,
+            amount,
+            due,
+        } => {
             let command = Command::Pay {
                 sitting,
                 payment: PaymentId(new_uuid(now)),
                 split,
-                amount: charge.amount,
-                due: shown.due,
+                amount,
+                due,
             };
-            queue(inner, command, now)
+            online_queue(inner, command, now)
         }
         Action::UndoPayment { sitting, payment } => {
             online_queue(inner, Command::UndoPayment { sitting, payment }, now)
@@ -437,9 +434,12 @@ fn charge(inner: &mut Inner, sitting: SittingId, now: Timestamp) -> ActResult {
                 .map_or_else(Vec::new, |found| found.payments.keys().copied().collect())
         };
         let before = paid(inner);
+        let due = bill(&inner.state, sitting).due;
         let all = Action::Pay {
             sitting,
             split: Split::Equal { parts: 1 },
+            amount: due,
+            due,
         };
         let taken = act(inner, all, now);
         if matches!(taken, ActResult::Refused(_)) {

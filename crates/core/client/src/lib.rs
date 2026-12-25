@@ -366,10 +366,12 @@ pub enum Action {
         sitting: SittingId,
         unit: UnitId,
     },
-    /// Charges what `split` says of the bill as it is shown now.
+    /// Charges what `split` says, if the bill still is what the screen showed.
     Pay {
         sitting: SittingId,
         split: Split,
+        amount: Cents,
+        due: Cents,
     },
     UndoPayment {
         sitting: SittingId,

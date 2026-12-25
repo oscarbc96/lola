@@ -38,7 +38,9 @@ import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.BillRowView
 import io.github.oscarbc96.lola.core.BillView
+import io.github.oscarbc96.lola.core.ItemShare
 import io.github.oscarbc96.lola.core.PaymentView
+import io.github.oscarbc96.lola.core.Split
 import io.github.oscarbc96.lola.theme.LolaLight
 import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
@@ -75,14 +77,14 @@ internal fun EqualParts(
     view: BillView,
     typed: String?,
     onTyped: (String) -> Unit,
-    onPay: (UInt) -> Unit,
+    onPay: (parts: UInt, amount: Long, due: Long) -> Unit,
     onUndo: (String) -> Unit,
+    locked: Boolean,
 ) {
     val paid = view.payments.filter { it.parts != null }
-    val text = typed ?: (view.people?.toInt() ?: 2).toString()
-    val people = (text.toIntOrNull() ?: 1).coerceAtLeast(1)
-    val left = if (view.due > 0) (people - view.equalPaid.toInt()).coerceAtLeast(1) else 0
-    val parts = if (left > 0) repository.equalParts(view.sitting, left) else emptyList()
+    val split = repository.equalSplit(view.sitting, typed) ?: return
+    val text = typed ?: split.people?.toString().orEmpty()
+    val parts = split.parts
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -90,7 +92,7 @@ internal fun EqualParts(
     ) {
         Choice(
             "−",
-            { onTyped((people - 1).coerceAtLeast(1).toString()) },
+            { onTyped(split.fewer.toString()) },
             Modifier
                 .testTag("bill-people-less")
                 .semantics { contentDescription = repository.text("bill-people-less") },
@@ -107,7 +109,7 @@ internal fun EqualParts(
         )
         Choice(
             "+",
-            { onTyped((people + 1).coerceAtMost(99).toString()) },
+            { onTyped(split.more.toString()) },
             Modifier
                 .testTag("bill-people-more")
                 .semantics { contentDescription = repository.text("bill-people-more") },
@@ -136,9 +138,8 @@ internal fun EqualParts(
         }
         Text(note, Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
     }
-    val items = view.payments.filter { it.parts == null }.sumOf { it.amount }
-    if (items > 0) {
-        Text(repository.text("bill-items-paid", "amount" to repository.money(items)))
+    if (view.itemsPaid > 0) {
+        Text(repository.text("bill-items-paid", "amount" to repository.money(view.itemsPaid)))
     }
     if (paid.isEmpty() && parts.isEmpty()) return
     Text(repository.text("bill-tap-paid"), fontWeight = FontWeight.SemiBold)
@@ -153,7 +154,7 @@ internal fun EqualParts(
                 repository.text("bill-paid"),
                 repository.money(payment.amount),
                 done = true,
-                enabled = payment.canUndo,
+                enabled = payment.canUndo && !locked,
                 Modifier.weight(1f).testTag("bill-part-paid"),
             ) { onUndo(payment.id) }
         }
@@ -163,9 +164,9 @@ internal fun EqualParts(
                 repository.text("bill-person", "number" to number.toString()),
                 repository.money(amount),
                 done = false,
-                enabled = true,
+                enabled = !locked,
                 Modifier.weight(1f).testTag("bill-part"),
-            ) { onPay(left.toUInt()) }
+            ) { onPay(parts.size.toUInt(), parts.first(), split.due) }
         }
     }
 }
@@ -207,6 +208,7 @@ internal fun Items(
     shared: Map<String, Int>,
     onPicks: (Map<String, Int>) -> Unit,
     onShare: (String) -> Unit,
+    onReprice: (String) -> Unit,
     onEqual: () -> Unit,
 ) {
     // A unit being shared here leaves the row of the others.
@@ -238,6 +240,15 @@ internal fun Items(
             of > 1 -> repository.text("bill-parts-left", "count" to left.toString())
             else -> repository.text("bill-units-left", "count" to left.toString())
         }
+        // What is picked of the row, or its next part; once paid, what it cost.
+        val picked = row.units.mapNotNull { unit -> picks[unit]?.let { unit to it } }
+        val asked = picked.ifEmpty { listOfNotNull(row.units.firstOrNull { openOf(row, it) > 0 }?.let { it to 1 }) }
+        val price = if (left == 0) {
+            row.paid.takeIf { it > 0 } ?: row.total
+        } else {
+            val items = asked.map { (unit, parts) -> ItemShare(unit, parts.toUInt(), of.toUInt()) }
+            repository.quote(view.sitting, Split.Items(items)) ?: row.total
+        }
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -266,7 +277,7 @@ internal fun Items(
                         Text(name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         Text(info, fontSize = 14.sp)
                     }
-                    row.price?.let { Text(repository.money(it * row.units.size), fontSize = 18.sp) }
+                    price?.let { Text(repository.money(it), fontSize = 18.sp) }
                 }
             }
             if (left > 0) {
@@ -285,12 +296,25 @@ internal fun Items(
                 )
             }
         }
+        if (row.special) {
+            Choice(
+                repository.text("bill-reprice"),
+                { onReprice(row.units.first()) },
+                Modifier.fillMaxWidth().testTag("bill-reprice"),
+                height = LolaMinTouchTarget.value.toInt(),
+            )
+        }
     }
 }
 
 /** What has been paid, each with the way back. */
 @Composable
-internal fun Payments(repository: LolaRepository, payments: List<PaymentView>, onUndo: (String) -> Unit) {
+internal fun Payments(
+    repository: LolaRepository,
+    payments: List<PaymentView>,
+    locked: Boolean,
+    onUndo: (String) -> Unit,
+) {
     if (payments.isEmpty()) return
     Text(repository.text("bill-payments"), fontWeight = FontWeight.Bold)
     payments.forEach { payment ->
@@ -305,7 +329,7 @@ internal fun Payments(repository: LolaRepository, payments: List<PaymentView>, o
                 repository.text("undo"),
                 { onUndo(payment.id) },
                 Modifier.testTag("bill-payment-undo"),
-                enabled = payment.canUndo,
+                enabled = payment.canUndo && !locked,
                 height = LolaMinTouchTarget.value.toInt(),
             )
         }

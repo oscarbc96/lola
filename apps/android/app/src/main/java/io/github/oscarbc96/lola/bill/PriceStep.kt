@@ -25,6 +25,38 @@ import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.BillView
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.waiter.Choice
+import io.github.oscarbc96.lola.waiter.Sheet
+
+/** Another price for a special order nobody has paid. */
+@Composable
+internal fun PriceSheet(repository: LolaRepository, name: String, onClose: () -> Unit, onPrice: (Long) -> Unit) {
+    var typed by rememberSaveable { mutableStateOf("") }
+    val price = repository.parseMoney(typed)
+    Sheet(
+        "bill-reprice-sheet",
+        onClose = onClose,
+        buttons = {
+            Choice(repository.text("back"), onClose, Modifier.weight(1f))
+            Choice(
+                repository.text("bill-continue"),
+                { price?.let(onPrice) },
+                Modifier.weight(1f).testTag("bill-reprice-go"),
+                enabled = price != null,
+                primary = true,
+            )
+        },
+    ) {
+        Text(name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = typed,
+            onValueChange = { typed = it },
+            modifier = Modifier.fillMaxWidth().testTag("bill-reprice-price"),
+            placeholder = { Text(repository.text("special-price-example")) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+        )
+    }
+}
 
 /** The special orders without a price: nothing is charged before they all have one. */
 @Composable

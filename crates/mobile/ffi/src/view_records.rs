@@ -694,6 +694,30 @@ pub struct BillRowView {
     pub price: Option<i64>,
     pub shares: u32,
     pub shares_paid: u32,
+    pub total: Option<i64>,
+    pub paid: i64,
+    pub special: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct EqualSplit {
+    pub people: Option<u32>,
+    pub fewer: u32,
+    pub more: u32,
+    pub due: i64,
+    pub parts: Vec<i64>,
+}
+
+impl From<source::EqualSplit> for EqualSplit {
+    fn from(value: source::EqualSplit) -> Self {
+        Self {
+            people: value.people,
+            fewer: value.fewer,
+            more: value.more,
+            due: value.due.0,
+            parts: value.parts.into_iter().map(|part| part.0).collect(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -716,6 +740,7 @@ pub struct BillView {
     pub table: Option<String>,
     pub table_name: String,
     pub people: Option<u32>,
+    pub items_paid: i64,
     pub equal_paid: u32,
     pub unserved: Vec<UnservedItem>,
     pub closed: bool,
@@ -764,11 +789,15 @@ impl From<source::BillView> for BillView {
                     price: row.price.map(|price| price.0),
                     shares: row.shares,
                     shares_paid: row.shares_paid,
+                    total: row.total.map(|total| total.0),
+                    paid: row.paid.0,
+                    special: row.special,
                 })
                 .collect(),
             table: value.table.map(|table| text(table.0)),
             table_name: value.table_name,
             people: value.people,
+            items_paid: value.items_paid.0,
             equal_paid: value.equal_paid,
             unserved: value
                 .unserved

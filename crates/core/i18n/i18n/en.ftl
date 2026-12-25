@@ -627,7 +627,9 @@ menu-noted = (note)
 # unused-ok: bill-close bill-close-ask bill-unserved bill-close-yes bill-closed-undo
 # unused-ok: bill-was-closed bill-split-ask bill-split-more bill-split-how-many
 # unused-ok: bill-split-none bill-unpriced-title bill-unpriced-hint bill-special
+# unused-ok: bill-reprice
 # unused-ok: bill-continue bill-already-paid bill-changed bill-payments bill-equal-part
+bill-reprice = Change the price
 bill-button = Bill
 bill-title = Bill, table { $name }
 bill-mode-equal = Equal parts
@@ -638,7 +640,13 @@ bill-people = People
 bill-people-less = One person fewer
 bill-people-more = One person more
 bill-per-person = per person, exact
-bill-uneven = { $first } pay { $amount } and { $second } pay { $rest }
+bill-uneven = { $first ->
+    [one] 1 pays { $amount }
+   *[other] { $first } pay { $amount }
+} and { $second ->
+    [one] 1 pays { $rest }
+   *[other] { $second } pay { $rest }
+}
 bill-items-paid = Already paid by item: { $amount }. The rest is split.
 bill-tap-paid = Tap who has paid
 bill-person = Person { $number }

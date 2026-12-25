@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
@@ -72,7 +73,8 @@ class BillTest {
         core.bill(sitting)!!.lines.filter { it.price == null }
             .forEach { act(Action.SetSpecialPrice(sitting, it.unit, 0)) }
         settled()
-        if (core.bill(sitting)!!.due > 0) act(Action.Pay(sitting, Split.Equal(1u)))
+        val due = core.bill(sitting)!!.due
+        if (due > 0) act(Action.Pay(sitting, Split.Equal(1u), due, due))
         act(Action.CloseSitting(sitting))
         eventually("table $table is free") { core.table(id)?.sitting == null }
         settled()
@@ -121,7 +123,13 @@ class BillTest {
 
     private fun pick(name: String) = compose.tap(row(name), scroll = true)
 
-    private fun pay() = compose.tap("bill-pay")
+    /** A payment locks the next tap for a moment, against double taps. */
+    private fun unlocked(tag: String) = compose.await(hasTestTag(tag) and isEnabled())
+
+    private fun pay() {
+        unlocked("bill-pay")
+        compose.tap("bill-pay")
+    }
 
     private fun people(n: Int) {
         compose.waitForTag("bill-people")
@@ -130,7 +138,7 @@ class BillTest {
     }
 
     private fun payPart(paid: Int) {
-        compose.waitForTag("bill-part")
+        compose.await(hasTestTag("bill-part") and isEnabled())
         // The keyboard of the people field may still be up and hide the last parts.
         compose.onAllNodesWithTag("bill-part").onFirst().performScrollTo().performClick()
         compose.awaitCount(hasTestTag("bill-part-paid"), paid)
@@ -226,6 +234,8 @@ class BillTest {
         compose.await(row("Aigua") and hasText("9", substring = true))
         compose.tap(share)
         compose.tap("split-4")
+        // A shared row shows what a part of it costs.
+        compose.await(row("Aigua") and hasText(money(45), substring = true))
         for (paid in 1..4) {
             pick("Aigua")
             pay()
@@ -241,12 +251,14 @@ class BillTest {
         pick("Canya")
         pay()
         left(550)
+        unlocked("bill-payment-undo")
         compose.tap("bill-payment-undo", scroll = true)
         left(770)
         compose.tap("bill-mode-equal")
         people(2)
         payPart(1)
         left(385)
+        unlocked("bill-part-paid")
         compose.tap("bill-part-paid")
         left(770)
     }
@@ -281,7 +293,7 @@ class BillTest {
             eventually("the bar is on") { bar.connection().link == LinkState.ONLINE }
             eventually("the bar has the bill") { bar.bill(sitting)?.lines?.size == 2 }
             val canya = bar.bill(sitting)!!.lines.first { it.name == "Canya" }.unit
-            bar.ok(Action.Pay(sitting, Split.Items(listOf(ItemShare(canya, 1u, 1u)))))
+            bar.ok(Action.Pay(sitting, Split.Items(listOf(ItemShare(canya, 1u, 1u))), 220L, 770L))
             compose.await(hasTestTag("bill-message") and hasText("Ja cobrada", substring = true))
         }
         left(550)
@@ -335,6 +347,20 @@ class BillTest {
         compose.waitForTag("bill-part")
         compose.onNodeWithTag("bill-people").performTextReplacement("")
         compose.awaitCount(hasTestTag("bill-part"), 0)
+    }
+
+    @Test
+    fun aSpecialPriceCanBeCorrected() {
+        compose.waitForTables()
+        free(32)
+        act(Action.DraftAddSpecial(DemoHouse.id(32), "Pa torrat", Station.KITCHEN, 12000, Course.MAINS))
+        send(32)
+        byItems(32)
+        compose.tap("bill-reprice", scroll = true)
+        compose.waitForTag("bill-reprice-sheet")
+        compose.onNodeWithTag("bill-reprice-price").performTextReplacement("12")
+        compose.tap("bill-reprice-go")
+        left(1200)
     }
 
     /** Leaves a canya unpaid on table 29 for [BillWithoutServerTest]. */

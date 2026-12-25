@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
-import io.github.oscarbc96.lola.core.BillView
 import io.github.oscarbc96.lola.core.ItemShare
 import io.github.oscarbc96.lola.core.Refusal
 import io.github.oscarbc96.lola.core.Rejection
@@ -42,9 +41,12 @@ import io.github.oscarbc96.lola.ui.collectOnMain
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Header
 import io.github.oscarbc96.lola.waiter.Sheet
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class Mode { EQUAL, ITEMS }
+
+private const val DOUBLE_TAP_MILLIS = 600L
 
 private fun rejectionText(rejection: Rejection): String = when (rejection) {
     Rejection.AlreadyPaid, Rejection.NothingDue -> "bill-already-paid"
@@ -82,9 +84,10 @@ internal fun BillScreen(
     var asking by rememberSaveable { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
-    // What was due when the last payment was asked: a second tap before the
-    // screen shows the first one charges nothing.
-    var paying by remember { mutableStateOf<Long?>(null) }
+    // Locked from a payment or an undo until a moment after it is done: the
+    // second tap of a double tap would pay or undo whatever moved under it.
+    var locked by remember { mutableStateOf(false) }
+    var repricing by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun act(action: Action, refused: () -> Unit = {}, done: () -> Unit = {}) {
@@ -100,19 +103,29 @@ internal fun BillScreen(
         }
     }
 
-    fun pay(shown: BillView, split: Split) {
-        if (paying == shown.due) return
-        paying = shown.due
+    fun once(action: Action, refused: () -> Unit = {}) {
+        if (locked) return
+        locked = true
+        message = null
+        scope.launch {
+            val result = repository.act(action)
+            if (result is ActResult.Refused) {
+                message = messageFor(result.refusal)
+                refused()
+            }
+            delay(DOUBLE_TAP_MILLIS)
+            locked = false
+        }
+    }
+
+    // `amount` and `due` are what the screen shows: the core refuses any other.
+    fun pay(split: Split, amount: Long, due: Long) {
+        if (locked) return
         val before = picks
         // Cleared first: paying them must not read as somebody else paying them.
         picks = emptyMap()
-        act(Action.Pay(sitting, split), refused = {
-            picks = before
-            paying = null
-        })
+        once(Action.Pay(sitting, split, amount, due), refused = { picks = before })
     }
-
-    LaunchedEffect(view?.paid) { paying = null }
 
     // What somebody else paid or took off while it was chosen here.
     LaunchedEffect(view) {
@@ -168,9 +181,10 @@ internal fun BillScreen(
                                 amount?.let {
                                     repository.text("bill-charge-next", "amount" to repository.money(it))
                                 } ?: repository.text("bill-choose"),
-                                { pay(shown, split) },
+                                { amount?.let { pay(split, it, shown.due) } },
                                 Modifier.fillMaxWidth().testTag("bill-pay"),
-                                enabled = amount != null,
+                                // Units that cost nothing leave nothing to pay.
+                                enabled = !locked && amount != null && amount > 0,
                                 primary = true,
                                 height = 60,
                             )
@@ -243,15 +257,16 @@ internal fun BillScreen(
                         chosen = mode == Mode.ITEMS,
                     )
                 }
-                val undo = { payment: String -> act(Action.UndoPayment(sitting, payment)) }
+                val undo = { payment: String -> once(Action.UndoPayment(sitting, payment)) }
                 if (mode == Mode.EQUAL) {
                     EqualParts(
                         repository,
                         shown,
                         typed = people,
                         onTyped = { people = it },
-                        onPay = { parts -> pay(shown, Split.Equal(parts)) },
+                        onPay = { parts, amount, due -> pay(Split.Equal(parts), amount, due) },
                         onUndo = undo,
+                        locked = locked,
                     )
                 } else {
                     Items(
@@ -264,12 +279,13 @@ internal fun BillScreen(
                             picks = it
                         },
                         onShare = { sharing = it },
+                        onReprice = { repricing = it },
                         onEqual = { mode = Mode.EQUAL },
                     )
                 }
                 // The equal parts have their own tiles to undo them.
                 val listed = shown.payments.filter { mode == Mode.ITEMS || it.parts == null }
-                Payments(repository, listed, undo)
+                Payments(repository, listed, locked, undo)
             }
         }
         sharing?.let { unit ->
@@ -278,6 +294,13 @@ internal fun BillScreen(
                 sharing = null
                 picks = picks - unit
                 shared = if (of == null) shared - unit else shared + (unit to of)
+            }
+        }
+        repricing?.let { first ->
+            val row = shown?.rows?.find { first in it.units } ?: return@let
+            PriceSheet(repository, row.name, onClose = { repricing = null }) { price ->
+                repricing = null
+                row.units.forEach { act(Action.SetSpecialPrice(sitting, it, price)) }
             }
         }
         if (asking && shown != null) {

@@ -2,6 +2,7 @@ package io.github.oscarbc96.lola.bill
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.oscarbc96.lola.MainActivity
+import io.github.oscarbc96.lola.await
 import io.github.oscarbc96.lola.awaitCount
 import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.screenshot
@@ -39,7 +41,8 @@ class BillAtBarTest {
             compose.waitForTag("bill-screen")
             compose.screenshot("bill-bar")
             repeat(2) { paid ->
-                compose.waitForTag("bill-part")
+                // A payment locks the next tap for a moment, against double taps.
+                compose.await(hasTestTag("bill-part") and isEnabled())
                 compose.onAllNodesWithTag("bill-part").onFirst().performClick()
                 compose.awaitCount(hasTestTag("bill-part-paid"), paid + 1)
             }

@@ -160,6 +160,8 @@ pub enum Action {
     Pay {
         sitting: String,
         split: Split,
+        amount: i64,
+        due: i64,
     },
     UndoPayment {
         sitting: String,
@@ -477,9 +479,16 @@ impl TryFrom<Action> for client::Action {
                 sitting: id!(SittingId, sitting),
                 unit: id!(UnitId, unit),
             },
-            Action::Pay { sitting, split } => Self::Pay {
+            Action::Pay {
+                sitting,
+                split,
+                amount,
+                due,
+            } => Self::Pay {
                 sitting: id!(SittingId, sitting),
                 split: split.try_into()?,
+                amount: Cents(amount),
+                due: Cents(due),
             },
             Action::UndoPayment { sitting, payment } => Self::UndoPayment {
                 sitting: id!(SittingId, sitting),

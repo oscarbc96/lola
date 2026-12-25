@@ -494,6 +494,7 @@ goes-kitchen = Va a cocina
 goes-bar = Va a barra
 menu-noted = (nota)
 
+bill-reprice = Cambiar el precio
 bill-button = Cuenta
 bill-title = Cuenta mesa { $name }
 bill-mode-equal = Partes iguales
@@ -504,7 +505,13 @@ bill-people = Personas
 bill-people-less = Una persona menos
 bill-people-more = Una persona más
 bill-per-person = por persona, exacto
-bill-uneven = { $first } pagan { $amount } y { $second } pagan { $rest }
+bill-uneven = { $first ->
+    [one] 1 paga { $amount }
+   *[other] { $first } pagan { $amount }
+} y { $second ->
+    [one] 1 paga { $rest }
+   *[other] { $second } pagan { $rest }
+}
 bill-items-paid = Ya pagado por artículos: { $amount }. Se divide el resto.
 bill-tap-paid = Toca quien ya ha pagado
 bill-person = Persona { $number }

@@ -30,9 +30,9 @@ pub use kitchen::{
 };
 pub use order::{
     ArticleTile, BillLineView, BillRowView, BillView, DailyMenuTile, DraftLineView, DraftView,
-    MenuCategory, MenuDishTile, MenuView, MoveTarget, PaymentView, ReviewSection, ReviewView,
-    RoundLine, SectionView, ShownAllergies, TableView, UnitView, bill, draft, equal_parts, menu,
-    quote, review, search, table,
+    EqualSplit, MenuCategory, MenuDishTile, MenuView, MoveTarget, PaymentView, ReviewSection,
+    ReviewView, RoundLine, SectionView, ShownAllergies, TableView, UnitView, bill, draft,
+    equal_split, menu, quote, review, search, table,
 };
 pub(crate) use order::{both_allergies, order_allergies, table_note};
 

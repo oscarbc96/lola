@@ -63,8 +63,24 @@ class BillTest {
 
     private fun settled() = eventually("the order is saved") { repository.core().connection().sending == 0u }
 
+    /** Other tests share the server: what they left on the table is paid and closed. */
+    private fun free(table: Int) {
+        val core = repository.core()
+        val id = DemoHouse.id(table)
+        core.draft(id)?.lines.orEmpty().forEach { act(Action.DraftRemove(id, it.unit)) }
+        val sitting = core.table(id)?.sitting ?: return
+        core.bill(sitting)!!.lines.filter { it.price == null }
+            .forEach { act(Action.SetSpecialPrice(sitting, it.unit, 0)) }
+        settled()
+        if (core.bill(sitting)!!.due > 0) act(Action.Pay(sitting, Split.Equal(1u)))
+        act(Action.CloseSitting(sitting))
+        eventually("table $table is free") { core.table(id)?.sitting == null }
+        settled()
+    }
+
     private fun order(table: Int, vararg articles: Int) {
         compose.waitForTables()
+        free(table)
         articles.forEach {
             act(Action.DraftAdd(DemoHouse.id(table), DemoHouse.id(it), emptyList(), emptyList(), ""))
         }
@@ -227,8 +243,11 @@ class BillTest {
     @Test
     fun aSpecialOrderWithoutPriceBlocksPayment() {
         compose.waitForTables()
+        free(25)
         act(Action.DraftAddSpecial(DemoHouse.id(25), "Arròs negre", Station.KITCHEN, null, Course.MAINS))
-        order(25, CANYA)
+        act(Action.DraftAdd(DemoHouse.id(25), DemoHouse.id(CANYA), emptyList(), emptyList(), ""))
+        act(Action.SendDraft(DemoHouse.id(25), Release.HOLD))
+        settled()
         openBill(25)
         compose.waitForTag("bill-unpriced")
         compose.onAllNodesWithTag("bill-pay").assertCountEquals(0)

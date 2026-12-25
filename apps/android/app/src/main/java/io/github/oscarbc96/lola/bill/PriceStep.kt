@@ -1,6 +1,7 @@
 package io.github.oscarbc96.lola.bill
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,7 +32,7 @@ internal fun PriceStep(repository: LolaRepository, view: BillView, onPrice: (Str
     var typed by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
     val missing = view.lines.filter { it.price == null }
     val prices = missing.map { line -> line.unit to typed[line.unit]?.let(repository::parseMoney) }
-    Message(repository.text("bill-unpriced-title"))
+    Box(Modifier.testTag("bill-unpriced")) { Message(repository.text("bill-unpriced-title")) }
     missing.forEach { line ->
         Surface(
             Modifier.fillMaxWidth(),

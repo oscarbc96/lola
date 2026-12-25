@@ -172,7 +172,8 @@ internal fun <T> SectionList(
                 Modifier
                     .offset {
                         val at = found.at - origin
-                        IntOffset((at.x - 220.dp.toPx()).roundToInt(), (at.y - 24.dp.toPx()).roundToInt())
+                        // Never off the left edge: the name must be read.
+                        IntOffset((at.x - 220.dp.toPx()).coerceAtLeast(0f).roundToInt(), (at.y - 24.dp.toPx()).roundToInt())
                     }
                     .width(250.dp)
                     .rotate(-2f),

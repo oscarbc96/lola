@@ -378,8 +378,18 @@ class AdminHouseTest {
                 ViewCompat.dispatchApplyWindowInsets(window.decorView, given)
             }
         }
-        compose.waitUntil("$button over the keyboard", 10_000) {
-            compose.onNodeWithTag(button).fetchSemanticsNode().boundsInRoot.bottom <= height() - covered
+        // A keyboard that is out can still settle at another height, or leave: read it each time.
+        fun over() = if (shown) keyboard() else covered
+        fun bottom() = compose.onNodeWithTag(button).fetchSemanticsNode().boundsInRoot.bottom
+        val fits = runCatching {
+            compose.waitUntil(10_000) { over().let { it > 0 && bottom() <= height() - it } }
+        }
+        fits.exceptionOrNull()?.let {
+            compose.screenshot("failed-$button-keyboard")
+            throw AssertionError(
+                "$button over the keyboard: bottom ${bottom()}, root ${height()}, keyboard ${over()}",
+                it,
+            )
         }
         leave()
         if (shown) {

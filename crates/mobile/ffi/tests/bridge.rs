@@ -469,6 +469,31 @@ fn a_typed_price_is_read_as_cents() {
 }
 
 #[test]
+fn catalan_elides_de_before_a_section_that_starts_with_a_vowel() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let core = open(&dir);
+    core.set_locale("ca".into());
+    let moved = |from: &str| {
+        let args = [
+            ("table", "T"),
+            ("name", "N"),
+            ("from", from),
+            ("to", "segons"),
+        ];
+        let args = args.map(|(key, value)| (key.to_owned(), value.to_owned()));
+        core.localize("station-moved".into(), args.into())
+    };
+    for (from, said) in [
+        ("primers", "de primers"),
+        ("primer de tot", "de primer de tot"),
+        ("extra", "d'extra"),
+        ("postres", "de postres"),
+    ] {
+        assert_eq!(moved(from), format!("T: N passa {said} a segons"));
+    }
+}
+
+#[test]
 fn a_scanned_code_says_its_wifi_server_and_role_before_linking() {
     let dir = tempfile::tempdir().expect("tempdir");
     let core = open(&dir);

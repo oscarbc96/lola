@@ -166,6 +166,16 @@ pub enum Action {
     ReopenSitting {
         sitting: String,
     },
+    Charge {
+        sitting: String,
+    },
+    UndoCharge {
+        sitting: String,
+    },
+    Ready {
+        sitting: String,
+        units: Vec<String>,
+    },
     UpsertArticle {
         article: Article,
     },
@@ -226,6 +236,10 @@ macro_rules! id {
     ($kind:ident, $text:expr) => {
         domain::$kind(uuid(&$text)?)
     };
+}
+
+fn unit_list(ids: Vec<String>) -> Result<Vec<domain::UnitId>, BadId> {
+    ids.into_iter().map(|unit| Ok(id!(UnitId, unit))).collect()
 }
 
 fn components(ids: Vec<String>) -> Result<Vec<domain::ComponentId>, BadId> {
@@ -443,6 +457,16 @@ impl TryFrom<Action> for client::Action {
             },
             Action::ReopenSitting { sitting } => Self::ReopenSitting {
                 sitting: id!(SittingId, sitting),
+            },
+            Action::Charge { sitting } => Self::Charge {
+                sitting: id!(SittingId, sitting),
+            },
+            Action::UndoCharge { sitting } => Self::UndoCharge {
+                sitting: id!(SittingId, sitting),
+            },
+            Action::Ready { sitting, units } => Self::Ready {
+                sitting: id!(SittingId, sitting),
+                units: unit_list(units)?,
             },
             Action::UpsertArticle { article } => {
                 Self::Admin(Command::UpsertArticle(article.try_into()?))

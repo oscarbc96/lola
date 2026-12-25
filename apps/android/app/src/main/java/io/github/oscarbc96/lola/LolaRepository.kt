@@ -14,6 +14,7 @@ import io.github.oscarbc96.lola.core.ErrorCode
 import io.github.oscarbc96.lola.core.LinkedServer
 import io.github.oscarbc96.lola.core.LolaCore
 import io.github.oscarbc96.lola.core.MenuView
+import io.github.oscarbc96.lola.core.PendingView
 import io.github.oscarbc96.lola.core.Refusal
 import io.github.oscarbc96.lola.core.RequestError
 import io.github.oscarbc96.lola.core.ReviewView
@@ -75,6 +76,7 @@ class LolaRepository(
     val kitchen: StateFlow<StationView?> = view { station(Station.KITCHEN) }
     val bar: StateFlow<StationView?> = view { station(Station.BAR) }
     val soldOut: StateFlow<SoldOutView?> = view { soldOut() }
+    val pending: StateFlow<PendingView?> = view { pending() }
     val adminArticles: StateFlow<List<Article>?> = view { adminArticles() }
     val adminTables: StateFlow<List<Table>?> = view { adminTables() }
     val adminStaff: StateFlow<List<Staff>?> = view { adminStaff() }
@@ -173,6 +175,12 @@ class LolaRepository(
     fun money(cents: Long): String = core.money(cents)
 
     fun newId(): String = core.newId()
+
+    /** Reads the views again: what counts minutes changes with no event. */
+    fun refresh() = changed()
+
+    /** For the tests, which need what the screens do not. */
+    internal fun core(): LolaCore = core
 
     override fun close() = core.close()
 

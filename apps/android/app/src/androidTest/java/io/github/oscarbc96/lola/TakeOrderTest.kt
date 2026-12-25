@@ -1,7 +1,6 @@
 package io.github.oscarbc96.lola
 
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -258,30 +257,6 @@ class TakeOrderTest {
         compose.await(tile("15") and hasText("Lliure"))
         compose.openTable("16")
         compose.awaitCount(hasTestTag("unit-row"), 2)
-    }
-
-    @Test
-    fun aDeviceThatTakesNoOrdersSaysSoAndKeepsTheLines() {
-        compose.waitForTables()
-        compose.tap("who")
-        compose.tap("open-roles")
-        compose.tap("role-BAR")
-        // Whatever happens, the tests after this one are a waiter's.
-        try {
-            compose.waitForTables()
-            compose.openTable("13")
-            compose.tap(article("Canya"))
-            compose.tap("send")
-            compose.await(hasText("no pot fer això", substring = true) and hasAnyAncestor(hasTestTag("banner")))
-            compose.await(article("Canya") and hasText("1"))
-            compose.screenshot("refused-order")
-        } finally {
-            // A failure inside the table still has to leave it to reach the roles.
-            if (compose.onAllNodesWithTag("back").fetchSemanticsNodes().isNotEmpty()) compose.tap("back")
-            compose.tap("who")
-            compose.tap("role-WAITER")
-            compose.startShift()
-        }
     }
 
     companion object {

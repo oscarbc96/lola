@@ -294,9 +294,13 @@ fn a_special_dish_for_the_kitchen_is_sent_without_choosing_a_course() {
 
 /// A device of the bar, which orders only at its own table (T2 of the house).
 fn bar(admin: &Phone) -> Phone {
-    let pairing = admin.pairing(Role::Bar);
+    device(admin, Role::Bar, "Bar")
+}
+
+fn device(admin: &Phone, role: Role, name: &str) -> Phone {
+    let pairing = admin.pairing(role);
     let phone = Phone::new();
-    phone.client.pair_with(&pairing, "Bar").unwrap();
+    phone.client.pair_with(&pairing, name).unwrap();
     phone.idle();
     phone
 }
@@ -319,7 +323,8 @@ fn a_device_that_takes_no_orders_there_queues_nothing_and_keeps_the_draft() {
     let house = House::new();
     let admin = house.admin();
     let bar = bar(&admin);
-    for (phone, table) in [(&admin, T1), (&admin, T2), (&bar, T1)] {
+    let kitchen = device(&admin, Role::Kitchen, "Kitchen");
+    for (phone, table) in [(&admin, T1), (&admin, T2), (&bar, T1), (&kitchen, T2)] {
         add_at(phone, table, BEER);
         let result = phone.act(Action::SendDraft {
             table,

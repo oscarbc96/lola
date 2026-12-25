@@ -6,6 +6,7 @@ mod moving;
 mod order;
 mod send_state;
 mod speed;
+mod station;
 mod support;
 mod sync;
 mod typed;

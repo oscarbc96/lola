@@ -98,7 +98,7 @@ hint-options = opcions
 sold-out = Esgotat
 available-again = Torna a haver-n'hi
 left = En queden { $count }
-search = Cercar
+search = Buscar
 search-hint = Dues lletres i prou
 search-empty = No s'ha trobat res
 special = Comanda especial
@@ -118,6 +118,51 @@ allergens-traces = { $name } (traces)
 clash-contains = Conté al·lèrgia
 clash-traces = Traces
 clash-unknown = Falten al·lèrgens
+station-summary =
+    { $count ->
+        [one] { $count } comanda per preparar, la més antiga primer
+       *[other] { $count } comandes per preparar, la més antiga primer
+    }
+station-minutes = { $count } min
+station-who-terrace = { $name }, terrassa
+station-taken-at = Presa a les { $time }
+station-now = Ara: { $course }
+station-later = Després: { $course }. No preparis
+station-later-mixed = Després. No preparis
+station-preparing = Preparant
+station-ready = Llest
+station-finish = Tot preparat
+station-ready-title = Preparat, pendent de portar
+station-waiting-title = Esperen el Marxa del cambrer
+station-not-yet = Encara no està
+station-just-now = Ara
+station-seen = Vist
+station-marched =
+    { $course ->
+        [first] Marxa el primer de tot
+        [starters] Marxen els primers
+        [mains] Marxen els segons
+        [desserts] Marxen les postres
+       *[extra] Marxa l'extra
+    }
+station-cancelled-banner = Plat anul·lat
+station-seen-cancelled = Vist, anul·lat
+bar-no-table = Falta la taula de la barra. L'ha d'afegir l'administració.
+station-contains = Conté { $names }
+station-traces = Traces de { $names }
+station-unreviewed = Al·lèrgens sense revisar
+station-removed = Sense { $name }
+station-moved =
+    { $table }: { $name } passa { $from ->
+        [extra] d'extra
+       *[other] de { $from }
+    } a { $to }
+station-changed = { $table }: { $name } canvia de grup
+station-cancelled = { $table }: anul·lat, { $name }
+station-undone = { $table }: torna a esperar, { $name }
+station-allergies = { $table }: al·lèrgia afegida, { $names }
+station-merged = { $table }: comandes ajuntades
+station-skipped = { $table }: hi ha línies que no han entrat
 allergen-gluten = Gluten
 allergen-crustaceans = Crustacis
 allergen-eggs = Ous
@@ -147,6 +192,40 @@ edit-round = Editar
 move-table = Canviar de taula
 move-to = Taula { $name }
 move-none = No hi ha cap taula lliure.
+pending-title = Pendents de cobrar
+pending-preparing = Preparant begudes
+pending-serve = Begudes per portar
+pending-part = Falta una part
+pending-served = Tot preparat
+pending-bill = { $table }. Total { $total }, ja pagat { $paid }
+pending-charge = Cobrat { $amount }, tancar
+pending-unserved = Encara hi ha coses per portar. Tancar igualment?
+pending-unpriced = Falta un preu: cal posar-lo abans de cobrar.
+pending-offline = Sense connexió no es pot cobrar.
+pending-undo = Desfer: { $table } cobrada
+bar-order = Comanda per a la barra
+bar-send = Enviar
+sold-out-add = Marcar un article com a esgotat
+sold-out-title = Què s'ha acabat?
+sold-out-ask = { $name }: s'ha acabat?
+sold-out-stops = Cap cambrer en podrà demanar més fins que ho reposis.
+sold-out-still =
+    { $count ->
+        [one] Compte: encara n'has de fer per a la taula { $tables }.
+       *[other] Compte: encara n'has de fer per a les taules { $tables }.
+    }
+sold-out-now = S'ha acabat
+sold-out-some = O encara en queden
+sold-out-how-many = Quants?
+sold-out-save = Desar
+sold-out-none = Cap article amb aquest nom.
+sold-out-restock = Reposar
+sold-out-gone = Esgotat. Toca per reposar
+sold-out-left =
+    { $count ->
+        [one] En queda { $count }
+       *[other] En queden { $count }
+    }
 pair-no-address = Escriu l'adreça del servidor.
 pair-code-expired = El codi no és vàlid o ha caducat. Demana'n un altre.
 scan-title = Vincula aquest dispositiu

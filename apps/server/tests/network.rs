@@ -518,8 +518,8 @@ fn events_arrive_in_order_and_without_gaps() {
 
     let mut known = *state;
     let mut last = seq;
-    // Two tables, two articles and two waiters.
-    while last < seq + 6 {
+    // Two tables, two articles and their category's colour, and two waiters.
+    while last < seq + 7 {
         match kitchen.client.answer() {
             Some(ServerMessage::Events { events }) => {
                 for numbered in events {

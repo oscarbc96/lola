@@ -163,12 +163,13 @@ internal fun LolaCore.order(table: String, vararg articles: String, release: Rel
     eventually("the order is saved") { connection().sending == 0u }
 }
 
-/** Cuts or restores the network of the device, the app and the test devices alike. */
+/**
+ * Cuts or restores the wifi of the device, the app and the test devices alike.
+ * The script leaves mobile data off, and it stays off.
+ */
 internal fun network(on: Boolean) {
     val word = if (on) "enable" else "disable"
     val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-    for (radio in listOf("wifi", "data")) {
-        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("svc $radio $word"))
-            .use { it.readBytes() }
-    }
+    ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("svc wifi $word"))
+        .use { it.readBytes() }
 }

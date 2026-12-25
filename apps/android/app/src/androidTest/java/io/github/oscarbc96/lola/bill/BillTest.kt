@@ -112,6 +112,8 @@ class BillTest {
 
     /** Other tests share the server: what they left on the table is paid and closed. */
     private fun free(table: Int) {
+        // Money is only taken with the server there.
+        eventually("the server is there") { repository.core().connection().link == LinkState.ONLINE }
         val core = repository.core()
         val id = DemoHouse.id(table)
         core.draft(id)?.lines.orEmpty().forEach { act(Action.DraftRemove(id, it.unit)) }

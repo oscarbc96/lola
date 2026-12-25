@@ -480,6 +480,8 @@ pub struct ArticleTile {
     pub clash: Clash,
     /// The allergens of its mark. Empty when it is only not checked.
     pub clash_allergens: Vec<Allergen>,
+    /// Its mark in words, with the names.
+    pub clash_label: Option<String>,
     pub needs_choice: bool,
     /// What it has, without removing anything. `None` if nobody checked.
     pub allergens: Option<Vec<AllergenMark>>,
@@ -505,6 +507,7 @@ impl From<source::ArticleTile> for ArticleTile {
             availability: value.availability.into(),
             clash: value.clash.into(),
             clash_allergens: allergies(value.clash_allergens),
+            clash_label: None,
             needs_choice: value.needs_choice,
             allergens: value.allergens.map(|found| {
                 found
@@ -537,6 +540,8 @@ pub struct MenuDishTile {
     pub clash: Clash,
     /// The allergens of its mark. Empty when it is only not checked.
     pub clash_allergens: Vec<Allergen>,
+    /// Its mark in words, with the names.
+    pub clash_label: Option<String>,
     pub variations: Vec<Variation>,
     pub components: Vec<Component>,
 }
@@ -586,6 +591,7 @@ impl From<source::MenuView> for MenuView {
                             availability: dish.availability.into(),
                             clash: dish.clash.into(),
                             clash_allergens: allergies(dish.clash_allergens),
+                            clash_label: None,
                             variations: dish.variations.into_iter().map(Into::into).collect(),
                             components: dish.components.into_iter().map(Into::into).collect(),
                         })

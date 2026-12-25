@@ -468,7 +468,15 @@ impl LolaCore {
     /// The menu for a table, with what clashes with its allergies.
     pub fn menu(&self, table: String) -> Option<MenuView> {
         let table = domain::TableId(uuid(&table).ok()?);
-        Some(self.client.look(|look| views::menu(look, table)).into())
+        let mut view = MenuView::from(self.client.look(|look| views::menu(look, table)));
+        let label = |clash, list: &[Allergen]| self.clash_label(clash, list, "clash-unknown");
+        for tile in view.categories.iter_mut().flat_map(|c| &mut c.articles) {
+            tile.clash_label = label(tile.clash, &tile.clash_allergens);
+        }
+        for dish in view.menus.iter_mut().flat_map(|menu| &mut menu.dishes) {
+            dish.clash_label = label(dish.clash, &dish.clash_allergens);
+        }
+        Some(view)
     }
 
     /// The articles found by what was typed.
@@ -477,7 +485,14 @@ impl LolaCore {
             return Vec::new();
         };
         let list = self.client.look(|look| views::search(look, table, &query));
-        list.into_iter().map(Into::into).collect()
+        list.into_iter()
+            .map(|tile| {
+                let mut tile = ArticleTile::from(tile);
+                tile.clash_label =
+                    self.clash_label(tile.clash, &tile.clash_allergens, "clash-unknown");
+                tile
+            })
+            .collect()
     }
 
     /// The order being written on this device.

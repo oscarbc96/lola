@@ -45,6 +45,7 @@ import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.ArticleTile
 import io.github.oscarbc96.lola.core.Availability
+import io.github.oscarbc96.lola.core.Clash
 import io.github.oscarbc96.lola.core.Component
 import io.github.oscarbc96.lola.core.ShownAllergies
 import io.github.oscarbc96.lola.core.Station
@@ -52,11 +53,10 @@ import io.github.oscarbc96.lola.core.Variation
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.ui.AllergenIcon
 import io.github.oscarbc96.lola.ui.allergensInOrder
+import io.github.oscarbc96.lola.waiter.AllergenList
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Sheet
-import io.github.oscarbc96.lola.waiter.allergenLine
 import io.github.oscarbc96.lola.waiter.name
-import io.github.oscarbc96.lola.waiter.warning
 
 @Composable
 private fun SheetTitle(text: String) {
@@ -95,9 +95,9 @@ internal fun ArticleOptions(
         repository,
         title = "${tile.name} · ${repository.money(tile.price)}",
         price = tile.price,
-        warning = repository.warning(tile.clash),
-        allergens = repository.allergenLine(tile.allergens),
-        marks = tile.allergens.orEmpty().map { it.allergen },
+        warning = tile.clashLabel,
+        // The warning already says that nobody checked it.
+        allergens = { if (tile.clash != Clash.UNKNOWN) AllergenList(repository, tile.allergens) },
         variations = tile.variations,
         components = tile.components,
         withNote = true,
@@ -121,8 +121,7 @@ internal fun OptionsSheet(
     title: String,
     price: Long,
     warning: String?,
-    allergens: String? = null,
-    marks: List<Allergen> = emptyList(),
+    allergens: @Composable () -> Unit = {},
     variations: List<Variation>,
     components: List<Component>,
     withNote: Boolean,
@@ -166,8 +165,7 @@ internal fun OptionsSheet(
         ScrollingColumn {
             SheetTitle(title)
             warning?.let { Text(it, fontWeight = FontWeight.Bold) }
-            allergens?.takeIf { it != warning }?.let { Text(it) }
-            if (marks.isNotEmpty()) Chips { marks.forEach { AllergenIcon(it, 28.dp) } }
+            allergens()
             variations.forEachIndexed { index, variation ->
                 val heading = if (variation.required) {
                     "${variation.name} · ${repository.text("required")}"

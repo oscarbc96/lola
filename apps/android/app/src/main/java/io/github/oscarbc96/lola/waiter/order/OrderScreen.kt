@@ -47,7 +47,6 @@ import io.github.oscarbc96.lola.ui.collectOnMain
 import io.github.oscarbc96.lola.waiter.AllergyBar
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Header
-import io.github.oscarbc96.lola.waiter.warning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 
@@ -269,7 +268,7 @@ private fun Grid(
                         onLongClick = { onOptions(tile) },
                         enabled = !soldOut,
                         count = own.size,
-                        warning = repository.warning(tile.clash),
+                        warning = tile.clashLabel,
                         clashing = tile.clashAllergens,
                         removeLabel = repository.text("remove-one"),
                         onRemove = { repository.tap(Action.DraftRemove(table, own.last().unit)) },

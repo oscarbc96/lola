@@ -220,7 +220,7 @@ class TakeOrderTest {
         compose.waitForTag("options")
         val has = hasTestTag("allergens-contains")
         compose.await(has and hasText("Gluten") and hasText("Llet") and !hasText("Ous"))
-        val traces = hasTestTag("allergens-traces")
+        val traces = hasTestTag("clash-traces")
         compose.await(traces and hasText("Traces") and hasText("Ous") and !hasText("Gluten"))
     }
 

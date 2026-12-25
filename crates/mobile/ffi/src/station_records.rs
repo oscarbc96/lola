@@ -5,8 +5,8 @@ use client::views as source;
 use crate::records::{count, text};
 use crate::view_records::{allergies, notices, station_items};
 use crate::{
-    Allergen, Availability, CATALOG, LolaCore, NoticeId, SoldOutItem, SoldOutView, StationView,
-    UnitState,
+    Allergen, Availability, CATALOG, Clash, LolaCore, NoticeId, SoldOutItem, SoldOutView,
+    StationView, UnitState,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -121,10 +121,28 @@ impl LolaCore {
         .to_lowercase()
     }
 
-    fn allergen_names(&self, list: &[domain::Allergen]) -> String {
+    /// What clashes, by its name: "Conté gluten", "Traces d'ous". `unknown` is
+    /// the message for what nobody checked.
+    pub(crate) fn clash_label(
+        &self,
+        clash: Clash,
+        allergens: &[Allergen],
+        unknown: &str,
+    ) -> Option<String> {
+        let id = match clash {
+            Clash::None => return None,
+            Clash::Unknown => return Some(self.message(unknown)),
+            Clash::Contains => "station-contains",
+            Clash::Traces => "station-traces",
+        };
+        Some(self.say(id, &[("names", &self.allergen_names(allergens))]))
+    }
+
+    fn allergen_names<T: Copy + Into<Allergen>>(&self, list: &[T]) -> String {
         let names: Vec<_> = list
             .iter()
-            .map(|allergen| {
+            .map(|&allergen| {
+                let allergen: Allergen = allergen.into();
                 let id = format!("allergen-{}", format!("{allergen:?}").to_lowercase());
                 self.message(&id).to_lowercase()
             })
@@ -151,19 +169,13 @@ impl LolaCore {
             domain::UnitState::Ready => Some("station-ready"),
             _ => None,
         };
-        let clash =
-            |id, list: &[domain::Allergen]| self.say(id, &[("names", &self.allergen_names(list))]);
-        let clash_label = match line.clash {
-            domain::Clash::None => None,
-            domain::Clash::Unknown => Some(self.message("station-unreviewed")),
-            domain::Clash::Contains => Some(clash("station-contains", &line.contains)),
-            domain::Clash::Traces => Some(clash("station-traces", &line.traces)),
-        };
-        let clash_allergens = match line.clash {
+        let clash_allergens = allergies(match line.clash {
             domain::Clash::None | domain::Clash::Unknown => Vec::new(),
             domain::Clash::Contains => line.contains,
             domain::Clash::Traces => line.traces,
-        };
+        });
+        let clash_label =
+            self.clash_label(line.clash.into(), &clash_allergens, "station-unreviewed");
         StationLine {
             quantity: count(line.units.len()),
             units: line.units.into_iter().map(|unit| text(unit.0)).collect(),
@@ -173,7 +185,7 @@ impl LolaCore {
             state: line.state.into(),
             state_label: state_label.map(|id| self.message(id)),
             clash_label,
-            clash_allergens: allergies(clash_allergens),
+            clash_allergens,
             send_label: self.send_label(line.send.into()),
         }
     }

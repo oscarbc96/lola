@@ -74,17 +74,32 @@ internal fun LolaRepository.courseName(course: Course?): String = text(
     },
 )
 
-/** What an article has, in words. Nobody checked is never said as nothing. */
-internal fun LolaRepository.allergenLine(marks: List<AllergenMark>?): String = when {
-    marks == null -> text("clash-unknown")
-    marks.isEmpty() -> text("allergens-none")
-    else -> text(
-        "allergens-list",
-        "names" to marks.joinToString {
-            val name = name(it.allergen)
-            if (it.traces) text("allergens-traces", "name" to name) else name
-        },
-    )
+/** What an article has, each icon with its name, traces apart. Nobody checked is never said as nothing. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AllergenList(repository: LolaRepository, marks: List<AllergenMark>?) {
+    if (marks.isNullOrEmpty()) {
+        Text(repository.text(if (marks == null) "clash-unknown" else "allergens-none"))
+        return
+    }
+    val (traces, contains) = marks.partition { it.traces }
+    val groups = listOf("allergens-contains" to contains, "clash-traces" to traces)
+    groups.forEach { (heading, group) ->
+        if (group.isEmpty()) return@forEach
+        FlowRow(
+            Modifier.testTag(heading).semantics(mergeDescendants = true) {},
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(repository.text(heading), fontWeight = FontWeight.Bold)
+            group.forEach {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AllergenIcon(it.allergen, 28.dp, Modifier.padding(end = 4.dp))
+                    Text(repository.name(it.allergen))
+                }
+            }
+        }
+    }
 }
 
 /** The choices, what goes without and the note of a line, as one sentence. */

@@ -33,7 +33,6 @@ import io.github.oscarbc96.lola.core.MenuCourse
 import io.github.oscarbc96.lola.core.MenuDishTile
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Sheet
-import io.github.oscarbc96.lola.waiter.warning
 
 /** The daily menu, one person at a time. */
 @Composable
@@ -110,7 +109,7 @@ internal fun MenuTab(
                 val extra = listOfNotNull(
                     dish.supplement.takeIf { it != 0L }?.let { "+${repository.money(it)}" },
                     if (soldOut) repository.text("sold-out") else null,
-                    repository.warning(dish.clash),
+                    dish.clashLabel,
                 ).joinToString(" · ")
                 Choice(
                     if (extra.isEmpty()) dish.name else "${dish.name} · $extra",
@@ -150,7 +149,7 @@ internal fun MenuTab(
                 repository,
                 title = dish.name,
                 price = dish.supplement,
-                warning = repository.warning(dish.clash),
+                warning = dish.clashLabel,
                 variations = dish.variations,
                 components = dish.components,
                 withNote = false,

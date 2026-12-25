@@ -43,7 +43,7 @@ time-days-ago =
 # unused-ok: allergen-molluscs menu-diner menu-diner-add menu-same menu-choose menu-half
 # unused-ok: menu-full menu-starter menu-main menu-dessert menu-drink repeat-round edit-round
 # unused-ok: move-table move-to move-none
-# unused-ok: banner-allergies-refused banner-move-refused allergens-list allergens-none allergens-traces
+# unused-ok: banner-allergies-refused banner-move-refused allergens-contains allergens-none
 # unused-ok: station-kitchen station-bar station-summary
 # unused-ok: station-minutes station-who-terrace station-taken-at
 # unused-ok: station-now station-later station-later-mixed
@@ -172,9 +172,8 @@ allergies-change = Change
 allergies-none = No allergy
 allergies-note = Who or what else
 allergies-note-hint = E.g. menu 2, very serious
-allergens-list = Allergens: { $names }
+allergens-contains = Allergens
 allergens-none = Allergens: none
-allergens-traces = { $name } (traces)
 clash-contains = Has allergen
 clash-traces = Traces
 clash-unknown = Allergens missing

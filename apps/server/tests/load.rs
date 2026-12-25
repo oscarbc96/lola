@@ -94,7 +94,7 @@ fn seq(client: &Client) -> Option<u64> {
     client.look(|look| look.session.seq)
 }
 
-fn send(waiter: &Client, at: u128, round: usize) {
+fn draft(waiter: &Client, at: u128, round: usize) {
     for n in 0..DISHES {
         ok(
             waiter,
@@ -107,22 +107,19 @@ fn send(waiter: &Client, at: u128, round: usize) {
             },
         );
     }
-    ok(
-        waiter,
-        Action::SendDraft {
-            table: table(at),
-            release: Release::All,
-        },
-    );
 }
 
-/// The dishes of each table the kitchen has to prepare.
-fn to_prepare(kitchen: &Client) -> BTreeMap<TableId, usize> {
-    let mut count = BTreeMap::new();
-    for item in kitchen.look(|look| views::station(look, Station::Kitchen).queue) {
-        *count.entry(item.table).or_default() += 1;
-    }
-    count
+/// The dishes of each table the device has. Read from its copy alone: building
+/// the screen of the kitchen over and over would hold back what is measured.
+fn dishes(device: &Client) -> BTreeMap<TableId, usize> {
+    device.look(|look| {
+        let state = look.state;
+        state
+            .occupied
+            .iter()
+            .map(|(table, sitting)| (*table, state.sittings[sitting].units.len()))
+            .collect()
+    })
 }
 
 #[test]
@@ -210,7 +207,7 @@ fn a_full_service_stays_fast() {
             let start = Instant::now();
             while arrived.len() < last {
                 assert!(start.elapsed() < PATIENCE, "{} arrived", arrived.len());
-                for (at, count) in to_prepare(&kitchen) {
+                for (at, count) in dishes(&kitchen) {
                     for round in 0..count / DISHES {
                         arrived.entry((at, round)).or_insert_with(Instant::now);
                     }
@@ -227,9 +224,18 @@ fn a_full_service_stays_fast() {
                     let mut sent = Vec::new();
                     for round in 0..ROUNDS {
                         for at in (n as u128..TABLES).step_by(WAITERS - 1) {
-                            sent.push(((table(at), round), Instant::now()));
-                            send(waiter, at, round);
+                            draft(waiter, at, round);
+                            // From the tap on "send", as the spec counts it.
+                            let tapped = Instant::now();
+                            ok(
+                                waiter,
+                                Action::SendDraft {
+                                    table: table(at),
+                                    release: Release::All,
+                                },
+                            );
                             wait("the order to be taken", || waiter.queued() == 0);
+                            sent.push(((table(at), round), tapped, Instant::now()));
                         }
                     }
                     sent
@@ -243,13 +249,22 @@ fn a_full_service_stays_fast() {
         (sent, watcher.join().unwrap())
     });
 
-    let mut times: Vec<Duration> = sent
+    let p95 = |mut times: Vec<Duration>| {
+        times.sort_unstable();
+        times[times.len() * 95 / 100]
+    };
+    let to_kitchen = p95(sent
         .iter()
-        .map(|(key, at)| arrived[key].duration_since(*at))
-        .collect();
-    times.sort_unstable();
-    let p95 = times[times.len() * 95 / 100];
-    assert!(p95 < SEND_LIMIT, "send to kitchen: p95 {p95:?}");
+        .map(|(key, tapped, _)| arrived[key].saturating_duration_since(*tapped))
+        .collect());
+    let answered = p95(sent
+        .iter()
+        .map(|(_, tapped, answered)| answered.duration_since(*tapped))
+        .collect());
+    assert!(
+        to_kitchen < SEND_LIMIT,
+        "send to kitchen: p95 {to_kitchen:?}, the sender answered in p95 {answered:?}"
+    );
 
     let now = seq(&admin);
     let start = Instant::now();
@@ -259,5 +274,7 @@ fn a_full_service_stays_fast() {
     });
     let took = start.elapsed();
     assert!(took < CATCH_UP_LIMIT, "catch up: {took:?}");
-    assert_eq!(to_prepare(&back), to_prepare(&kitchen));
+    assert_eq!(dishes(&back), dishes(&kitchen));
+    let cooking = kitchen.look(|look| views::station(look, Station::Kitchen).queue.len());
+    assert_eq!(cooking, TABLES as usize * ROUNDS * DISHES);
 }

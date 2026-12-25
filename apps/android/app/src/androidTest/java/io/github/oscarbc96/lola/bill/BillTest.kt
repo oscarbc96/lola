@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.oscarbc96.lola.DemoHouse
@@ -130,7 +131,8 @@ class BillTest {
 
     private fun payPart(paid: Int) {
         compose.waitForTag("bill-part")
-        compose.onAllNodesWithTag("bill-part").onFirst().performClick()
+        // The keyboard of the people field may still be up and hide the last parts.
+        compose.onAllNodesWithTag("bill-part").onFirst().performScrollTo().performClick()
         compose.awaitCount(hasTestTag("bill-part-paid"), paid)
     }
 

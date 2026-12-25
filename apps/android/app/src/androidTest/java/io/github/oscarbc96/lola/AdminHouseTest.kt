@@ -4,6 +4,7 @@ import android.os.ParcelFileDescriptor
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -148,9 +149,11 @@ class AdminHouseTest {
         compose.tap("menu-add-STARTER", scroll = true)
         compose.tap("menu-pick-$BREAD", scroll = true)
         compose.waitForTag(row(BREAD))
-        compose.onNodeWithTag(row(BREAD)).performScrollTo()
-        compose.screenshot("18-menu-dish-components")
         compose.onNodeWithTag(row(BREAD)).assertTextEquals("Al·lèrgens: Gluten")
+        // Closing the picker scrolls back to the focused surcharge; scroll once that is over.
+        compose.waitForIdle()
+        compose.onNodeWithTag(row(BREAD)).performScrollTo().assertIsDisplayed()
+        compose.screenshot("18-menu-dish-components")
         // Nothing added by hand, and still the grid does not offer "none".
         compose.tap(row(BREAD))
         compose.onNodeWithTag("allergen-done").assertTextEquals("Fet")

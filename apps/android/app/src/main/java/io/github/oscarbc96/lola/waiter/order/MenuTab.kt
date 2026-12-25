@@ -141,8 +141,14 @@ internal fun MenuTab(
                                     if (soldOut) repository.text("sold-out") else null,
                                     dish.clashLabel,
                                 ).joinToString(" · ")
+                                val noted = own.any { it.article == dish.article && it.note.isNotEmpty() }
+                                val label = if (noted) {
+                                    "${dish.name} ${repository.text("menu-noted")}"
+                                } else {
+                                    dish.name
+                                }
                                 Dish(
-                                    if (extra.isEmpty()) dish.name else "${dish.name} · $extra",
+                                    if (extra.isEmpty()) label else "$label · $extra",
                                     chosen = there,
                                     enabled = there || !soldOut,
                                     clashes = dish.clashLabel != null,

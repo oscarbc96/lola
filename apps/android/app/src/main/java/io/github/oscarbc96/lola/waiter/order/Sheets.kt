@@ -256,12 +256,8 @@ internal fun OptionsSheet(
             warning?.let { Alert(it) }
             allergens()
             variations.forEachIndexed { index, variation ->
-                val heading = if (variation.required) {
-                    "${variation.name} · ${repository.text("required")}"
-                } else {
-                    variation.name
-                }
-                Text(heading, fontWeight = FontWeight.SemiBold)
+                // A missing choice is named on the button that adds.
+                Text(variation.name, fontWeight = FontWeight.SemiBold)
                 Chips {
                     variation.options.forEach { option ->
                         val extra = option.supplement.takeIf { it != 0L }

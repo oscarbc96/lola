@@ -32,7 +32,7 @@ time-days-ago =
 # unused-ok: error-no-admin-session error-forbidden error-storage-full
 # unused-ok: error-internal
 # unused-ok: send review review-count review-title review-add add add-priced remove-one add-one
-# unused-ok: close save done next menu-tab note-hint notes required missing-choice without
+# unused-ok: close save done next menu-tab note-hint notes missing-choice without
 # unused-ok: remove-hint hint-choose hint-options sold-out available-again left
 # unused-ok: search search-hint search-empty special special-what special-price
 # unused-ok: special-bad-price station-kitchen station-bar allergies allergies-title
@@ -147,10 +147,9 @@ next = Next
 menu-tab = Menu
 note-hint = Note for the kitchen
 notes = Notes
-required = Required
 missing-choice = Choose: { $name }
 without = No { $name }
-remove-hint = Tap to remove
+remove-hint = Comes with (tap to remove)
 hint-choose = choose
 hint-options = options
 sold-out = Sold out
@@ -369,7 +368,7 @@ ready-title = Ready to serve
 ready-line = { $name }, table { $table }
 # unused-ok: update-notice update-install update-downloading update-failed
 # unused-ok: update-storage update-permission update-permission-open update-later
-# unused-ok: goes-kitchen goes-bar note-label note-example special-example special-price-example
+# unused-ok: goes-kitchen goes-bar note-label note-example special-example special-price-example menu-noted
 update-notice = A new version is available
 update-install = Update
 update-downloading = Downloading…
@@ -384,3 +383,4 @@ special-example = Write it as you would tell the kitchen
 special-price-example = 0.00
 goes-kitchen = To the kitchen
 goes-bar = To the bar
+menu-noted = (note)

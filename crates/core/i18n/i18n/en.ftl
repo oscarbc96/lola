@@ -1,4 +1,4 @@
-# unused-ok: move-gone
+# unused-ok: move-gone send-now
 # unused-ok: time-just-now time-minutes-ago time-hours-ago time-days-ago
 # (the relative-time ids are chosen at run time in src/format.rs)
 time-just-now = just now
@@ -409,6 +409,7 @@ torns-per = By course
 torns-junt = All at once
 move-grip = Move { $name } to another section
 move-gone = { $section }: already gone
+send-now = Send it now
 move-when = When does it go?
 move-new = New section
 move-now = Now, with the drinks

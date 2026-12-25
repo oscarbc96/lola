@@ -80,6 +80,9 @@ pub struct UnitView {
     pub can_move: bool,
     /// Where it can go to wait, besides a new section.
     pub targets: Vec<MoveTarget>,
+    /// The last section already out: moving a waiting unit there sends it at
+    /// once. `None` if it is not waiting or nothing has gone out.
+    pub send_now: Option<SectionId>,
     /// Which allergies of the table `clash` is about.
     pub clash_allergens: Vec<Allergen>,
     pub can_serve: bool,
@@ -277,6 +280,9 @@ fn unit_view(look: &Look, sitting: &Sitting, unit: &Unit, allergies: &[Allergen]
         } else {
             Vec::new()
         },
+        send_now: (can_move && unit.state == UnitState::Waiting)
+            .then(|| last_gone(sitting))
+            .flatten(),
         can_serve: unit.state == UnitState::Ready,
         can_price: unit.article.is_none() && unit.price.is_none(),
     }
@@ -296,22 +302,24 @@ fn takes_waiting(sitting: &Sitting, section: SectionId) -> bool {
     sitting.is_waiting(section) || sitting.section_units(section).next().is_none()
 }
 
-/// The next section to go out and those after it, and the desserts even if the
-/// order has none.
+fn last_gone(sitting: &Sitting) -> Option<SectionId> {
+    sitting
+        .sections
+        .iter()
+        .rev()
+        .find(|section| !takes_waiting(sitting, section.id))
+        .map(|section| section.id)
+}
+
+/// Every section but its own that takes what waits, and the desserts even if
+/// the order has none.
 fn targets(sitting: &Sitting, unit: &Unit) -> Vec<MoveTarget> {
     let here = unit
         .section
         .map(|id| sitting.section(id).map_or(id, |found| found.id));
-    let next = sitting.next_section().map(|found| found.id);
-    let from = sitting
-        .sections
-        .iter()
-        .position(|section| Some(section.id) == next)
-        .unwrap_or(0);
     let mut targets: Vec<_> = sitting
         .sections
         .iter()
-        .skip(from)
         .filter(|section| Some(section.id) != here && takes_waiting(sitting, section.id))
         .map(|section| MoveTarget {
             section: Some(section.id),

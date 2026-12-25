@@ -318,6 +318,7 @@ torns-per = Por turnos
 torns-junt = Todo junto
 move-grip = Mover { $name } a otra sección
 move-gone = { $section }: ya ha salido
+send-now = Que salga ya
 move-when = ¿Cuándo sale?
 move-new = Nueva sección
 move-now = Ahora, con las bebidas

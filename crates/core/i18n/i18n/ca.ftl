@@ -330,6 +330,7 @@ torns-per = Per torns
 torns-junt = Tot junt
 move-grip = Moure { $name } a una altra secció
 move-gone = { $section }: ja ha marxat
+send-now = Que surti ara
 move-when = Quan surt?
 move-new = Nova secció
 move-now = Ara, amb les begudes

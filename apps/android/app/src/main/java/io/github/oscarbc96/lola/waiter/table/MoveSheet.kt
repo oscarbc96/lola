@@ -48,6 +48,8 @@ internal fun MoveSheet(
     targets: List<Target>,
     cancels: List<Cancel> = emptyList(),
     onClose: () -> Unit,
+    /** Sending it out at once, over the other choices. */
+    urgent: Target? = null,
 ) {
     Sheet(
         tag = "move-sheet",
@@ -57,6 +59,7 @@ internal fun MoveSheet(
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             if (info.isNotEmpty()) Text(info, fontSize = 15.sp)
+            urgent?.let { Wide(it.label, Amber, Dark, it.tag, it.pick) }
             if (targets.isNotEmpty()) Text(repository.text("move-when"), fontWeight = FontWeight.Bold)
             targets.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

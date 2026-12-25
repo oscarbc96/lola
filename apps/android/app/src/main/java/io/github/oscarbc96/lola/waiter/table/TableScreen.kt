@@ -67,9 +67,9 @@ import kotlinx.coroutines.launch
 /** A little more than the time the core lets a march be undone. */
 private const val UNDO_GONE = 5_100L
 
-private val Amber = Color(0xFFFFC247)
+internal val Amber = Color(0xFFFFC247)
 private val Green = Color(0xFF0A6847)
-private val Dark = Color(0xFF13201B)
+internal val Dark = Color(0xFF13201B)
 private val Grey = Color(0xFFD5DDD9)
 
 /** Units that read the same are one line. */
@@ -308,11 +308,12 @@ private fun Ordered(
         onGrip = onPick,
         onMove = { line, to ->
             val takes = line.first().targets.any { it.section == to }
+            // Every drop is answered: a move, or why not.
             when {
                 to == NEW_SECTION -> onNew(line)
                 to == "now" -> line.forEach { run(Action.MoveUnit(sitting, it.unit, null)) }
                 takes -> line.forEach { run(Action.MoveUnit(sitting, it.unit, to)) }
-                view.sections.any { it.id == to && it.gone } -> onGone(titles.getValue(to))
+                else -> onGone(titles.getValue(to))
             }
         },
         newSection = if (next != null) repository.text("section-new") else null,
@@ -519,7 +520,12 @@ private fun UnitSheet(
         else -> repository.text("move-info-kitchen")
     }
     val title = if (line.size > 1) "${line.size} ${unit.name}" else unit.name
-    MoveSheet(repository, title, info, targets, cancels, onClose)
+    val now = unit.sendNow?.let { section ->
+        Target("send-now", repository.text("send-now")) {
+            run(line.map { Action.MoveUnit(sitting, it.unit, section) }.toTypedArray())
+        }
+    }
+    MoveSheet(repository, title, info, targets, cancels, onClose, now)
     // Marched while open: the choices above are read again from the view.
     LaunchedEffect(line.isEmpty()) { if (line.isEmpty()) onClose() }
 }
@@ -552,7 +558,7 @@ private fun MarchBar(repository: LolaRepository, view: TableView, run: (Array<ou
 }
 
 @Composable
-private fun Wide(text: String, color: Color, content: Color, tag: String, onClick: () -> Unit) {
+internal fun Wide(text: String, color: Color, content: Color, tag: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().testTag(tag),

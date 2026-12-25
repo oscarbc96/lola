@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -93,6 +94,15 @@ internal fun <T> SectionList(
     val keys by rememberUpdatedState(groups.map { it.key } + NEW_SECTION)
     val move by rememberUpdatedState(onMove)
     fun over(at: Offset) = keys.firstOrNull { bounds[it]?.contains(at) == true }
+    // The line can leave under the finger, or go out: its grip is then gone, and
+    // no drag callback comes.
+    val lost = dragged?.let { found ->
+        groups.none { group ->
+            group.key == found.from &&
+                group.lines.any { id(it) == id(found.line) && grip(it) != null }
+        }
+    } == true
+    SideEffect { if (lost) dragged = null }
     val target = dragged?.let { over(it.at) }?.takeIf { it != dragged?.from }
 
     Box(Modifier.fillMaxWidth().onGloballyPositioned { origin = it.positionInRoot() }) {
@@ -175,6 +185,7 @@ internal fun <T> SectionList(
                         // Never off the left edge: the name must be read.
                         IntOffset((at.x - 220.dp.toPx()).coerceAtLeast(0f).roundToInt(), (at.y - 24.dp.toPx()).roundToInt())
                     }
+                    .testTag("dragged")
                     .width(250.dp)
                     .rotate(-2f),
                 shape = RoundedCornerShape(12.dp),

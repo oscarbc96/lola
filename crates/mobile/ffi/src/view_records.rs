@@ -260,6 +260,8 @@ pub struct UnitView {
     pub confirm_cancel: bool,
     pub can_move: bool,
     pub targets: Vec<MoveTarget>,
+    /// Where a waiting unit moves to go out at once.
+    pub send_now: Option<String>,
     pub clash_allergens: Vec<Allergen>,
     /// What clashes, by its name.
     pub clash_label: Option<String>,
@@ -289,6 +291,7 @@ impl From<source::UnitView> for UnitView {
             confirm_cancel: value.confirm_cancel,
             can_move: value.can_move,
             targets: value.targets.into_iter().map(Into::into).collect(),
+            send_now: value.send_now.map(|id| id.to_string()),
             clash_allergens: allergies(value.clash_allergens),
             clash_label: None,
             can_serve: value.can_serve,

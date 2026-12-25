@@ -4,9 +4,9 @@
 use std::collections::BTreeMap;
 
 use domain::{
-    Article, Cents, Command, CommandEnvelope, CommandId, ComponentId, Course, LineItem, MenuCourse,
-    NewSection, OrderLine, PaymentId, RemovedComponent, Role, SectionId, SittingId, State, Station,
-    TableId, TableKind, Timestamp, UnitId, bill, decide,
+    Allergen, Article, Cents, Command, CommandEnvelope, CommandId, ComponentId, Course, LineItem,
+    MenuCourse, NewSection, OrderLine, PaymentId, RemovedComponent, Role, SectionId, SittingId,
+    State, Station, TableId, TableKind, Timestamp, UnitId, bill, decide,
 };
 use protocol::ClientMessage;
 

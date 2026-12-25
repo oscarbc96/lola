@@ -99,6 +99,7 @@ instrument -e class "$package.ServerQrTest" \
   -e lolaQr "$(encoded "$work/code.qr")" -e lolaTerminal "$(encoded "$work/code.terminal")"
 instrument -e class "$package.PairAndSeeTablesTest" -e lolaCode "$(cat "$work/code")"
 instrument -e class "$package.AdminPinTest"
+instrument -e class "$package.e2e.ServiceTest"
 instrument -e class "$package.TakeOrderTest"
 instrument -e class "$package.AdminCartaTest"
 instrument -e class "$package.AdminHouseTest"

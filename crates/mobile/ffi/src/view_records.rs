@@ -620,7 +620,11 @@ pub struct MenuView {
 impl MenuView {
     pub(crate) fn new(value: source::MenuView, words: Words) -> Self {
         Self {
-            usual: value.usual.into_iter().map(Into::into).collect(),
+            usual: value
+                .usual
+                .into_iter()
+                .map(|tile| ArticleTile::new(tile, words))
+                .collect(),
             categories: value
                 .categories
                 .into_iter()

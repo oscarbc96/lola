@@ -365,6 +365,18 @@ ready-title = Ready to serve
 ready-line = { $name }, table { $table }
 # unused-ok: update-notice update-install update-downloading update-failed
 # unused-ok: update-storage update-permission update-permission-open update-later
+# unused-ok: section-empty-tag section-next section-wait section-out section-unsent
+# unused-ok: section-served section-at-kitchen section-at-bar section-flip-hold section-flip-send
+# unused-ok: section-numbered section-empty section-remove section-new section-new-drop
+# unused-ok: torns-per torns-junt move-grip move-when move-new
+# unused-ok: move-now move-info-waiting move-info-unsent move-info-bar move-info-kitchen
+# unused-ok: line-change line-serve line-preparing line-ready line-served
+# unused-ok: menu-persons march march-undo march-name-first march-name-starters
+# unused-ok: march-name-mains march-name-extra march-name-desserts cancel-one cancel-one-of
+# unused-ok: cancel-all cancel-ask cancel-preparing cancel-preparing-bar cancel-ready
+# unused-ok: cancel-back cancel-yes hold-ask hold-yes serve-title
+# unused-ok: serve-banner serve-table serve-kitchen serve-bar serve-done
+# unused-ok: serve-done-at serve-all-done serve-undo
 update-notice = A new version is available
 update-install = Update
 update-downloading = Downloading…

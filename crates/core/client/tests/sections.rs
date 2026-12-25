@@ -230,3 +230,71 @@ fn a_unit_names_what_clashes_with_the_table() {
     let unit = waiter.look(|look| units_at(look, T1)).remove(0);
     assert_eq!(unit.clash_allergens, [Allergen::Gluten]);
 }
+
+#[test]
+fn an_empty_section_takes_a_dish_wherever_it_is() {
+    let house = House::new();
+    let admin = house.admin();
+    let waiter = Phone::waiter(&admin, ANNA);
+    add(&waiter, Some(Course::Mains), STEAK);
+    add(&waiter, Some(Course::Desserts), STEAK);
+    waiter.ok(Action::SendDraft {
+        table: T1,
+        release: Release::First,
+    });
+    waiter.idle();
+    let sitting = sections(&waiter)[0].units[0].sitting;
+    waiter.ok(Action::AddSection {
+        sitting,
+        course: Course::Extra,
+    });
+
+    // Mains are out, desserts are next, and the empty extra sorts before them.
+    let desserts = sections(&waiter)
+        .iter()
+        .position(|found| found.course == Course::Desserts)
+        .unwrap();
+    assert_eq!(targets(&waiter, desserts), [(Course::Extra, true)]);
+}
+
+#[test]
+fn a_waiting_unit_can_join_the_last_section_that_went_out() {
+    let house = House::new();
+    let admin = house.admin();
+    let waiter = Phone::waiter(&admin, ANNA);
+    add(&waiter, Some(Course::Starters), STEAK);
+    add(&waiter, Some(Course::Mains), STEAK);
+    waiter.ok(Action::SendDraft {
+        table: T1,
+        release: Release::Hold,
+    });
+    waiter.idle();
+    let unit = |section: usize| sections(&waiter)[section].units[0].clone();
+
+    // Nothing has gone out: there is nothing to join.
+    assert_eq!(unit(0).send_now, None);
+    assert_eq!(unit(1).send_now, None);
+
+    let starters = sections(&waiter).remove(0);
+    let sitting = starters.units[0].sitting;
+    waiter.ok(Action::March {
+        sitting,
+        section: starters.id,
+    });
+    assert_eq!(unit(0).send_now, None);
+    assert_eq!(unit(1).send_now, Some(starters.id));
+
+    let steak = unit(1).unit;
+    waiter.ok(Action::MoveUnit {
+        sitting,
+        unit: steak,
+        section: unit(1).send_now,
+    });
+    let moved = sections(&waiter)
+        .remove(0)
+        .units
+        .into_iter()
+        .find(|found| found.unit == steak)
+        .unwrap();
+    assert_eq!(moved.state, UnitState::ToPrepare);
+}

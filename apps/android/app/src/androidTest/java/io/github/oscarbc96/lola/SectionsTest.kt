@@ -305,6 +305,37 @@ class SectionsTest {
     }
 
     @Test
+    fun onTheTableADishIsDraggedToAnEmptySection() {
+        compose.waitForTables()
+        send(35, STEW, FLAN)
+        open(35)
+        compose.tap("new-section", scroll = true)
+        compose.waitForTag("section-extra")
+        drag("Flam", to = "section-extra").performTouchInput { up() }
+        compose.await(section("extra", "Flam"))
+    }
+
+    @Test
+    fun aWaitingDishGoesOutNow() {
+        compose.waitForTables()
+        send(2, SALAD, STEW, FLAN)
+        open(2)
+        compose.tap(hasTestTag("unit-row") and hasText("Vedella", substring = true), scroll = true)
+        compose.waitForTag("move-sheet")
+        compose.screenshot("SurtAra")
+        compose.tap("send-now", scroll = true)
+        compose.awaitGone(hasTestTag("section-mains"))
+        compose.await(section("starters", "Vedella"))
+
+        // Another phone marches the flam while a finger holds it: its label goes.
+        drag("Flam", to = "section-starters")
+        compose.waitForTag("dragged")
+        val view = DemoHouse.repository.core().table(DemoHouse.id(2))!!
+        act(Action.March(view.sitting!!, view.sections.single { it.canMarch }.id))
+        compose.awaitGone(hasTestTag("dragged"))
+    }
+
+    @Test
     fun theTableMarksWhatClashes() {
         compose.waitForTables()
         send(34, MACARONI, STEW)

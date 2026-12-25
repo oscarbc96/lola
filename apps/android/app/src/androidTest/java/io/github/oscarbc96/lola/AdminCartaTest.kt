@@ -45,7 +45,7 @@ class AdminCartaTest {
         compose.tap("article-new")
         type("article-name", NAME)
         type("article-price", "8,50")
-        compose.tap("family-Demo")
+        compose.tap("family-Picar")
         type("article-component", "ceba, tomàquet")
         compose.tap("component-add")
         compose.screenshot("11-new-article")
@@ -61,6 +61,8 @@ class AdminCartaTest {
         compose.tap("dialog-cancel")
         compose.screenshot("14-article")
         compose.tap("article-save")
+        // The list is longer than the screen.
+        type("article-search", "croquettes")
         compose.waitUntilAtLeastOneExists(hasText(NAME), 30_000)
         compose.screenshot("15-carta-saved")
 

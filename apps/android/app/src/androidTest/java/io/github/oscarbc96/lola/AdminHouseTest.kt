@@ -31,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 private const val ARTICLE = "Demo croquettes"
+private const val MAIN_DISH = "Hamburguesa"
 private const val WAITER = "Zeta demo"
 
 /**
@@ -69,9 +70,9 @@ class AdminHouseTest {
     }
 
     private fun editAndDeleteAnArticle(bar: LolaCore) {
-        compose.waitUntilAtLeastOneExists(hasText(ARTICLE), 30_000)
+        compose.waitForTag("article-row")
         staysAboveTheKeyboard("article-search", "article-new")
-        compose.onAllNodes(hasText(ARTICLE))[0].performSemanticsAction(SemanticsActions.OnClick)
+        openTheArticle()
         // Nothing typed: the notice of a new app may stay.
         compose.waitForTag("variation-add")
         compose.tap("variation-add")
@@ -83,7 +84,7 @@ class AdminHouseTest {
         compose.tap("article-save")
         compose.waitUntil(60_000) { bar.adminArticles().any { it.variations.firstOrNull()?.name == "Salsa" } }
 
-        compose.onAllNodes(hasText(ARTICLE))[0].performSemanticsAction(SemanticsActions.OnClick)
+        openTheArticle()
         compose.waitForTag("article-delete")
         compose.onNodeWithTag("article-delete").performScrollTo()
         compose.screenshot("16-article-variations-end")
@@ -93,6 +94,13 @@ class AdminHouseTest {
         compose.waitUntil(60_000) { bar.adminArticles().none { it.name == ARTICLE } }
     }
 
+    /** The list is longer than the screen: searched for first. */
+    private fun openTheArticle() {
+        type("article-search", "croquettes")
+        compose.waitUntilAtLeastOneExists(hasText(ARTICLE), 30_000)
+        compose.onAllNodes(hasText(ARTICLE))[0].performSemanticsAction(SemanticsActions.OnClick)
+    }
+
     private fun dailyMenu(bar: LolaCore) {
         compose.tap("admin-nav-MENU")
         staysAboveTheKeyboard("menu-full", "menu-activate")
@@ -100,8 +108,8 @@ class AdminHouseTest {
         type("menu-half", "10,50")
         type("menu-extra", "5")
         compose.tap("menu-add-MAIN")
-        compose.tap("menu-pick-Demo omelette")
-        type("menu-supplement-Demo omelette", "3")
+        compose.tap("menu-pick-$MAIN_DISH")
+        type("menu-supplement-$MAIN_DISH", "3")
         compose.screenshot("18-menu")
         compose.tap("admin-nav-TABLES")
         compose.waitForTag("dialog-confirm")
@@ -110,7 +118,8 @@ class AdminHouseTest {
         compose.screenshot("19-menu-activate")
         compose.tap("dialog-confirm")
         compose.waitUntil(60_000) { bar.adminMenus().singleOrNull()?.full == 1550L }
-        assertEquals(listOf(300L), bar.adminMenus().single().dishes.map { it.supplement })
+        // The dishes of the house carry none.
+        assertEquals(listOf(300L), bar.adminMenus().single().dishes.map { it.supplement }.filter { it > 0 })
         compose.screenshot("20-menu-active")
     }
 
@@ -123,12 +132,13 @@ class AdminHouseTest {
         compose.screenshot("21-remove-table")
         compose.tap("dialog-confirm")
         compose.waitUntil(60_000) { count(TableKind.TERRACE) == 20 }
-        compose.tap("bar-add")
-        compose.waitUntil(60_000) { count(TableKind.BAR) == 1 }
-        compose.screenshot("22-tables")
+        // The house has its bar table already.
         compose.tap("bar-remove")
         compose.tap("dialog-confirm")
         compose.waitUntil(60_000) { count(TableKind.BAR) == 0 }
+        compose.tap("bar-add")
+        compose.waitUntil(60_000) { count(TableKind.BAR) == 1 }
+        compose.screenshot("22-tables")
     }
 
     private fun waiters(bar: LolaCore) {

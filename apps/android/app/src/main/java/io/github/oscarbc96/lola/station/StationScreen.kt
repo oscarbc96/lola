@@ -62,6 +62,8 @@ internal fun StationScreen(
     banner: String?,
     barOrder: Boolean,
     onBarOrder: (Boolean) -> Unit,
+    billing: String?,
+    onBilling: (String?) -> Unit,
     onRoles: () -> Unit,
 ) {
     KeepScreenOn()
@@ -76,8 +78,7 @@ internal fun StationScreen(
     val view by flow.collectAsState()
     Chime(view?.queue?.map { it.unit }?.toSet())
     var soldOut by rememberSaveable { mutableStateOf(false) }
-    // The sitting whose bill is open, and the last one closed from it.
-    var billing by rememberSaveable { mutableStateOf<String?>(null) }
+    // The last sitting closed from its bill.
     var closed by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Dark whatever the phone says: it is read from across the kitchen.
@@ -90,9 +91,9 @@ internal fun StationScreen(
                 billing != null -> billing?.let { sitting ->
                     // Said to be used, or the bill would leave their space again over the keyboard.
                     Box(page.consumeWindowInsets(padding)) {
-                        BillScreen(repository, sitting, banner, onBack = { billing = null }, onClosed = {
+                        BillScreen(repository, sitting, banner, onBack = { onBilling(null) }, onClosed = {
                             closed = sitting
-                            billing = null
+                            onBilling(null)
                         })
                     }
                 }
@@ -113,7 +114,7 @@ internal fun StationScreen(
                         }
                         view?.let {
                             Board(repository, station, it, onBarOrder = { onBarOrder(true) }) { sitting ->
-                                billing = sitting
+                                onBilling(sitting)
                             }
                         }
                     }

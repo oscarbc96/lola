@@ -107,10 +107,22 @@ private fun StationWithUpdate(
     onRoles: () -> Unit,
 ) {
     var ordering by rememberSaveable { mutableStateOf(false) }
+    // The sitting whose bill is open.
+    var billing by rememberSaveable { mutableStateOf<String?>(null) }
     // The notice and the edge of the system are as dark as the station.
     LolaTheme(darkTheme = true) {
-        WithUpdate(repository, connection, shown = !ordering) {
-            StationScreen(repository, station, connection.banner, ordering, { ordering = it }, onRoles)
+        // Nor under a bill: the notice would lift it, and the keyboard would push it up twice.
+        WithUpdate(repository, connection, shown = !ordering && billing == null) {
+            StationScreen(
+                repository,
+                station,
+                connection.banner,
+                ordering,
+                { ordering = it },
+                billing,
+                { billing = it },
+                onRoles,
+            )
         }
     }
 }

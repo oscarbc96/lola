@@ -134,7 +134,7 @@ class StationTest {
         Devices.waiter.order(id(10), CAKE, STEAK, release = Release.ALL)
         wait(ticket("10"))
         val view = Devices.waiter.table(id(10))!!
-        Devices.waiter.ok(Action.SetTableAllergies(view.sitting!!, listOf(Allergen.GLUTEN)))
+        Devices.waiter.ok(Action.SetTableAllergies(view.sitting!!, listOf(Allergen.GLUTEN), emptyList()))
         wait(hasTestTag("notice"))
         wait(hasTestTag("allergy") and hasAnyAncestor(ticket("10")))
         compose.onNode(line("10", "Pastís")).assertTextContains("Conté gluten", substring = true)

@@ -11,6 +11,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.AllergenLevel
 import io.github.oscarbc96.lola.core.Presence
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -77,6 +80,14 @@ class AdminCartaTest {
         compose.tap("open-roles")
         compose.tap("role-WAITER")
         compose.startShift()
+        // This device is a waiter's again: the menu of a table has the article.
+        runBlocking {
+            withTimeout(60_000) {
+                DemoHouse.repository.menu(DemoHouse.id(1)).first { menu ->
+                    menu?.categories.orEmpty().any { category -> category.articles.any { it.name == NAME } }
+                }
+            }
+        }
     }
 
     private fun type(tag: String, text: String) {

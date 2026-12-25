@@ -8,10 +8,18 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.AnnotatedString
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.oscarbc96.lola.core.ActResult
+import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.LolaCore
 import io.github.oscarbc96.lola.core.TableKind
 import java.io.File
@@ -61,6 +69,7 @@ class AdminHouseTest {
 
     private fun editAndDeleteAnArticle(bar: LolaCore) {
         compose.waitUntilAtLeastOneExists(hasText(ARTICLE), 30_000)
+        staysAboveTheKeyboard("article-search", "article-new")
         compose.onAllNodes(hasText(ARTICLE))[0].performSemanticsAction(SemanticsActions.OnClick)
         // Nothing typed: the notice of a new app may stay.
         compose.waitForTag("variation-add")
@@ -74,6 +83,9 @@ class AdminHouseTest {
         compose.waitUntil(60_000) { bar.adminArticles().any { it.variations.firstOrNull()?.name == "Salsa" } }
 
         compose.onAllNodes(hasText(ARTICLE))[0].performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForTag("article-delete")
+        compose.onNodeWithTag("article-delete").performScrollTo()
+        compose.screenshot("16-article-variations-end")
         compose.tap("article-delete")
         compose.screenshot("17-delete-article")
         compose.tap("dialog-confirm")
@@ -82,6 +94,7 @@ class AdminHouseTest {
 
     private fun dailyMenu(bar: LolaCore) {
         compose.tap("admin-nav-MENU")
+        staysAboveTheKeyboard("menu-full", "menu-activate")
         type("menu-full", "15,50")
         type("menu-half", "10,50")
         type("menu-extra", "5")
@@ -125,6 +138,7 @@ class AdminHouseTest {
         compose.screenshot("23-staff")
         compose.tap("staff-new-save")
         compose.waitUntil(60_000) { bar.adminStaff().any { it.name == WAITER } }
+        startsAShiftWith(bar, bar.adminStaff().first { it.name == WAITER }.id, "2468")
         compose.waitForTag("staff-delete-$WAITER")
         compose.tap("staff-delete-$WAITER")
         compose.screenshot("24-dialog")
@@ -161,6 +175,39 @@ class AdminHouseTest {
         compose.tap("dialog-cancel")
         compose.tap("wifi-save")
         compose.waitForTag("admin-wifi")
+    }
+
+    /** The PIN that was typed here opens a shift on another device. */
+    private fun startsAShiftWith(other: LolaCore, staff: String, pin: String) {
+        // The PIN goes to the server after the name: it may not have it yet.
+        compose.waitUntil(60_000) {
+            val before = other.session().answers
+            if (other.act(Action.StartShift(staff, pin)) !is ActResult.Requested) return@waitUntil false
+            compose.waitUntil(30_000) { other.session().answers > before }
+            other.session().error == null
+        }
+    }
+
+    /** With the keyboard out, [button] is still over it. */
+    private fun staysAboveTheKeyboard(field: String, button: String) {
+        fun keyboard() = compose.runOnUiThread {
+            ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
+                ?.getInsets(WindowInsetsCompat.Type.ime())
+                ?.bottom ?: 0
+        }
+        compose.waitForTag(field)
+        compose.onNodeWithTag(field).performClick()
+        compose.waitUntil(30_000) { keyboard() > 0 }
+        compose.waitUntil("$button over the keyboard", 10_000) {
+            val window = compose.onRoot().fetchSemanticsNode().size.height
+            compose.onNodeWithTag(button).fetchSemanticsNode().boundsInRoot.bottom <= window - keyboard()
+        }
+        compose.runOnUiThread {
+            val window = compose.activity.window
+            compose.activity.currentFocus?.clearFocus()
+            WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+        }
+        compose.waitUntil(30_000) { keyboard() == 0 }
     }
 
     private fun type(tag: String, text: String) {

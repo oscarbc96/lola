@@ -55,6 +55,12 @@ pub struct Sitting {
     /// closed: reopening it puts the mark back.
     pub freed_before: Option<Timestamp>,
     pub allergies: BTreeSet<Allergen>,
+    /// The last command that told each allergy.
+    #[serde(default)]
+    pub allergy_marks: BTreeMap<Allergen, CommandId>,
+    /// Who or what else, in the words of the waiter.
+    #[serde(default)]
+    pub allergy_note: String,
     /// In the order they go out.
     pub sections: Vec<Section>,
     /// Other names of a section that two devices added at once.
@@ -183,6 +189,11 @@ pub enum NoticeKind {
     AllergiesAdded {
         allergies: Vec<Allergen>,
     },
+    /// The note of the allergies changed since the station got its units. Empty
+    /// when it was taken away.
+    AllergyNoteChanged {
+        note: String,
+    },
     /// Two devices opened the same table and their orders were joined.
     OrdersMerged,
     /// These lines did not get in: change them or drop them.
@@ -279,6 +290,7 @@ impl State {
                 self.staff.remove(staff);
             }
             Event::AllergiesSet { sitting, .. }
+            | Event::AllergyNoteSet { sitting, .. }
             | Event::SectionAdded { sitting, .. }
             | Event::SectionMerged { sitting, .. }
             | Event::SectionMarched { sitting, .. }
@@ -347,6 +359,8 @@ impl Sitting {
             closed_at: None,
             freed_before: None,
             allergies: BTreeSet::new(),
+            allergy_marks: BTreeMap::new(),
+            allergy_note: String::new(),
             sections: Vec::new(),
             merged_sections: BTreeMap::new(),
             units: BTreeMap::new(),
@@ -356,8 +370,14 @@ impl Sitting {
 
     pub(crate) fn evolve(&mut self, event: &Event) {
         match event {
-            Event::AllergiesSet { allergies, .. } => {
+            Event::AllergiesSet {
+                allergies, marks, ..
+            } => {
                 self.allergies = allergies.iter().copied().collect();
+                self.allergy_marks.clone_from(marks);
+            }
+            Event::AllergyNoteSet { note, .. } => {
+                self.allergy_note.clone_from(note);
             }
             Event::SectionAdded {
                 section, course, ..

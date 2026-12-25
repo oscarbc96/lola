@@ -155,15 +155,25 @@ class TakeOrderTest {
         compose.openTable("9")
         compose.tap("allergies")
         compose.tap("allergy-GLUTEN", scroll = true)
+        // Four in a row, the fifth under the first.
+        val cells = listOf("GLUTEN", "MILK", "EGGS", "NUTS", "PEANUTS").map {
+            compose.onNodeWithTag("allergy-$it").fetchSemanticsNode().positionInRoot
+        }
+        assertEquals(1, cells.take(4).map { it.y }.distinct().size)
+        assertEquals(cells[0].x, cells[4].x, 1f)
+        assertTrue(cells[4].y > cells[0].y)
+        compose.screenshot("AlGraella")
+        compose.type("allergy-note", "menú 2, molt greu")
         compose.screenshot("AlTaula")
         compose.tap("allergy-save")
-        compose.waitForTag("allergy-bar")
+        compose.await(hasTestTag("allergy-bar") and hasText("menú 2, molt greu", substring = true))
+        compose.await(hasTestTag("allergy-bar") and hasText("Gluten", substring = true))
 
         compose.tap("tab-Picar")
-        compose.await(article("Pa amb tomàquet") and hasText("Conté al·lèrgia", substring = true))
+        compose.await(article("Pa amb tomàquet") and hasText("Conté gluten", substring = true))
         compose.screenshot("AlCarta")
         compose.tap("tab-Carta")
-        compose.await(article("Hamburguesa") and hasText("Conté al·lèrgia", substring = true))
+        compose.await(article("Hamburguesa") and hasText("Conté gluten", substring = true))
         compose.await(article("Amanida verda") and hasText("Falten al·lèrgens", substring = true))
         compose.tap(article("Hamburguesa"))
         compose.waitForTag("options")
@@ -206,7 +216,7 @@ class TakeOrderTest {
     fun theDailyMenuMarksADishThatClashes() {
         glutenAt("14")
         compose.tap("tab-menu")
-        compose.await(hasTestTag("dish-Macarrons") and hasText("Conté al·lèrgia", substring = true))
+        compose.await(hasTestTag("dish-Macarrons") and hasText("Conté gluten", substring = true))
         compose.screenshot("AlMenu")
     }
 
@@ -217,7 +227,10 @@ class TakeOrderTest {
         compose.tap("tab-Carta")
         compose.tap(article("Hamburguesa"))
         compose.waitForTag("options")
-        compose.await(hasText("Al·lèrgens: Gluten, Llet"))
+        val has = hasTestTag("allergens-contains")
+        compose.await(has and hasText("Gluten") and hasText("Llet") and !hasText("Ous"))
+        val traces = hasTestTag("clash-traces")
+        compose.await(traces and hasText("Traces") and hasText("Ous") and !hasText("Gluten"))
     }
 
     @Test

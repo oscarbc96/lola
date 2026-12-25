@@ -4,9 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use domain::{
     Allergen, AllergenInfo, ArticleId, Availability, Cents, Clash, Command, Component, Course,
-    MenuCourse, MenuId, MenuPick, PaymentId, Presence, SectionId, Sitting, SittingId, Split,
-    StaffId, Station, TableId, Timestamp, UNDO_MARCH_MILLIS, Unit, UnitId, UnitState, Variation,
-    allergens, menu_price,
+    MenuCourse, MenuId, MenuPick, PaymentId, Presence, SectionId, SeenAllergy, Sitting, SittingId,
+    Split, StaffId, Station, TableId, Timestamp, UNDO_MARCH_MILLIS, Unit, UnitId, UnitState,
+    Variation, allergens, menu_price,
 };
 
 use super::{Look, NoticeView, SendState};
@@ -19,6 +19,8 @@ pub struct TableView {
     /// `None` while the table is free.
     pub sitting: Option<SittingId>,
     pub allergies: Vec<Allergen>,
+    /// What a sheet opened now shows.
+    pub shown_allergies: ShownAllergies,
     /// What goes out at once, as drinks.
     pub now: Vec<UnitView>,
     /// In the order they go out.
@@ -85,6 +87,7 @@ pub fn table(look: &Look, table: TableId) -> Option<TableView> {
         name: found.name.clone(),
         sitting: None,
         allergies: Vec::new(),
+        shown_allergies: ShownAllergies::default(),
         now: Vec::new(),
         sections: Vec::new(),
         notices: Vec::new(),
@@ -99,7 +102,9 @@ pub fn table(look: &Look, table: TableId) -> Option<TableView> {
     };
     view.sitting = Some(sitting.id);
     let empty = Draft::default();
-    view.allergies = order_allergies(look.drafts.get(&table).unwrap_or(&empty), Some(sitting));
+    let draft = look.drafts.get(&table).unwrap_or(&empty);
+    view.allergies = order_allergies(draft, Some(sitting));
+    view.shown_allergies = shown_allergies(draft, Some(sitting));
     let mut by_section: BTreeMap<Option<SectionId>, Vec<UnitView>> = BTreeMap::new();
     let mut units: Vec<&Unit> = sitting
         .units
@@ -247,6 +252,8 @@ pub struct DraftView {
     pub lines: Vec<DraftLineView>,
     pub total: Cents,
     pub allergies: Vec<Allergen>,
+    /// What a sheet opened now shows.
+    pub shown_allergies: ShownAllergies,
     /// Lines that clash with the allergies.
     pub clashes: usize,
     pub can_send: bool,
@@ -300,16 +307,46 @@ pub fn draft(look: &Look, table: TableId) -> DraftView {
         lines,
         total,
         allergies,
+        shown_allergies: shown_allergies(draft, table_sitting(look, table)),
     }
 }
 
 fn draft_allergies(look: &Look, table: TableId, draft: &Draft) -> Vec<Allergen> {
-    let sitting = look
-        .state
-        .occupied
-        .get(&table)
-        .and_then(|id| look.state.sitting(*id));
-    order_allergies(draft, sitting)
+    order_allergies(draft, table_sitting(look, table))
+}
+
+fn table_sitting<'a>(look: &Look<'a>, table: TableId) -> Option<&'a Sitting> {
+    let sitting = look.state.occupied.get(&table)?;
+    look.state.sitting(*sitting)
+}
+
+/// The allergies and the note a sheet shows. It gives them back when it is
+/// saved: what it did not show is never taken away.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ShownAllergies {
+    pub allergies: Vec<SeenAllergy>,
+    pub note: String,
+}
+
+fn shown_allergies(draft: &Draft, sitting: Option<&Sitting>) -> ShownAllergies {
+    let there = table_note(sitting);
+    let note = draft.allergy_note.as_ref();
+    ShownAllergies {
+        allergies: order_allergies(draft, sitting)
+            .into_iter()
+            .map(|allergen| SeenAllergy {
+                allergen,
+                added_by: sitting
+                    .and_then(|found| found.allergy_marks.get(&allergen))
+                    .copied(),
+            })
+            .collect(),
+        note: note.map_or(there, |note| note.over(there)).to_owned(),
+    }
+}
+
+pub(crate) fn table_note(sitting: Option<&Sitting>) -> &str {
+    sitting.map_or("", |found| found.allergy_note.as_str())
 }
 
 /// What was marked on this device and what the table has: neither list ever
@@ -437,6 +474,8 @@ pub struct ReviewView {
     pub sections: Vec<ReviewSection>,
     pub total: Cents,
     pub allergies: Vec<Allergen>,
+    /// What a sheet opened now shows.
+    pub shown_allergies: ShownAllergies,
     pub clashes: usize,
     pub can_send: bool,
 }
@@ -462,6 +501,7 @@ pub fn review(look: &Look, table: TableId) -> ReviewView {
             .collect(),
         total: view.total,
         allergies: view.allergies,
+        shown_allergies: view.shown_allergies,
         clashes: view.clashes,
         can_send: view.can_send,
     }
@@ -489,6 +529,8 @@ pub struct ArticleTile {
     pub course: Option<Course>,
     pub availability: Availability,
     pub clash: Clash,
+    /// The allergens of its mark. Empty when it is only not checked.
+    pub clash_allergens: Vec<Allergen>,
     /// Some option has to be chosen before ordering it.
     pub needs_choice: bool,
     /// What it has, without removing anything. `None` if nobody checked.
@@ -514,6 +556,8 @@ pub struct MenuDishTile {
     pub supplement: Cents,
     pub availability: Availability,
     pub clash: Clash,
+    /// The allergens of its mark. Empty when it is only not checked.
+    pub clash_allergens: Vec<Allergen>,
     pub variations: Vec<Variation>,
     pub components: Vec<Component>,
 }
@@ -552,6 +596,7 @@ fn article_tile(look: &Look, article: &domain::Article, allergies: &[Allergen]) 
         course: article.course,
         availability: availability(look, article.id),
         clash: look.clash(Some(article.id), &[], allergies),
+        clash_allergens: look.marked(article.id, allergies),
         needs_choice: article.variations.iter().any(|v| v.required),
         allergens: match allergens(article, &[]) {
             AllergenInfo::Known(found) => Some(found.into_iter().collect()),
@@ -636,6 +681,7 @@ pub fn menu(look: &Look, table: TableId) -> MenuView {
                         supplement: dish.supplement,
                         availability: availability(look, dish.article),
                         clash: look.clash(Some(dish.article), &[], &allergies),
+                        clash_allergens: look.marked(dish.article, &allergies),
                         variations: found.map(|a| a.variations.clone()).unwrap_or_default(),
                         components: found.map(|a| a.components.clone()).unwrap_or_default(),
                     }

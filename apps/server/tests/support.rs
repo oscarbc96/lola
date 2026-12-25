@@ -78,6 +78,8 @@ pub fn order(sitting: SittingId, lines: &[(u128, ArticleId)], release: Release) 
         table: T1,
         sitting,
         allergies: Vec::new(),
+        told: Vec::new(),
+        allergy_note: None,
         sections: vec![NewSection {
             id: MAINS,
             course: Course::Mains,

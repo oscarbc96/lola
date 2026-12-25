@@ -116,7 +116,8 @@ fn table_changes_are_never_shown_as_sent() {
         Action::SetTableAllergies {
             sitting: beer.sitting,
             allergies: vec![Allergen::Milk],
-            seen: Vec::new(),
+            note: String::new(),
+            seen: client::ShownAllergies::default(),
         },
     );
 

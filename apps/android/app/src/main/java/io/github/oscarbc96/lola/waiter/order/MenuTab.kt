@@ -1,39 +1,39 @@
 package io.github.oscarbc96.lola.waiter.order
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,6 +42,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.Action
+import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.Availability
 import io.github.oscarbc96.lola.core.DailyMenuTile
 import io.github.oscarbc96.lola.core.DraftLineView
@@ -51,9 +52,9 @@ import io.github.oscarbc96.lola.theme.LolaDone
 import io.github.oscarbc96.lola.theme.LolaLight
 import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
+import io.github.oscarbc96.lola.ui.AllergenIcon
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Sheet
-import io.github.oscarbc96.lola.waiter.warning
 
 /** The daily menu, one person at a time. */
 @Composable
@@ -135,17 +136,17 @@ internal fun MenuTab(
                             row.forEach { dish ->
                                 val there = own.any { it.article == dish.article }
                                 val soldOut = dish.availability is Availability.SoldOut
-                                val warning = repository.warning(dish.clash)
                                 val extra = listOfNotNull(
                                     dish.supplement.takeIf { it != 0L }?.let { "+${repository.money(it)}" },
                                     if (soldOut) repository.text("sold-out") else null,
-                                    warning,
+                                    dish.clashLabel,
                                 ).joinToString(" · ")
                                 Dish(
                                     if (extra.isEmpty()) dish.name else "${dish.name} · $extra",
                                     chosen = there,
                                     enabled = there || !soldOut,
-                                    clashes = warning != null,
+                                    clashes = dish.clashLabel != null,
+                                    marks = dish.clashAllergens,
                                     modifier = Modifier.weight(1f).fillMaxHeight().testTag("dish-${dish.name}"),
                                 ) {
                                     if (!there && dish.variations.any { it.required }) {
@@ -208,7 +209,7 @@ internal fun MenuTab(
                 repository,
                 title = dish.name,
                 price = dish.supplement,
-                warning = repository.warning(dish.clash),
+                warning = dish.clashLabel,
                 variations = dish.variations,
                 components = dish.components,
                 withNote = false,
@@ -252,6 +253,7 @@ private fun Dish(
     chosen: Boolean,
     enabled: Boolean,
     clashes: Boolean,
+    marks: List<Allergen>,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
@@ -270,7 +272,12 @@ private fun Dish(
         contentColor = content,
         border = if (clashes) BorderStroke(3.dp, LolaLight.onDangerContainer) else null,
     ) {
-        Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            marks.forEach { AllergenIcon(it, 24.dp) }
             Text(text, fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
         }
     }

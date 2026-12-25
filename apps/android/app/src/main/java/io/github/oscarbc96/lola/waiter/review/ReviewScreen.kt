@@ -86,7 +86,7 @@ internal fun ReviewScreen(
                 )
                 banner?.let { ConnectionBanner(it) }
                 val shown = review ?: return@Column
-                AllergyBar(repository, shown.allergies) { changing = true }
+                AllergyBar(repository, shown.shownAllergies) { changing = true }
                 shown.sections.forEach { section ->
                     Text(repository.courseName(section.course), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Surface(
@@ -109,7 +109,7 @@ internal fun ReviewScreen(
                 table,
                 view?.name.orEmpty(),
                 view?.sitting,
-                review?.allergies.orEmpty(),
+                review?.shownAllergies,
             ) { changing = false }
         }
     }

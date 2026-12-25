@@ -98,6 +98,19 @@ internal object Devices {
         eventually("the app is $role") { repository.core().connection().role == role }
     }
 
+    /** Finishes what other tests left in the kitchen, which the app has to be showing. */
+    fun clearKitchen() {
+        val core = runBlocking { app.opened.await().getOrThrow().repository.core() }
+        eventually("the kitchen has nothing left") {
+            val view = core.station(Station.KITCHEN)
+            view.alerts.forEach { core.act(Action.AcknowledgeNotice(it.notice)) }
+            view.tickets.filter { it.finish.isNotEmpty() }
+                .forEach { core.act(Action.Ready(it.sitting, it.finish)) }
+            view.tickets.flatMap { it.cancelled }.forEach { core.act(Action.AcknowledgeNotice(it)) }
+            view.alerts.isEmpty() && view.tickets.isEmpty()
+        }
+    }
+
     fun code(role: Role): String {
         admin.request(Action.CreatePairing(role))
         return admin.session().pairing!!.code

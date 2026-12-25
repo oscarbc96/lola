@@ -1,13 +1,25 @@
 package io.github.oscarbc96.lola.waiter.order
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,8 +28,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -26,11 +42,17 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.Action
+import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.Availability
 import io.github.oscarbc96.lola.core.DailyMenuTile
 import io.github.oscarbc96.lola.core.DraftLineView
 import io.github.oscarbc96.lola.core.MenuCourse
 import io.github.oscarbc96.lola.core.MenuDishTile
+import io.github.oscarbc96.lola.theme.LolaDone
+import io.github.oscarbc96.lola.theme.LolaLight
+import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
+import io.github.oscarbc96.lola.theme.LolaThemeTokens
+import io.github.oscarbc96.lola.ui.AllergenIcon
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Sheet
 
@@ -41,6 +63,7 @@ internal fun MenuTab(
     table: String,
     menus: List<DailyMenuTile>,
     lines: List<DraftLineView>,
+    modifier: Modifier = Modifier,
 ) {
     var menuId by rememberSaveable { mutableStateOf<String?>(null) }
     var diner by rememberSaveable { mutableIntStateOf(0) }
@@ -57,89 +80,132 @@ internal fun MenuTab(
         )
     }
 
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (menus.size > 1) {
             Chips {
                 menus.forEach { Choice(it.name, { menuId = it.id }, chosen = it.id == menu.id) }
             }
         }
-        Chips {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val colors = LolaThemeTokens.colors
+            Text(repository.text("menu-tab"), fontWeight = FontWeight.SemiBold)
             repeat(maxOf(people.size, diner + 1)) { index ->
-                Choice(
+                val on = index == diner
+                Person(
+                    "${index + 1}",
                     repository.text("menu-diner", "number" to "${index + 1}"),
-                    { diner = index },
-                    chosen = index == diner,
-                )
-            }
-            Choice(
-                "+ " + repository.text("menu-diner-add"),
-                { diner = people.size },
-                Modifier.testTag("diner-add"),
-            )
-        }
-        if (own.isEmpty() && diner > 0 && people.size >= diner) {
-            Choice(
-                repository.text("menu-same", "number" to "$diner"),
-                { repository.tap(Action.DraftCopyPerson(table, people[diner - 1].first().menu!!)) },
-                Modifier.fillMaxWidth().testTag("menu-same"),
-            )
-        }
-        val half = own.firstOrNull()?.half
-        val kind = when (half) {
-            null -> repository.text("menu-choose")
-            true -> repository.text("menu-half")
-            false -> repository.text("menu-full")
-        }
-        Text(
-            "$kind · ${repository.money(own.sumOf { it.price ?: 0L })}",
-            Modifier.testTag("menu-sum").semantics(mergeDescendants = true) {},
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        MenuCourse.entries.forEach { course ->
-            val dishes = menu.dishes.filter { it.course == course }
-            if (dishes.isEmpty()) return@forEach
-            Text(repository.text(courseKey(course)), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            dishes.forEach { dish ->
-                val there = own.any { it.article == dish.article }
-                val soldOut = dish.availability is Availability.SoldOut
-                val extra = listOfNotNull(
-                    dish.supplement.takeIf { it != 0L }?.let { "+${repository.money(it)}" },
-                    if (soldOut) repository.text("sold-out") else null,
-                    dish.clashLabel,
-                ).joinToString(" · ")
-                Choice(
-                    if (extra.isEmpty()) dish.name else "${dish.name} · $extra",
-                    {
-                        if (!there && dish.variations.any { it.required }) {
-                            options = dish
-                        } else {
-                            add(dish, emptyList(), emptyList())
-                        }
+                    background = when {
+                        on -> colors.primary
+                        index < people.size -> LolaDone
+                        else -> colors.surface
                     },
-                    Modifier.fillMaxWidth().testTag("dish-${dish.name}"),
-                    chosen = there,
-                    enabled = there || !soldOut,
-                    marks = dish.clashAllergens,
-                )
+                    content = when {
+                        on -> colors.onPrimary
+                        index < people.size -> LolaLight.ink
+                        else -> colors.ink
+                    },
+                    modifier = Modifier.testTag("diner-${index + 1}").semantics { selected = on },
+                ) { diner = index }
             }
+            Person(
+                "+",
+                repository.text("menu-diner-add"),
+                background = colors.chip,
+                content = colors.ink,
+                modifier = Modifier.testTag("diner-add"),
+            ) { diner = people.size }
         }
-        Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Choice(
-                repository.text("notes"),
-                { notes = true },
-                Modifier.weight(1f).testTag("menu-notes"),
-                enabled = people.isNotEmpty(),
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            MenuCourse.entries.forEach { course ->
+                val dishes = menu.dishes.filter { it.course == course }
+                if (dishes.isEmpty()) return@forEach
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(repository.text(courseKey(course)), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    dishes.chunked(2).forEach { row ->
+                        Row(
+                            Modifier.height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            row.forEach { dish ->
+                                val there = own.any { it.article == dish.article }
+                                val soldOut = dish.availability is Availability.SoldOut
+                                val extra = listOfNotNull(
+                                    dish.supplement.takeIf { it != 0L }?.let { "+${repository.money(it)}" },
+                                    if (soldOut) repository.text("sold-out") else null,
+                                    dish.clashLabel,
+                                ).joinToString(" · ")
+                                val noted = own.any { it.article == dish.article && it.note.isNotEmpty() }
+                                val label = if (noted) {
+                                    "${dish.name} ${repository.text("menu-noted")}"
+                                } else {
+                                    dish.name
+                                }
+                                Dish(
+                                    if (extra.isEmpty()) label else "$label · $extra",
+                                    chosen = there,
+                                    enabled = there || !soldOut,
+                                    clashes = dish.clashLabel != null,
+                                    marks = dish.clashAllergens,
+                                    modifier = Modifier.weight(1f).fillMaxHeight().testTag("dish-${dish.name}"),
+                                ) {
+                                    if (!there && dish.variations.any { it.required }) {
+                                        options = dish
+                                    } else {
+                                        add(dish, emptyList(), emptyList())
+                                    }
+                                }
+                            }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+        // Always in sight, however long the menu is.
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val colors = LolaThemeTokens.colors
+            val kind = when (own.firstOrNull()?.half) {
+                null -> repository.text("menu-choose")
+                true -> repository.text("menu-half")
+                false -> repository.text("menu-full")
+            }
+            // The sum wraps before the price, never inside it. No dishes, no sum.
+            val sum = repository.money(own.sumOf { it.price ?: 0L }).replace(' ', '\u00A0')
+            Text(
+                if (own.isEmpty()) kind else "$kind · $sum",
+                Modifier.weight(1f).testTag("menu-sum").semantics(mergeDescendants = true) {},
+                fontWeight = FontWeight.SemiBold,
             )
-            Choice(
-                repository.text("next"),
-                { diner += 1 },
-                Modifier.weight(1f),
-                enabled = own.isNotEmpty(),
-            )
+            if (own.isEmpty() && diner > 0 && people.size >= diner) {
+                Pill(
+                    repository.text("menu-same", "number" to "$diner"),
+                    colors.ink,
+                    colors.ground,
+                    Modifier.testTag("menu-same"),
+                ) { repository.tap(Action.DraftCopyPerson(table, people[diner - 1].first().menu!!)) }
+            }
+            if (people.isNotEmpty()) {
+                Pill(repository.text("notes"), colors.chip, colors.ink, Modifier.testTag("menu-notes")) {
+                    notes = true
+                }
+            }
+            if (own.isNotEmpty() && diner < people.lastIndex) {
+                Pill(repository.text("next"), colors.ink, colors.ground, Modifier.testTag("menu-next")) {
+                    diner += 1
+                }
+            }
         }
     }
     if (notes) NotesDialog(repository, table, people) { notes = false }
@@ -160,6 +226,86 @@ internal fun MenuTab(
                 add(dish, choices, removed)
                 options = null
             }
+        }
+    }
+}
+
+@Composable
+private fun Person(
+    text: String,
+    label: String,
+    background: Color,
+    content: Color,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(LolaMinTouchTarget).semantics { contentDescription = label },
+        shape = CircleShape,
+        color = background,
+        contentColor = content,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** A dish of the menu; a chosen one is filled. */
+@Composable
+private fun Dish(
+    text: String,
+    chosen: Boolean,
+    enabled: Boolean,
+    clashes: Boolean,
+    marks: List<Allergen>,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = LolaThemeTokens.colors
+    val (background, content) = when {
+        chosen -> colors.primary to colors.onPrimary
+        !enabled -> colors.disabled to colors.onDisabled
+        else -> colors.surface to colors.ink
+    }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = LolaMinTouchTarget).semantics { selected = chosen },
+        shape = RoundedCornerShape(10.dp),
+        color = background,
+        contentColor = content,
+        border = if (clashes) BorderStroke(3.dp, LolaLight.onDangerContainer) else null,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            marks.forEach { AllergenIcon(it, 24.dp) }
+            Text(text, fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun Pill(
+    text: String,
+    background: Color,
+    content: Color,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 44.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = background,
+        contentColor = content,
+    ) {
+        Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+            Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

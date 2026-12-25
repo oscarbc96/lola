@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -14,8 +13,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -68,8 +74,9 @@ internal fun TableTile(tile: TableTile, onClick: () -> Unit, modifier: Modifier 
 }
 
 /**
- * An article of the menu: its price as text, how many are in the order with a way
- * to take one off, and what clashes with the allergies of the table in words.
+ * An article of the menu in the colour of its category: its price as text, how
+ * many are in the order with a way to take one off, and what clashes with the
+ * allergies of the table in words. A chosen one is filled and has its number.
  */
 @Composable
 internal fun ArticleTile(
@@ -77,6 +84,7 @@ internal fun ArticleTile(
     detail: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    tint: Color? = null,
     onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     count: Int = 0,
@@ -87,47 +95,72 @@ internal fun ArticleTile(
 ) {
     val colors = LolaThemeTokens.colors
     val shape = RoundedCornerShape(12.dp)
+    val (background, content) = when {
+        count > 0 -> colors.primary to colors.onPrimary
+        !enabled -> colors.disabled to colors.onDisabled
+        tint != null -> tint to LolaLight.ink
+        else -> colors.surface to colors.ink
+    }
     Surface(
         modifier = modifier
             .heightIn(min = 100.dp)
             .clip(shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics { selected = count > 0 }
             .testTag("article-tile"),
         shape = shape,
-        color = if (enabled) colors.surface else colors.disabled,
-        contentColor = if (enabled) colors.ink else colors.onDisabled,
-        border = warning?.let { BorderStroke(3.dp, colors.onDangerContainer) },
+        color = background,
+        contentColor = content,
+        border = warning?.let { BorderStroke(3.dp, LolaLight.onDangerContainer) },
     ) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Row {
-                Text(name, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                if (count > 0) {
-                    Text("$count", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = colors.primary)
-                }
-            }
-            warning?.let {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (clashing.isEmpty()) {
-                        Icon(Icons.Filled.Warning, contentDescription = null, Modifier.size(16.dp))
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize().padding(12.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    name,
+                    Modifier.padding(end = if (count > 0) 30.dp else 0.dp),
+                    fontSize = 19.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Column(Modifier.padding(end = if (count > 0) 40.dp else 0.dp)) {
+                    warning?.let {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (clashing.isEmpty()) {
+                                Icon(Icons.Filled.Warning, contentDescription = null, Modifier.size(16.dp))
+                            }
+                            clashing.forEach { allergen -> AllergenIcon(allergen, 22.dp) }
+                            Text(it, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    clashing.forEach { allergen -> AllergenIcon(allergen, 22.dp) }
-                    Text(it, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(detail, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(detail, Modifier.weight(1f), fontSize = 15.sp)
-                if (count > 0) {
-                    OutlinedButton(
-                        onClick = onRemove,
-                        modifier = Modifier
-                            .size(LolaMinTouchTarget)
-                            .semantics { contentDescription = removeLabel },
-                        contentPadding = PaddingValues(0.dp),
+            if (count > 0) {
+                Text(
+                    "$count",
+                    Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 14.dp),
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(4.dp)
+                        .size(LolaMinTouchTarget)
+                        .semantics { contentDescription = removeLabel },
+                ) {
+                    Box(
+                        Modifier.size(30.dp).border(2.5.dp, content, CircleShape),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text("\u2212", fontSize = 24.sp)
+                        Box(Modifier.size(width = 14.dp, height = 2.5.dp).background(content))
                     }
                 }
             }

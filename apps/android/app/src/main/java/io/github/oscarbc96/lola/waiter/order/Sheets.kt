@@ -3,6 +3,7 @@ package io.github.oscarbc96.lola.waiter.order
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -18,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
@@ -32,12 +32,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
@@ -50,6 +53,9 @@ import io.github.oscarbc96.lola.core.Component
 import io.github.oscarbc96.lola.core.ShownAllergies
 import io.github.oscarbc96.lola.core.Station
 import io.github.oscarbc96.lola.core.Variation
+import io.github.oscarbc96.lola.theme.LolaLight
+import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
+import io.github.oscarbc96.lola.theme.LolaPartIn
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.ui.AllergenIcon
 import io.github.oscarbc96.lola.ui.allergensInOrder
@@ -80,6 +86,61 @@ private fun ScrollingColumn(content: @Composable () -> Unit) {
         Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) { content() }
+}
+
+/** The clash with an allergy of the table, impossible to miss. */
+@Composable
+private fun Alert(text: String) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = LolaLight.onDangerContainer,
+        contentColor = Color.White,
+    ) {
+        Text(
+            text,
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+/**
+ * A part of the dish: green while it goes in; pink and struck through once taken
+ * out, so that it never looks like an added extra.
+ */
+@Composable
+private fun PartChip(name: String, removedAs: String?, modifier: Modifier, onClick: () -> Unit) {
+    val colors = LolaThemeTokens.colors
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = LolaMinTouchTarget).semantics {
+            selected = removedAs != null
+            if (removedAs != null) stateDescription = removedAs
+        },
+        shape = RoundedCornerShape(10.dp),
+        color = if (removedAs != null) colors.dangerContainer else LolaPartIn,
+        contentColor = if (removedAs != null) colors.onDangerContainer else LolaLight.ink,
+    ) {
+        Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            Text(
+                name,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                textDecoration = if (removedAs != null) TextDecoration.LineThrough else null,
+            )
+        }
+    }
+}
+
+/** A field with its name above it. */
+@Composable
+private fun Field(label: String, field: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, fontWeight = FontWeight.Bold)
+        field()
+    }
 }
 
 /** The options of an article taken on its own, with the way to mark it sold out. */
@@ -114,6 +175,27 @@ internal fun ArticleOptions(
     }
 }
 
+/** Marks an article as gone for everyone, or back: at the top, away from adding. */
+@Composable
+private fun SoldOutPill(repository: LolaRepository, soldOut: Boolean, onClick: () -> Unit) {
+    val colors = LolaThemeTokens.colors
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = LolaMinTouchTarget).testTag("sold-out"),
+        shape = RoundedCornerShape(24.dp),
+        color = colors.dangerContainer,
+        contentColor = colors.onDangerContainer,
+    ) {
+        Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+            Text(
+                repository.text(if (soldOut) "available-again" else "sold-out"),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
 /** Variations to choose, components to take out and a note. */
 @Composable
 internal fun OptionsSheet(
@@ -140,8 +222,9 @@ internal fun OptionsSheet(
     Sheet(
         "options",
         onClose,
+        color = LolaThemeTokens.colors.surface,
         buttons = {
-            Choice(repository.text("close"), onClose, Modifier.testTag("sheet-close"), height = 56)
+            Choice(repository.text("close"), onClose, Modifier.testTag("sheet-close"), height = 64)
             Choice(
                 if (missing.isEmpty()) {
                     repository.text("add-priced", "price" to repository.money(price + supplement))
@@ -158,21 +241,23 @@ internal fun OptionsSheet(
                 Modifier.weight(1f).testTag("sheet-add"),
                 enabled = missing.isEmpty() && !soldOut,
                 primary = true,
-                height = 56,
+                height = 64,
             )
         },
     ) {
         ScrollingColumn {
-            SheetTitle(title)
-            warning?.let { Text(it, fontWeight = FontWeight.Bold) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.weight(1f)) { SheetTitle(title) }
+                if (onSoldOut != null) SoldOutPill(repository, soldOut, onSoldOut)
+            }
+            warning?.let { Alert(it) }
             allergens()
             variations.forEachIndexed { index, variation ->
-                val heading = if (variation.required) {
-                    "${variation.name} · ${repository.text("required")}"
-                } else {
-                    variation.name
-                }
-                Text(heading, fontWeight = FontWeight.SemiBold)
+                // A missing choice is named on the button that adds.
+                Text(variation.name, fontWeight = FontWeight.SemiBold)
                 Chips {
                     variation.options.forEach { option ->
                         val extra = option.supplement.takeIf { it != 0L }
@@ -198,29 +283,23 @@ internal fun OptionsSheet(
                 Chips {
                     components.forEach { part ->
                         val gone = part.id in removed
-                        Choice(
-                            if (gone) repository.text("without", "name" to part.name) else part.name,
-                            { removed = if (gone) removed - part.id else removed + part.id },
+                        PartChip(
+                            part.name,
+                            removedAs = if (gone) repository.text("without", "name" to part.name) else null,
                             Modifier.testTag("component-${part.name}"),
-                            chosen = gone,
-                        )
+                        ) { removed = if (gone) removed - part.id else removed + part.id }
                     }
                 }
             }
             if (withNote) {
-                OutlinedTextField(
-                    note,
-                    { note = it },
-                    Modifier.fillMaxWidth(),
-                    label = { Text(repository.text("note-hint")) },
-                )
-            }
-            if (onSoldOut != null) {
-                Choice(
-                    repository.text(if (soldOut) "available-again" else "sold-out"),
-                    onSoldOut,
-                    Modifier.testTag("sold-out"),
-                )
+                Field(repository.text("note-label")) {
+                    OutlinedTextField(
+                        note,
+                        { note = it },
+                        Modifier.fillMaxWidth(),
+                        placeholder = { Text(repository.text("note-example")) },
+                    )
+                }
             }
         }
     }
@@ -237,8 +316,9 @@ internal fun SpecialSheet(repository: LolaRepository, table: String, onClose: ()
     Sheet(
         "special-sheet",
         onClose,
+        color = LolaThemeTokens.colors.surface,
         buttons = {
-            Choice(repository.text("close"), onClose, height = 56)
+            Choice(repository.text("close"), onClose, height = 64)
             Choice(
                 repository.text("add"),
                 {
@@ -248,34 +328,40 @@ internal fun SpecialSheet(repository: LolaRepository, table: String, onClose: ()
                 Modifier.weight(1f).testTag("special-add"),
                 enabled = text.isNotBlank() && !badPrice,
                 primary = true,
-                height = 56,
+                height = 64,
             )
         },
     ) {
         ScrollingColumn {
             SheetTitle(repository.text("special"))
-            OutlinedTextField(
-                text,
-                { text = it },
-                Modifier.fillMaxWidth().testTag("special-text"),
-                label = { Text(repository.text("special-what")) },
-            )
-            OutlinedTextField(
-                price,
-                { price = it },
-                Modifier.fillMaxWidth().testTag("special-price"),
-                label = { Text(repository.text("special-price")) },
-                isError = badPrice,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-            )
+            Field(repository.text("special-what")) {
+                OutlinedTextField(
+                    text,
+                    { text = it },
+                    Modifier.fillMaxWidth().testTag("special-text"),
+                    placeholder = { Text(repository.text("special-example")) },
+                )
+            }
+            Field(repository.text("special-price")) {
+                OutlinedTextField(
+                    price,
+                    { price = it },
+                    Modifier.fillMaxWidth().testTag("special-price"),
+                    placeholder = { Text(repository.text("special-price-example")) },
+                    isError = badPrice,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                )
+            }
             if (badPrice) Text(repository.text("special-bad-price"))
-            Chips {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Station.entries.forEach {
                     Choice(
-                        repository.text(if (it == Station.BAR) "station-bar" else "station-kitchen"),
+                        repository.text(if (it == Station.BAR) "goes-bar" else "goes-kitchen"),
                         { station = it },
+                        Modifier.weight(1f),
                         chosen = station == it,
+                        height = 56,
                     )
                 }
             }

@@ -33,7 +33,7 @@ time-days-ago =
 # unused-ok: error-no-admin-session error-forbidden error-storage-full
 # unused-ok: error-internal
 # unused-ok: send review review-count review-title review-add add add-priced remove-one add-one
-# unused-ok: close save done next menu-tab note-hint notes required missing-choice without
+# unused-ok: close save done next menu-tab note-hint notes missing-choice without
 # unused-ok: remove-hint hint-choose hint-options sold-out available-again left
 # unused-ok: search search-hint search-empty special special-what special-price
 # unused-ok: special-bad-price station-kitchen station-bar allergies allergies-title
@@ -148,10 +148,9 @@ next = Next
 menu-tab = Menu
 note-hint = Note for the kitchen
 notes = Notes
-required = Required
 missing-choice = Choose: { $name }
 without = No { $name }
-remove-hint = Tap to remove
+remove-hint = Comes with (tap to remove)
 hint-choose = choose
 hint-options = options
 sold-out = Sold out
@@ -382,6 +381,7 @@ ready-line = { $name }, table { $table }
 # unused-ok: cancel-back cancel-yes hold-ask hold-yes serve-title
 # unused-ok: serve-banner serve-table serve-kitchen serve-bar serve-done
 # unused-ok: serve-done-at serve-all-done serve-undo
+# unused-ok: goes-kitchen goes-bar note-label note-example special-example special-price-example menu-noted
 update-notice = A new version is available
 update-install = Update
 update-downloading = Downloading…
@@ -452,3 +452,10 @@ serve-done = Served
 serve-done-at = Served at table { $name }
 serve-all-done = All served.
 serve-undo = Undo: table { $name } served
+note-label = Note
+note-example = E.g.: sauce on the side
+special-example = Write it as you would tell the kitchen
+special-price-example = 0.00
+goes-kitchen = To the kitchen
+goes-bar = To the bar
+menu-noted = (note)

@@ -2,6 +2,7 @@ package io.github.oscarbc96.lola
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -25,7 +26,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        drawToTheEdges()
         val app = application as LolaApplication
         setContent {
             LolaTheme {
@@ -55,6 +56,15 @@ class MainActivity : ComponentActivity() {
         this,
         viewModelFactory { initializer { PairViewModel(opened.repository, opened.network) } },
     )[PairViewModel::class.java]
+}
+
+/**
+ * The one place for the edges: the screen draws under the system bars, and the
+ * system lays nothing of its own over the bottom one.
+ */
+internal fun ComponentActivity.drawToTheEdges(bars: SystemBarStyle? = null) {
+    if (bars == null) enableEdgeToEdge() else enableEdgeToEdge(bars, bars)
+    window.isNavigationBarContrastEnforced = false
 }
 
 @Composable

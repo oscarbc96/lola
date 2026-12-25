@@ -253,7 +253,7 @@ class SectionsTest {
         val id = DemoHouse.id(table)
         fun dish(article: Int, person: String?) =
             act(Action.DraftAddMenuDish(id, DemoHouse.id(1), person, DemoHouse.id(article), emptyList(), emptyList()))
-        fun units() = DemoHouse.repository.core().draft(id).lines.map { it.unit }
+        fun units() = DemoHouse.repository.core().draft(id)!!.lines.map { it.unit }
         val before = units()
         dish(MACARONI, null)
         val person = (units() - before.toSet()).single()

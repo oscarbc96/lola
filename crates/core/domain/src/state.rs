@@ -75,6 +75,10 @@ pub struct Sitting {
     /// Every unit ever sent, cancelled ones included.
     pub units: BTreeMap<UnitId, Unit>,
     pub payments: BTreeMap<PaymentId, Payment>,
+    /// Among how many the bill is split in equal parts, as last paid; undoing
+    /// a part keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -380,6 +384,7 @@ impl Sitting {
             merged_sections: BTreeMap::new(),
             units: BTreeMap::new(),
             payments: BTreeMap::new(),
+            people: None,
         }
     }
 
@@ -461,6 +466,14 @@ impl Sitting {
                 }
             }
             Event::PaymentRecorded { payment, .. } => {
+                // One part is whoever pays all that is left, not a new split.
+                if let Split::Equal { parts: parts @ 2.. } = payment.split {
+                    let paid = self.payments.values().filter(|other| {
+                        other.id != payment.id && matches!(other.split, Split::Equal { .. })
+                    });
+                    let paid = u32::try_from(paid.count()).unwrap_or(u32::MAX);
+                    self.people = Some(parts.saturating_add(paid));
+                }
                 self.payments.insert(payment.id, payment.clone());
             }
             Event::PaymentUndone { payment, .. } => {

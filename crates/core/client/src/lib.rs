@@ -41,12 +41,12 @@ pub use queue::{Entry, Pending, Queue};
 pub use sync::{ConnectError, Connection, Download, TimedTls, Tls, Transport};
 pub use update::DownloadError;
 pub use views::{
-    AlertKind, ArticleTile, BillLineView, BillView, ConnectionView, DailyMenuTile, DraftLineView,
-    DraftView, Look, MenuCategory, MenuDishTile, MenuView, MoveTarget, NoticeView, PaymentView,
-    PendingState, PendingTable, PendingView, ProblemView, ReviewSection, ReviewView, RoundLine,
-    SectionView, SendState, ServeItem, ServeView, ShownAllergies, SoldOutItem, SoldOutView,
-    StationAlert, StationItem, StationLine, StationTicket, StationView, TableTile, TableView,
-    TablesView, UnitView,
+    AlertKind, ArticleTile, BillLineView, BillRowView, BillView, ConnectionView, DailyMenuTile,
+    DraftLineView, DraftView, Look, MenuCategory, MenuDishTile, MenuView, MoveTarget, NoticeView,
+    PaymentView, PendingState, PendingTable, PendingView, ProblemView, ReviewSection, ReviewView,
+    RoundLine, SectionView, SendState, ServeItem, ServeView, ShownAllergies, SoldOutItem,
+    SoldOutView, StationAlert, StationItem, StationLine, StationTicket, StationView, TableTile,
+    TableView, TablesView, UnitView,
 };
 
 /// The clock of the device.
@@ -366,10 +366,12 @@ pub enum Action {
         sitting: SittingId,
         unit: UnitId,
     },
-    /// Charges what `split` says of the bill as it is shown now.
+    /// Charges what `split` says, if the bill still is what the screen showed.
     Pay {
         sitting: SittingId,
         split: Split,
+        amount: Cents,
+        due: Cents,
     },
     UndoPayment {
         sitting: SittingId,

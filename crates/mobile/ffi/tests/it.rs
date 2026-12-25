@@ -60,6 +60,32 @@ fn localizes_in_the_chosen_language_falling_back_to_english() {
 }
 
 #[test]
+fn one_person_paying_an_uneven_part_is_singular() {
+    let (_dir, core) = core();
+    let uneven = || {
+        core.localize(
+            "bill-uneven".into(),
+            HashMap::from(
+                [
+                    ("first", "1"),
+                    ("amount", "3,44"),
+                    ("second", "2"),
+                    ("rest", "3,43"),
+                ]
+                .map(|(name, value)| (name.to_string(), value.to_string())),
+            ),
+        )
+        // Fluent isolates what it puts in a message.
+        .replace(['\u{2068}', '\u{2069}'], "")
+    };
+    assert_eq!(uneven(), "1 pays 3,44 and 2 pay 3,43");
+    core.set_locale("ca".into());
+    assert_eq!(uneven(), "1 paga 3,44 i 2 paguen 3,43");
+    core.set_locale("es".into());
+    assert_eq!(uneven(), "1 paga 3,44 y 2 pagan 3,43");
+}
+
+#[test]
 fn a_name_that_looks_like_a_number_stays_as_it_is() {
     let (_dir, core) = core();
     let name = HashMap::from([("name".to_string(), "01".to_string())]);

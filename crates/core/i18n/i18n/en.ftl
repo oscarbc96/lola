@@ -618,3 +618,73 @@ special-price-example = 0.00
 goes-kitchen = To the kitchen
 goes-bar = To the bar
 menu-noted = (note)
+
+# unused-ok: bill-button bill-title bill-mode-equal bill-mode-items bill-left
+# unused-ok: bill-no-receipt bill-people bill-people-less bill-people-more bill-per-person
+# unused-ok: bill-uneven bill-items-paid bill-tap-paid bill-person bill-paid
+# unused-ok: bill-tap-items bill-units-left bill-parts-left bill-picked bill-share
+# unused-ok: bill-share-of bill-between bill-charge-next bill-choose bill-only-equal
+# unused-ok: bill-close bill-close-ask bill-unserved bill-close-yes bill-closed-undo
+# unused-ok: bill-was-closed bill-split-ask bill-split-more bill-split-how-many
+# unused-ok: bill-split-none bill-unpriced-title bill-unpriced-hint bill-special
+# unused-ok: bill-reprice bill-unsent bill-picked-parts bill-special-each
+# unused-ok: bill-continue bill-already-paid bill-changed bill-payments bill-equal-part
+bill-reprice = Change the price
+bill-button = Bill
+bill-title = Bill, table { $name }
+bill-mode-equal = Equal parts
+bill-mode-items = By item
+bill-left = Left to pay { $amount }
+bill-no-receipt = Lola issues no receipts or invoices.
+bill-people = People
+bill-people-less = One person fewer
+bill-people-more = One person more
+bill-per-person = per person, exact
+bill-uneven = { $first ->
+    [one] 1 pays { $amount }
+   *[other] { $first } pay { $amount }
+} and { $second ->
+    [one] 1 pays { $rest }
+   *[other] { $second } pay { $rest }
+}
+bill-items-paid = Already paid by item: { $amount }. The rest is split.
+bill-tap-paid = Tap who has paid
+bill-person = Person { $number }
+bill-paid = Paid
+bill-tap-items = Tap what person { $number } pays
+bill-units-left = { $count } left
+bill-parts-left = { $count ->
+    [one] 1 part left
+   *[other] { $count } parts left
+    }
+bill-picked = { $taken } of { $left }
+bill-picked-parts = { $taken } of { $count ->
+    [one] 1 part
+   *[other] { $count } parts
+}
+bill-share = Share
+bill-share-of = Share { $name }
+bill-between = Between { $number }
+bill-charge-next = Took { $amount }, next
+bill-choose = Choose what they pay
+bill-only-equal = What is left can only be charged in equal parts.
+bill-close = Close the table
+bill-close-ask = Close table { $name }?
+bill-unserved = Still to serve: { $items }.
+bill-unsent = Some items are half written and were not sent.
+bill-close-yes = Yes, close
+bill-closed-undo = Undo: table { $name } closed
+bill-was-closed = This table is already closed.
+bill-split-ask = { $name }: between how many?
+bill-split-more = More people, type the number
+bill-split-how-many = How many people?
+bill-split-none = Do not share
+bill-unpriced-title = A price is missing before charging
+bill-unpriced-hint = Put 0 if it is on the house.
+bill-special = Special order
+bill-special-each = Special, price of each one
+bill-continue = Continue to the bill
+bill-already-paid = Already paid.
+bill-changed = The bill changed. Look again.
+bill-payments = Payments
+bill-equal-part = Part of a split between { $number }

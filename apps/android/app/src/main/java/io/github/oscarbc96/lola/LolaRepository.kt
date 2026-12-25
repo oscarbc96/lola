@@ -11,6 +11,7 @@ import io.github.oscarbc96.lola.core.CoreListener
 import io.github.oscarbc96.lola.core.DailyMenu
 import io.github.oscarbc96.lola.core.Device
 import io.github.oscarbc96.lola.core.DraftView
+import io.github.oscarbc96.lola.core.EqualSplit
 import io.github.oscarbc96.lola.core.ErrorCode
 import io.github.oscarbc96.lola.core.LinkedServer
 import io.github.oscarbc96.lola.core.LolaCore
@@ -23,6 +24,7 @@ import io.github.oscarbc96.lola.core.ScannedCode
 import io.github.oscarbc96.lola.core.ServeView
 import io.github.oscarbc96.lola.core.SessionView
 import io.github.oscarbc96.lola.core.SoldOutView
+import io.github.oscarbc96.lola.core.Split
 import io.github.oscarbc96.lola.core.Staff
 import io.github.oscarbc96.lola.core.Station
 import io.github.oscarbc96.lola.core.StationView
@@ -32,6 +34,7 @@ import io.github.oscarbc96.lola.core.TableView
 import io.github.oscarbc96.lola.core.TablesView
 import io.github.oscarbc96.lola.core.Topic
 import io.github.oscarbc96.lola.core.UpdateDownload
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -44,7 +47,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 /** Why something was not done, in words; `reason` when the server says no. */
 internal data class Refused(val message: String, val reason: ErrorCode? = null)
@@ -128,6 +130,12 @@ class LolaRepository(
         changes.map { core.search(table, query) }.flowOn(Dispatchers.IO)
 
     fun parseMoney(text: String): Long? = core.parseMoney(text)
+
+    /** The equal parts of a bill, with `typed` what the people field holds. */
+    fun equalSplit(sitting: String, typed: String?): EqualSplit? = core.equalSplit(sitting, typed)
+
+    /** What a payment made now would charge, if it can be made. */
+    fun quote(sitting: String, split: Split): Long? = core.quote(sitting, split)
 
     /**
      * Does what only the server answers and waits for it. Gives back why not,

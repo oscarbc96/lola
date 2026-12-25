@@ -300,8 +300,9 @@ impl LolaCore {
         *self.localizer() = localizer(&pref);
     }
 
-    /// Format the message `id`. A numeric `count` selects plural forms; every
-    /// other argument is text, such as a name. An unknown id comes back as is.
+    /// Format the message `id`. A numeric `count`, `first` or `second` selects
+    /// plural forms; every other argument is text, such as a name. An unknown id
+    /// comes back as is.
     pub fn localize(&self, id: String, args: HashMap<String, String>) -> String {
         let localizer = self.localizer();
         if !localizer.has(CATALOG, &id) {
@@ -310,7 +311,12 @@ impl LolaCore {
         let mut fluent = i18n::FluentArgs::new();
         for (name, value) in args {
             match value.parse::<f64>() {
-                Ok(number) if name == "count" && number.is_finite() => fluent.set(name, number),
+                Ok(number)
+                    if matches!(name.as_str(), "count" | "first" | "second")
+                        && number.is_finite() =>
+                {
+                    fluent.set(name, number)
+                }
                 _ => fluent.set(name, value),
             }
         }
@@ -525,6 +531,23 @@ impl LolaCore {
     pub fn bill(&self, sitting: String) -> Option<BillView> {
         let sitting = domain::SittingId(uuid(&sitting).ok()?);
         Some(self.client.look(|look| views::bill(look, sitting)).into())
+    }
+
+    /// The equal parts, with `typed` what the people field holds.
+    pub fn equal_split(&self, sitting: String, typed: Option<String>) -> Option<EqualSplit> {
+        let sitting = domain::SittingId(uuid(&sitting).ok()?);
+        let split = self
+            .client
+            .look(|look| views::equal_split(look, sitting, typed.as_deref()));
+        Some(split.into())
+    }
+
+    /// What a payment made now would charge, if it can be made.
+    pub fn quote(&self, sitting: String, split: Split) -> Option<i64> {
+        let sitting = domain::SittingId(uuid(&sitting).ok()?);
+        let split = domain::Split::try_from(split).ok()?;
+        let amount = self.client.look(|look| views::quote(look, sitting, &split));
+        amount.map(|amount| amount.0)
     }
 
     pub fn serve(&self) -> ServeView {

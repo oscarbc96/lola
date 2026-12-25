@@ -51,7 +51,12 @@ import kotlinx.coroutines.launch
 /** What is left to charge, and the way to the orders of the bar table. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PendingSection(repository: LolaRepository, modifier: Modifier, onBarOrder: () -> Unit) {
+internal fun PendingSection(
+    repository: LolaRepository,
+    modifier: Modifier,
+    onBarOrder: () -> Unit,
+    onBill: (String) -> Unit,
+) {
     val view by repository.pending.collectAsState()
     val scope = rememberCoroutineScope()
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
@@ -116,6 +121,11 @@ internal fun PendingSection(repository: LolaRepository, modifier: Modifier, onBa
                     LinkState.ONLINE
                 Text(repository.text(if (online) "pending-unpriced" else "pending-offline"))
             }
+            // Split, part by part or with its special orders priced.
+            TextButton(
+                onClick = { onBill(table.sitting) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pending-bill-open"),
+            ) { Text(repository.text("bill-button"), fontSize = 18.sp) }
             Button(
                 onClick = { if (table.unserved) asking = true else close(table) },
                 enabled = table.canCharge,

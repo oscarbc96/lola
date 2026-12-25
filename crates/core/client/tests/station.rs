@@ -214,6 +214,8 @@ fn the_bar_sees_what_is_left_to_charge() {
     bar.ok(Action::Pay {
         sitting,
         split: domain::Split::Equal { parts: 1 },
+        amount: Cents(500),
+        due: Cents(500),
     });
     bar.ok(Action::CloseSitting { sitting });
     bar.idle();
@@ -246,6 +248,8 @@ fn undoing_a_charge_undoes_only_the_payment_it_made() {
     bar.ok(Action::Pay {
         sitting,
         split: domain::Split::Equal { parts: 2 },
+        amount: Cents(500),
+        due: Cents(1000),
     });
     bar.ok(Action::Charge { sitting });
     bar.idle();

@@ -291,7 +291,7 @@ class StationTest {
         Devices.waiter.order(id(12), BEER, BEER)
         val sitting = Devices.waiter.table(id(12))!!.sitting!!
         // One part paid before.
-        Devices.waiter.ok(Action.Pay(sitting, Split.Equal(2u)))
+        Devices.waiter.ok(Action.Pay(sitting, Split.Equal(2u), 500L, 1000L))
         fun pending() = Devices.waiter.pending().tables.singleOrNull { it.tableName == "12" }
         eventually("part paid") { pending()?.paid == 500L }
 

@@ -894,6 +894,42 @@ pub struct BillView {
     /// A special order that needs a price before anything is charged.
     pub unpriced: Option<UnitId>,
     pub can_close: bool,
+    /// The lines as the screen lists them.
+    pub rows: Vec<BillRowView>,
+    /// `None` for a sitting this device does not know.
+    pub table: Option<TableId>,
+    pub table_name: String,
+    /// Among how many it is being split, once an equal part has been paid.
+    pub people: Option<u32>,
+    /// What payments by items have charged.
+    pub items_paid: Cents,
+    /// How many equal parts have been paid.
+    pub equal_paid: u32,
+    /// What is not on the table yet, by name.
+    pub unserved: Vec<(u32, String)>,
+    pub closed: bool,
+    pub can_reopen: bool,
+    /// This device has an order of the table written and not sent.
+    pub unsent: bool,
+    /// Money is due and no item left to pay costs anything.
+    pub only_equal: bool,
+}
+
+/// Units that read the same, or one unit that was shared.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BillRowView {
+    pub units: Vec<UnitId>,
+    pub name: String,
+    /// Of each of the units.
+    pub price: Option<Cents>,
+    pub shares: u32,
+    pub shares_paid: u32,
+    /// Of all the units.
+    pub total: Option<Cents>,
+    /// What item payments have charged for them.
+    pub paid: Cents,
+    /// A special order whose price can still be changed.
+    pub special: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -914,7 +950,12 @@ pub struct PaymentView {
     /// The equal parts it was one of, or `None` when it paid items.
     pub parts: Option<u32>,
     pub can_undo: bool,
+    /// The items it paid; empty for an equal part.
+    pub names: Vec<String>,
 }
+
+/// Two digits of people.
+const MAX_PARTS: u32 = 99;
 
 pub fn bill(look: &Look, sitting: SittingId) -> BillView {
     let shown = domain::bill(look.state, sitting);
@@ -934,9 +975,27 @@ pub fn bill(look: &Look, sitting: SittingId) -> BillView {
                 sitting,
                 payment: payment.id,
             }),
+            names: payment
+                .units
+                .iter()
+                .filter_map(|(unit, _)| shown.lines.iter().find(|line| line.unit == *unit))
+                .map(|line| line.name.clone())
+                .collect(),
         })
         .collect();
     payments.sort_by_key(|payment| (payment.at, payment.id));
+    let equal_paid = count_equal(&payments);
+    let items_paid = payments
+        .iter()
+        .filter(|payment| payment.parts.is_none())
+        .fold(0_i64, |sum, payment| sum.saturating_add(payment.amount.0));
+    let mut unserved = BTreeMap::<&str, u32>::new();
+    for unit in found.into_iter().flat_map(|found| found.units.values()) {
+        if !matches!(unit.state, UnitState::Served | UnitState::Cancelled) {
+            *unserved.entry(unit.name.as_str()).or_default() += 1;
+        }
+    }
+    let table = found.map(|found| found.table);
     BillView {
         sitting,
         unpriced: shown.unpriced(),
@@ -957,5 +1016,112 @@ pub fn bill(look: &Look, sitting: SittingId) -> BillView {
         due: shown.due,
         payments,
         can_close: look.allowed(Command::CloseSitting { sitting }),
+        rows: rows(&shown.lines, found),
+        table,
+        table_name: table
+            .and_then(|table| look.state.tables.get(&table))
+            .map(|table| table.name.clone())
+            .unwrap_or_default(),
+        people: found.and_then(|found| found.people),
+        items_paid: Cents(items_paid),
+        equal_paid,
+        unserved: unserved
+            .into_iter()
+            .map(|(name, count)| (count, name.to_owned()))
+            .collect(),
+        closed: found.is_some_and(|found| found.closed_at.is_some()),
+        can_reopen: look.allowed(Command::ReopenSitting { sitting }),
+        unsent: table
+            .and_then(|table| look.drafts.get(&table))
+            .is_some_and(|draft| !draft.lines.is_empty()),
+        only_equal: shown.due.0 > 0
+            && shown.lines.iter().all(|line| {
+                line.shares_paid >= line.shares
+                    || line.price.is_some_and(|price| price <= line.paid)
+            }),
     }
+}
+
+/// Whole units of the same name and price go together, the paid ones apart.
+fn rows(lines: &[domain::BillLine], sitting: Option<&Sitting>) -> Vec<BillRowView> {
+    let mut rows: Vec<BillRowView> = Vec::new();
+    for line in lines {
+        let same = rows.iter_mut().find(|row| {
+            (row.shares, line.shares) == (1, 1)
+                && row.shares_paid == line.shares_paid
+                && row.price == line.price
+                && row.name == line.name
+        });
+        let special = sitting
+            .and_then(|sitting| sitting.units.get(&line.unit))
+            .is_some_and(|unit| unit.article.is_none() && unit.menu.is_none())
+            && line.shares_paid == 0;
+        match same {
+            Some(row) => {
+                row.units.push(line.unit);
+                row.total = row
+                    .total
+                    .zip(line.price)
+                    .map(|(a, b)| Cents(a.0.saturating_add(b.0)));
+                row.paid = Cents(row.paid.0.saturating_add(line.paid.0));
+                row.special &= special;
+            }
+            None => rows.push(BillRowView {
+                units: vec![line.unit],
+                name: line.name.clone(),
+                price: line.price,
+                shares: line.shares,
+                shares_paid: line.shares_paid,
+                total: line.price,
+                paid: line.paid,
+                special,
+            }),
+        }
+    }
+    rows
+}
+
+fn count_equal(payments: &[PaymentView]) -> u32 {
+    let equal = payments.iter().filter(|payment| payment.parts.is_some());
+    u32::try_from(equal.count()).unwrap_or(u32::MAX)
+}
+
+/// The equal parts as the screen paints them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EqualSplit {
+    /// `None` while the field is empty or zero: nothing is charged.
+    pub people: Option<u32>,
+    /// What the − and + buttons type.
+    pub fewer: u32,
+    pub more: u32,
+    pub due: Cents,
+    /// Each part still to be paid: the first is what the next payment charges.
+    pub parts: Vec<Cents>,
+}
+
+/// With `typed` `None`, the people it was split among, or two.
+pub fn equal_split(look: &Look, sitting: SittingId, typed: Option<&str>) -> EqualSplit {
+    let shown = bill(look, sitting);
+    let people = match typed {
+        None => Some(shown.people.unwrap_or(2)),
+        Some(text) => text.parse().ok().filter(|people| *people > 0),
+    }
+    .map(|people: u32| people.min(MAX_PARTS));
+    let parts = people.map_or_else(Vec::new, |people| {
+        let left = people.saturating_sub(shown.equal_paid).max(1);
+        domain::bill(look.state, sitting).equal_parts(left)
+    });
+    EqualSplit {
+        people,
+        fewer: people.map_or(1, |people| (people - 1).max(1)),
+        more: people.map_or(1, |people| (people + 1).min(MAX_PARTS)),
+        due: shown.due,
+        parts,
+    }
+}
+
+/// What a payment made now would charge, if it can be made.
+pub fn quote(look: &Look, sitting: SittingId, split: &Split) -> Option<Cents> {
+    let charge = domain::bill(look.state, sitting).charge(split);
+    charge.ok().map(|charge| charge.amount)
 }

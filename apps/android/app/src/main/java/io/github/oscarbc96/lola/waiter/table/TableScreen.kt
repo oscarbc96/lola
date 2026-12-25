@@ -85,6 +85,7 @@ internal fun TableScreen(
     onOrder: () -> Unit,
     onMove: (Action) -> Unit,
     onRepeat: () -> Unit,
+    onBill: (String) -> Unit,
 ) {
     val flow = remember(table) { repository.table(table) }
     val view by flow.collectOnMain()
@@ -135,13 +136,23 @@ internal fun TableScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     view?.let { MarchBar(repository, it, ::run) }
-                    Choice(
-                        repository.text("add"),
-                        onOrder,
-                        Modifier.fillMaxWidth().testTag("table-add"),
-                        primary = true,
-                        height = 60,
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        view?.sitting?.let { sitting ->
+                            Choice(
+                                repository.text("bill-button"),
+                                { onBill(sitting) },
+                                Modifier.testTag("table-bill"),
+                                height = 60,
+                            )
+                        }
+                        Choice(
+                            repository.text("add"),
+                            onOrder,
+                            Modifier.weight(1f).testTag("table-add"),
+                            primary = true,
+                            height = 60,
+                        )
+                    }
                 }
             },
         ) { padding ->

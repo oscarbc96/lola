@@ -56,6 +56,10 @@ start_server "$work/code"
 
 adb install -r "$apks/debug/app-debug.apk"
 adb install -r "$apks/androidTest/debug/app-debug-androidTest.apk"
+# Wifi only, as the server of a venue is: an app started while the wifi is still
+# joining would connect over mobile data, and lose that link when Android drops
+# the mobile network half a minute later.
+adb shell svc data disable
 # No soft keyboard over what the tests tap: they set the text of the fields, and
 # the one that is about the keyboard turns it on for itself. Needs an emulator
 # with a hardware keyboard.
@@ -85,8 +89,10 @@ instrument -e class "$package.AdminHouseTest"
 instrument -e class "$package.ReadyInBackgroundTest"
 instrument -e class "$package.UpdateNoticeTest"
 instrument -e class "$package.SectionsTest"
+instrument -e class "$package.bill.BillTest"
 stop_server
 adb shell am force-stop "$package"
+instrument -e class "$package.bill.BillWithoutServerTest"
 instrument -e class "$package.ReopenWithoutServerTest"
 instrument -e class "$package.UnsentTest"
 start_server "$work/again" serve
@@ -129,5 +135,5 @@ while [ ! -s "$work/station-code" ]; do
   sleep 1
   waited=$((waited + 1))
 done
-instrument -e class "$package.station.ArrivalsTest,$package.station.BarWithoutTableTest,$package.station.StationTest" \
+instrument -e class "$package.station.ArrivalsTest,$package.station.BarWithoutTableTest,$package.station.StationTest,$package.bill.BillAtBarTest" \
   -e lolaCode "$(cat "$work/station-code")"

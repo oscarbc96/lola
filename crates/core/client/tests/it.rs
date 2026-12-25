@@ -1,6 +1,7 @@
 //! One integration test binary: add new files here as modules.
 
 mod backoff;
+mod bill;
 mod chaos;
 mod clock;
 mod moving;

@@ -493,3 +493,66 @@ special-price-example = 0,00
 goes-kitchen = Va a cocina
 goes-bar = Va a barra
 menu-noted = (nota)
+
+bill-reprice = Cambiar el precio
+bill-button = Cuenta
+bill-title = Cuenta mesa { $name }
+bill-mode-equal = Partes iguales
+bill-mode-items = Por artículos
+bill-left = Falta por pagar { $amount }
+bill-no-receipt = Lola no emite tiques ni facturas.
+bill-people = Personas
+bill-people-less = Una persona menos
+bill-people-more = Una persona más
+bill-per-person = por persona, exacto
+bill-uneven = { $first ->
+    [one] 1 paga { $amount }
+   *[other] { $first } pagan { $amount }
+} y { $second ->
+    [one] 1 paga { $rest }
+   *[other] { $second } pagan { $rest }
+}
+bill-items-paid = Ya pagado por artículos: { $amount }. Se divide el resto.
+bill-tap-paid = Toca quien ya ha pagado
+bill-person = Persona { $number }
+bill-paid = Pagado
+bill-tap-items = Toca lo que paga la persona { $number }
+bill-units-left = { $count ->
+    [one] 1 pendiente
+   *[other] { $count } pendientes
+    }
+bill-parts-left = { $count ->
+    [one] 1 parte pendiente
+   *[other] { $count } partes pendientes
+    }
+bill-picked = { $taken } de { $left }
+bill-picked-parts = { $taken } de { $count ->
+    [one] 1 parte
+   *[other] { $count } partes
+}
+bill-share = Compartir
+bill-share-of = Compartir { $name }
+bill-between = Entre { $number }
+bill-charge-next = Cobrado { $amount }, siguiente
+bill-choose = Elige qué paga
+bill-only-equal = Lo que falta solo se puede cobrar a partes iguales.
+bill-close = Cerrar la mesa
+bill-close-ask = ¿Cerrar la mesa { $name }?
+bill-unserved = Aún falta servir: { $items }.
+bill-unsent = Hay artículos a medias que no se han enviado.
+bill-close-yes = Sí, cerrar
+bill-closed-undo = Deshacer: mesa { $name } cerrada
+bill-was-closed = Esta mesa ya está cerrada.
+bill-split-ask = { $name }: ¿entre cuántos?
+bill-split-more = Más personas, escribir el número
+bill-split-how-many = ¿Cuántas personas?
+bill-split-none = No compartir
+bill-unpriced-title = Falta un precio para poder cobrar
+bill-unpriced-hint = Pon 0 si invita la casa.
+bill-special = Pedido especial
+bill-special-each = Especial, precio de cada uno
+bill-continue = Continuar a la cuenta
+bill-already-paid = Ya cobrada.
+bill-changed = La cuenta ha cambiado. Vuelve a mirarla.
+bill-payments = Cobros
+bill-equal-part = Parte de una división entre { $number }

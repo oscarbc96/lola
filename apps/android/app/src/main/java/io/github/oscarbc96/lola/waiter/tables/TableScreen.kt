@@ -42,6 +42,7 @@ import io.github.oscarbc96.lola.waiter.AllergyBar
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Header
 import io.github.oscarbc96.lola.waiter.courseName
+import io.github.oscarbc96.lola.waiter.order.AllergySheet
 import io.github.oscarbc96.lola.waiter.detail
 
 /** What a table has ordered, what is not sent yet, another round and moving it. */
@@ -58,71 +59,83 @@ internal fun TableScreen(
     val flow = remember(table) { repository.table(table) }
     val view by flow.collectOnMain()
     var moving by remember { mutableStateOf(false) }
-    Scaffold(
-        Modifier.testTag("table-screen"),
-        bottomBar = {
-            Choice(
-                repository.text("add"),
-                onOrder,
-                Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp).testTag("table-add"),
-                primary = true,
-                height = 60,
-            )
-        },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val shown = view
-            Header(repository, shown?.let { repository.text("table-title", "name" to it.name) }.orEmpty(), onBack)
-            banner?.let { ConnectionBanner(it) }
-            if (shown == null) return@Column
-            AllergyBar(repository, shown.allergies, onOrder)
-            if (shown.send == SendState.UNSENT) {
-                Box(Modifier.testTag("unsent")) { ConnectionBanner(repository.text("order-unsent")) }
-            }
-            if (shown.now.isEmpty() && shown.sections.isEmpty()) {
-                Text(repository.text("table-empty"))
-            }
-            if (shown.now.isNotEmpty()) {
-                Section(repository, repository.courseName(null), shown.now)
-            }
-            shown.sections.filter { it.units.isNotEmpty() }.forEach { section ->
-                Section(repository, repository.courseName(section.course), section.units)
-            }
-            if (shown.lastRound.isNotEmpty()) {
-                val round = shown.lastRound.joinToString { "${it.count} × ${it.name}" }
-                Text(round, fontSize = 15.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Choice(
-                        repository.text("repeat-round"),
-                        onRepeat,
-                        Modifier.weight(1f).testTag("repeat-round"),
-                    )
-                    Choice(
-                        repository.text("edit-round"),
-                        {
-                            repository.tap(Action.DraftRepeat(table))
-                            onOrder()
-                        },
-                        Modifier.testTag("edit-round"),
-                    )
+    var changing by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            Modifier.testTag("table-screen"),
+            bottomBar = {
+                Choice(
+                    repository.text("add"),
+                    onOrder,
+                    Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp).testTag("table-add"),
+                    primary = true,
+                    height = 60,
+                )
+            },
+        ) { padding ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val shown = view
+                Header(repository, shown?.let { repository.text("table-title", "name" to it.name) }.orEmpty(), onBack)
+                banner?.let { ConnectionBanner(it) }
+                if (shown == null) return@Column
+                AllergyBar(repository, shown.allergies) { changing = true }
+                if (shown.send == SendState.UNSENT) {
+                    Box(Modifier.testTag("unsent")) { ConnectionBanner(repository.text("order-unsent")) }
+                }
+                if (shown.now.isEmpty() && shown.sections.isEmpty()) {
+                    Text(repository.text("table-empty"))
+                }
+                if (shown.now.isNotEmpty()) {
+                    Section(repository, repository.courseName(null), shown.now)
+                }
+                shown.sections.filter { it.units.isNotEmpty() }.forEach { section ->
+                    Section(repository, repository.courseName(section.course), section.units)
+                }
+                if (shown.lastRound.isNotEmpty()) {
+                    val round = shown.lastRound.joinToString { "${it.count} × ${it.name}" }
+                    Text(round, fontSize = 15.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Choice(
+                            repository.text("repeat-round"),
+                            onRepeat,
+                            Modifier.weight(1f).testTag("repeat-round"),
+                        )
+                        Choice(
+                            repository.text("edit-round"),
+                            {
+                                repository.tap(Action.DraftRepeat(table))
+                                onOrder()
+                            },
+                            Modifier.testTag("edit-round"),
+                        )
+                    }
+                }
+                val sitting = shown.sitting ?: return@Column
+                Choice(
+                    repository.text("move-table"),
+                    { moving = !moving },
+                    Modifier.fillMaxWidth().testTag("move-table"),
+                )
+                if (moving) {
+                    FreeTables(repository) { onMove(Action.MoveSitting(sitting, it)) }
                 }
             }
-            val sitting = shown.sitting ?: return@Column
-            Choice(
-                repository.text("move-table"),
-                { moving = !moving },
-                Modifier.fillMaxWidth().testTag("move-table"),
-            )
-            if (moving) {
-                FreeTables(repository) { onMove(Action.MoveSitting(sitting, it)) }
-            }
+        }
+        if (changing) {
+            AllergySheet(
+                repository,
+                table,
+                view?.name.orEmpty(),
+                view?.sitting,
+                view?.allergies.orEmpty(),
+            ) { changing = false }
         }
     }
 }

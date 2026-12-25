@@ -29,6 +29,7 @@ pub use order::{
     MenuDishTile, MenuView, PaymentView, ReviewSection, ReviewView, RoundLine, SectionView,
     TableView, UnitView, bill, draft, menu, review, search, table,
 };
+pub(crate) use order::{both_allergies, order_allergies};
 
 /// Everything the views read, borrowed from the client for one call.
 pub struct Look<'a> {
@@ -278,7 +279,7 @@ pub fn connection(look: &Look) -> ConnectionView {
                 why: problem.why,
                 taken_at: problem.envelope.taken_at,
                 held: held(look, &problem.envelope.command),
-                stayed_at: None,
+                stayed_at: stayed_at(look, &problem.envelope.command),
             })
             .collect(),
         update: look.session.update.clone(),
@@ -297,12 +298,22 @@ fn held(look: &Look, command: &Command) -> bool {
     })
 }
 
-fn table_of(state: &State, command: &Command) -> Option<TableId> {
-    let sitting = match command {
-        Command::SendOrder { table, .. } | Command::MoveSitting { table, .. } => {
-            return Some(*table);
-        }
-        Command::March { sitting, .. }
+/// Where the people of a refused move are, while they are still there to see.
+fn stayed_at(look: &Look, command: &Command) -> Option<TableId> {
+    let Command::MoveSitting { sitting, table } = command else {
+        return None;
+    };
+    look.state
+        .sitting(*sitting)
+        .filter(|found| found.closed_at.is_none() && found.table != *table)
+        .map(|found| found.table)
+}
+
+pub(crate) fn sitting_of(command: &Command) -> Option<SittingId> {
+    match command {
+        Command::SendOrder { sitting, .. }
+        | Command::MoveSitting { sitting, .. }
+        | Command::March { sitting, .. }
         | Command::UndoMarch { sitting, .. }
         | Command::AddSection { sitting, .. }
         | Command::MoveUnit { sitting, .. }
@@ -315,8 +326,14 @@ fn table_of(state: &State, command: &Command) -> Option<TableId> {
         | Command::Pay { sitting, .. }
         | Command::UndoPayment { sitting, .. }
         | Command::CloseSitting { sitting }
-        | Command::ReopenSitting { sitting } => sitting,
-        _ => return None,
-    };
-    state.sitting(*sitting).map(|found| found.table)
+        | Command::ReopenSitting { sitting } => Some(*sitting),
+        _ => None,
+    }
+}
+
+fn table_of(state: &State, command: &Command) -> Option<TableId> {
+    if let Command::SendOrder { table, .. } | Command::MoveSitting { table, .. } = command {
+        return Some(*table);
+    }
+    state.sitting(sitting_of(command)?).map(|found| found.table)
 }

@@ -43,6 +43,7 @@ time-days-ago =
 # unused-ok: allergen-molluscs menu-diner menu-diner-add menu-same menu-choose menu-half
 # unused-ok: menu-full menu-starter menu-main menu-dessert menu-drink repeat-round edit-round
 # unused-ok: move-table move-to move-none
+# unused-ok: banner-move-refused allergens-list allergens-none allergens-traces
 # (the app and the bridge choose these at run time)
 money = €{ $amount }
 table-free = Free
@@ -57,6 +58,7 @@ banner-unlinked = Administration unlinked this device.
 banner-kitchen = The kitchen is not connected: tell them in person.
 banner-bar = The bar is not connected: tell them in person.
 banner-refused = Table { $name }: the order was refused. It was not sent, check it.
+banner-move-refused = Table { $name }: it could not be moved to table { $to }. It is still at { $name }.
 tables-title = Tables
 table-title = Table { $name }
 zone-inside = Inside
@@ -140,6 +142,9 @@ allergies-title = Allergies, table { $name }
 allergies-bar = Allergy: { $names }
 allergies-change = Change
 allergies-none = No allergy
+allergens-list = Allergens: { $names }
+allergens-none = Allergens: none
+allergens-traces = { $name } (traces)
 clash-contains = Has allergen
 clash-traces = Traces
 clash-unknown = Allergens missing

@@ -437,8 +437,17 @@ pub struct ArticleTile {
     pub availability: Availability,
     pub clash: Clash,
     pub needs_choice: bool,
+    /// What it has, without removing anything. `None` if nobody checked.
+    pub allergens: Option<Vec<AllergenMark>>,
     pub variations: Vec<Variation>,
     pub components: Vec<Component>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct AllergenMark {
+    pub allergen: Allergen,
+    /// Only traces of it, not the thing itself.
+    pub traces: bool,
 }
 
 impl From<source::ArticleTile> for ArticleTile {
@@ -452,6 +461,15 @@ impl From<source::ArticleTile> for ArticleTile {
             availability: value.availability.into(),
             clash: value.clash.into(),
             needs_choice: value.needs_choice,
+            allergens: value.allergens.map(|found| {
+                found
+                    .into_iter()
+                    .map(|(allergen, presence)| AllergenMark {
+                        allergen: allergen.into(),
+                        traces: presence == domain::Presence::Traces,
+                    })
+                    .collect()
+            }),
             variations: value.variations.into_iter().map(Into::into).collect(),
             components: value.components.into_iter().map(Into::into).collect(),
         }

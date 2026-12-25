@@ -1,11 +1,12 @@
 //! The waiter's screens: a table, the menu, the order being written and the bill.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use domain::{
-    Allergen, ArticleId, Availability, Cents, Clash, Command, Component, Course, MenuCourse,
-    MenuId, MenuPick, PaymentId, Presence, SectionId, Sitting, SittingId, Split, StaffId, Station,
-    TableId, Timestamp, UNDO_MARCH_MILLIS, Unit, UnitId, UnitState, Variation, menu_price,
+    Allergen, AllergenInfo, ArticleId, Availability, Cents, Clash, Command, Component, Course,
+    MenuCourse, MenuId, MenuPick, PaymentId, Presence, SectionId, Sitting, SittingId, Split,
+    StaffId, Station, TableId, Timestamp, UNDO_MARCH_MILLIS, Unit, UnitId, UnitState, Variation,
+    allergens, menu_price,
 };
 
 use super::{Look, NoticeView, SendState};
@@ -97,7 +98,8 @@ pub fn table(look: &Look, table: TableId) -> Option<TableView> {
         return Some(view);
     };
     view.sitting = Some(sitting.id);
-    view.allergies = sitting.allergies.iter().copied().collect();
+    let empty = Draft::default();
+    view.allergies = order_allergies(look.drafts.get(&table).unwrap_or(&empty), Some(sitting));
     let mut by_section: BTreeMap<Option<SectionId>, Vec<UnitView>> = BTreeMap::new();
     let mut units: Vec<&Unit> = sitting
         .units
@@ -302,14 +304,28 @@ pub fn draft(look: &Look, table: TableId) -> DraftView {
 }
 
 fn draft_allergies(look: &Look, table: TableId, draft: &Draft) -> Vec<Allergen> {
-    draft.allergies.clone().unwrap_or_else(|| {
-        look.state
-            .occupied
-            .get(&table)
-            .and_then(|id| look.state.sitting(*id))
-            .map(|found| found.allergies.iter().copied().collect())
-            .unwrap_or_default()
-    })
+    let sitting = look
+        .state
+        .occupied
+        .get(&table)
+        .and_then(|id| look.state.sitting(*id));
+    order_allergies(draft, sitting)
+}
+
+/// What was marked on this device and what the table has: neither list ever
+/// hides an allergy of the other.
+pub(crate) fn order_allergies(draft: &Draft, sitting: Option<&Sitting>) -> Vec<Allergen> {
+    let there = sitting.into_iter().flat_map(|found| &found.allergies);
+    both_allergies(draft.allergies.as_deref(), there.copied())
+}
+
+pub(crate) fn both_allergies(
+    some: Option<&[Allergen]>,
+    more: impl IntoIterator<Item = Allergen>,
+) -> Vec<Allergen> {
+    let some = some.unwrap_or_default().iter().copied();
+    let both: BTreeSet<Allergen> = some.chain(more).collect();
+    both.into_iter().collect()
 }
 
 /// The price of every menu in a draft, under its first dish. The supplements
@@ -537,7 +553,10 @@ fn article_tile(look: &Look, article: &domain::Article, allergies: &[Allergen]) 
         availability: availability(look, article.id),
         clash: look.clash(Some(article.id), &[], allergies),
         needs_choice: article.variations.iter().any(|v| v.required),
-        allergens: None,
+        allergens: match allergens(article, &[]) {
+            AllergenInfo::Known(found) => Some(found.into_iter().collect()),
+            AllergenInfo::Unknown => None,
+        },
         variations: article.variations.clone(),
         components: article.components.clone(),
     }

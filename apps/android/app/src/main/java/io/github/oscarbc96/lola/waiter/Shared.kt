@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.Allergen
+import io.github.oscarbc96.lola.core.AllergenMark
 import io.github.oscarbc96.lola.core.Clash
 import io.github.oscarbc96.lola.core.Course
 import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
@@ -68,6 +69,19 @@ internal fun LolaRepository.courseName(course: Course?): String = text(
         Course.DESSERTS -> "course-desserts"
     },
 )
+
+/** What an article has, in words. Nobody checked is never said as nothing. */
+internal fun LolaRepository.allergenLine(marks: List<AllergenMark>?): String = when {
+    marks == null -> text("clash-unknown")
+    marks.isEmpty() -> text("allergens-none")
+    else -> text(
+        "allergens-list",
+        "names" to marks.joinToString {
+            val name = name(it.allergen)
+            if (it.traces) text("allergens-traces", "name" to name) else name
+        },
+    )
+}
 
 /** The choices, what goes without and the note of a line, as one sentence. */
 internal fun LolaRepository.detail(choices: List<String>, removed: List<String>, note: String): String =

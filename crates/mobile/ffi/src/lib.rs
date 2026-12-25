@@ -169,6 +169,24 @@ impl LolaCore {
                 .look(|look| look.state.tables.get(&table).map(|t| t.name.clone()));
             return Some(self.message_with("banner-refused", "name", name.unwrap_or_default()));
         }
+        let stayed = view
+            .problems
+            .iter()
+            .find_map(|problem| problem.stayed_at.zip(problem.table));
+        if let Some((stayed, target)) = stayed {
+            let name = |id| {
+                self.client
+                    .look(|look| look.state.tables.get(&id).map(|t| t.name.clone()))
+                    .unwrap_or_default()
+            };
+            let mut args = i18n::FluentArgs::new();
+            args.set("name", name(stayed));
+            args.set("to", name(target));
+            let text = self
+                .localizer()
+                .format(CATALOG, "banner-move-refused", Some(&args));
+            return Some(text.into_owned());
+        }
         let id = match view.link {
             client::LinkState::Unpaired => return None,
             client::LinkState::Connecting | client::LinkState::Offline => "banner-offline",

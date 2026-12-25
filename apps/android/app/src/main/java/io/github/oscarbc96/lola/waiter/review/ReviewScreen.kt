@@ -1,6 +1,7 @@
 package io.github.oscarbc96.lola.waiter.review
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -35,6 +38,7 @@ import io.github.oscarbc96.lola.waiter.AllergyBar
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Header
 import io.github.oscarbc96.lola.waiter.courseName
+import io.github.oscarbc96.lola.waiter.order.AllergySheet
 import io.github.oscarbc96.lola.waiter.detail
 import io.github.oscarbc96.lola.waiter.warning
 
@@ -49,52 +53,64 @@ internal fun ReviewScreen(
 ) {
     val view by remember(table) { repository.table(table) }.collectOnMain()
     val review by remember(table) { repository.review(table) }.collectOnMain()
-    Scaffold(
-        Modifier.testTag("review-screen"),
-        bottomBar = {
-            Choice(
-                listOfNotNull(
-                    repository.text("send"),
-                    review?.let { repository.money(it.total) },
-                ).joinToString(" · "),
-                { onSend(Action.SendDraft(table, Release.FIRST)) },
-                Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp).testTag("send"),
-                enabled = review?.canSend == true,
-                primary = true,
-                height = 60,
-            )
-        },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Header(
-                repository,
-                view?.let { repository.text("review-title", "name" to it.name) }.orEmpty(),
-                onBack,
-            )
-            banner?.let { ConnectionBanner(it) }
-            val shown = review ?: return@Column
-            AllergyBar(repository, shown.allergies, onBack)
-            shown.sections.forEach { section ->
-                Text(repository.courseName(section.course), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Surface(
-                    Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = LolaThemeTokens.colors.surface,
-                ) {
-                    Column {
-                        // Lines that say the same are one with a count.
-                        section.lines.groupBy { same(it) }.values.forEach { Line(repository, table, it) }
+    var changing by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            Modifier.testTag("review-screen"),
+            bottomBar = {
+                Choice(
+                    listOfNotNull(
+                        repository.text("send"),
+                        review?.let { repository.money(it.total) },
+                    ).joinToString(" · "),
+                    { onSend(Action.SendDraft(table, Release.FIRST)) },
+                    Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp).testTag("send"),
+                    enabled = review?.canSend == true,
+                    primary = true,
+                    height = 60,
+                )
+            },
+        ) { padding ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Header(
+                    repository,
+                    view?.let { repository.text("review-title", "name" to it.name) }.orEmpty(),
+                    onBack,
+                )
+                banner?.let { ConnectionBanner(it) }
+                val shown = review ?: return@Column
+                AllergyBar(repository, shown.allergies) { changing = true }
+                shown.sections.forEach { section ->
+                    Text(repository.courseName(section.course), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Surface(
+                        Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = LolaThemeTokens.colors.surface,
+                    ) {
+                        Column {
+                            // Lines that say the same are one with a count.
+                            section.lines.groupBy { same(it) }.values.forEach { Line(repository, table, it) }
+                        }
                     }
                 }
+                Choice(repository.text("review-add"), onBack, Modifier.fillMaxWidth())
             }
-            Choice(repository.text("review-add"), onBack, Modifier.fillMaxWidth())
+        }
+        if (changing) {
+            AllergySheet(
+                repository,
+                table,
+                view?.name.orEmpty(),
+                view?.sitting,
+                review?.allergies.orEmpty(),
+            ) { changing = false }
         }
     }
 }

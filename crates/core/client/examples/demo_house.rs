@@ -216,6 +216,8 @@ fn articles() -> Vec<Article> {
         added_allergens: BTreeMap::new(),
     };
     let starter = Some(Course::Starters);
+    // What is picked at goes out before the starters.
+    let picked = Some(Course::First);
     let main = Some(Course::Mains);
     let dessert = Some(Course::Desserts);
     let mut coffee = plain(4, "Cafè", "Begudes", 150, None);
@@ -240,19 +242,21 @@ fn articles() -> Vec<Article> {
     ];
     let mut salad = plain(7, "Amanida verda", "Carta", 780, starter);
     salad.reviewed = false;
-    let mut bread = plain(9, "Pa amb tomàquet", "Picar", 350, starter);
+    let mut bread = plain(9, "Pa amb tomàquet", "Picar", 350, picked);
     bread.components = vec![part(4, "Pa de pagès", Some(Allergen::Gluten))];
+    let mut pasta = plain(10, "Macarrons", "Menú del dia", 900, starter);
+    pasta.added_allergens = [(Allergen::Gluten, Presence::Contains)].into();
     vec![
         plain(1, "Canya", "Begudes", 220, None),
         plain(2, "Cola", "Begudes", 260, None),
         plain(3, "Aigua", "Begudes", 180, None),
         coffee,
-        plain(5, "Croquetes", "Picar", 850, starter),
+        plain(5, "Croquetes", "Picar", 850, picked),
         burger,
         salad,
         plain(8, "Crema catalana", "Carta", 550, dessert),
         bread,
-        plain(10, "Macarrons", "Menú del dia", 900, starter),
+        pasta,
         plain(11, "Llenties", "Menú del dia", 900, starter),
         plain(12, "Vedella guisada", "Menú del dia", 1100, main),
         plain(13, "Lluç al forn", "Menú del dia", 1100, main),

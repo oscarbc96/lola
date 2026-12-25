@@ -31,6 +31,7 @@ import io.github.oscarbc96.lola.core.Station
 import io.github.oscarbc96.lola.core.Variation
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Sheet
+import io.github.oscarbc96.lola.waiter.allergenLine
 import io.github.oscarbc96.lola.waiter.name
 import io.github.oscarbc96.lola.waiter.warning
 
@@ -72,6 +73,7 @@ internal fun ArticleOptions(
         title = "${tile.name} · ${repository.money(tile.price)}",
         price = tile.price,
         warning = repository.warning(tile.clash),
+        allergens = repository.allergenLine(tile.allergens),
         variations = tile.variations,
         components = tile.components,
         withNote = true,
@@ -95,6 +97,7 @@ internal fun OptionsSheet(
     title: String,
     price: Long,
     warning: String?,
+    allergens: String? = null,
     variations: List<Variation>,
     components: List<Component>,
     withNote: Boolean,
@@ -138,6 +141,7 @@ internal fun OptionsSheet(
         ScrollingColumn {
             SheetTitle(title)
             warning?.let { Text(it, fontWeight = FontWeight.Bold) }
+            allergens?.takeIf { it != warning }?.let { Text(it) }
             variations.forEachIndexed { index, variation ->
                 val heading = if (variation.required) {
                     "${variation.name} · ${repository.text("required")}"

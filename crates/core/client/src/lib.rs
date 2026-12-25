@@ -31,7 +31,7 @@ use std::{
 use domain::{
     Allergen, ArticleId, Availability, Cents, Command, CommandEnvelope, CommandId, ComponentId,
     Course, DeviceId, MenuId, NoticeId, PaymentId, Rejection, Release, Role, SectionId, SittingId,
-    Split, StaffId, State, Station, TableId, Timestamp, UnitId,
+    Split, StaffId, State, Station, TableId, Timestamp, UnitId, UnitState,
 };
 use protocol::{ClientMessage, DeviceStatus, ErrorCode, PairingCode, Secret};
 use serde::{Deserialize, Serialize};
@@ -41,10 +41,11 @@ pub use queue::{Entry, Pending, Queue};
 pub use sync::{ConnectError, Connection, Download, Tls, Transport};
 pub use update::DownloadError;
 pub use views::{
-    ArticleTile, BillLineView, BillView, ConnectionView, DailyMenuTile, DraftLineView, DraftView,
-    Look, MenuCategory, MenuDishTile, MenuView, NoticeView, PaymentView, ProblemView,
-    ReviewSection, ReviewView, SectionView, SendState, ServeItem, ServeView, SoldOutItem,
-    SoldOutView, StationItem, StationView, TableTile, TableView, TablesView, UnitView,
+    AlertKind, ArticleTile, BillLineView, BillView, ConnectionView, DailyMenuTile, DraftLineView,
+    DraftView, Look, MenuCategory, MenuDishTile, MenuView, NoticeView, PaymentView, PendingState,
+    PendingTable, PendingView, ProblemView, ReviewSection, ReviewView, SectionView, SendState,
+    ServeItem, ServeView, SoldOutItem, SoldOutView, StationAlert, StationItem, StationLine,
+    StationTicket, StationView, TableTile, TableView, TablesView, UnitView,
 };
 
 /// The clock of the device.
@@ -353,6 +354,19 @@ pub enum Action {
     ReopenSitting {
         sitting: SittingId,
     },
+    /// Takes all that is due, if anything, and closes the table.
+    Charge {
+        sitting: SittingId,
+    },
+    /// Opens the table again and undoes the payment its `Charge` made.
+    UndoCharge {
+        sitting: SittingId,
+    },
+    /// Marks these units as ready. One that is ready already stays ready.
+    Ready {
+        sitting: SittingId,
+        units: Vec<UnitId>,
+    },
     /// `UpsertArticle`, `RemoveArticle`, `UpsertDailyMenu`, `UpsertTable`,
     /// `RemoveTable`, `UpsertStaff` or `RemoveStaff`.
     Admin(Command),
@@ -453,11 +467,33 @@ pub(crate) struct Inner {
     /// Requests waiting to go out.
     pub requests: VecDeque<ClientMessage>,
     pub changed: BTreeSet<Topic>,
+    /// The tables charged here, with the payment that charge made.
+    pub charged: BTreeMap<SittingId, Option<PaymentId>>,
+    /// Since when this device has seen a unit ready.
+    pub ready_since: BTreeMap<UnitId, Timestamp>,
 }
 
 impl Inner {
     pub fn touch(&mut self, topics: &[Topic]) {
         self.changed.extend(topics.iter().copied());
+    }
+
+    /// The events of a unit's state carry no time, so this device keeps when
+    /// it first saw each unit ready.
+    fn note_ready(&mut self, now: Timestamp) {
+        let ready: BTreeSet<UnitId> = self
+            .state
+            .occupied
+            .values()
+            .filter_map(|id| self.state.sittings.get(id))
+            .flat_map(|sitting| sitting.units.values())
+            .filter(|unit| unit.state == UnitState::Ready)
+            .map(|unit| unit.id)
+            .collect();
+        self.ready_since.retain(|unit, _| ready.contains(unit));
+        for unit in ready {
+            self.ready_since.entry(unit).or_insert(now);
+        }
     }
 
     pub fn online(&self) -> bool {
@@ -593,6 +629,8 @@ impl Client {
             problems: loaded.problems,
             requests: VecDeque::new(),
             changed: BTreeSet::new(),
+            charged: BTreeMap::new(),
+            ready_since: BTreeMap::new(),
         };
         inner.rebuild();
         inner.changed.clear();
@@ -739,7 +777,8 @@ impl Client {
     /// Hands the current values to `f`, for the functions of [`views`].
     pub fn look<R>(&self, f: impl FnOnce(&Look) -> R) -> R {
         let now = self.shared.now();
-        let inner = self.shared.lock();
+        let mut inner = self.shared.lock();
+        inner.note_ready(now);
         let pending = inner.queue.pending(&inner.state);
         let look = Look {
             state: &inner.state,
@@ -748,6 +787,7 @@ impl Client {
             drafts: &inner.drafts,
             problems: &inner.problems,
             pending: &pending,
+            ready_since: &inner.ready_since,
             now,
         };
         f(&look)

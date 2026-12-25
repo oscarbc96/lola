@@ -5,6 +5,7 @@ mod chaos;
 mod moving;
 mod send_state;
 mod speed;
+mod station;
 mod support;
 mod sync;
 mod typed;

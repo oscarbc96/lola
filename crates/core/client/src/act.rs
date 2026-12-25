@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use domain::{
     Article, Cents, Command, CommandEnvelope, CommandId, ComponentId, Course, LineItem, MenuCourse,
-    NewSection, OrderLine, PaymentId, RemovedComponent, Role, SectionId, SittingId, State, TableId,
-    Timestamp, UnitId, bill, decide,
+    NewSection, OrderLine, PaymentId, RemovedComponent, Role, SectionId, SittingId, Split, State,
+    TableId, Timestamp, UnitId, UnitState, bill, decide,
 };
 use protocol::ClientMessage;
 
@@ -265,6 +265,9 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
         Action::ReopenSitting { sitting } => {
             online_queue(inner, Command::ReopenSitting { sitting }, now)
         }
+        Action::Charge { sitting } => charge(inner, sitting, now),
+        Action::UndoCharge { sitting } => undo_charge(inner, sitting, now),
+        Action::Ready { sitting, units } => ready(inner, sitting, &units, now),
         Action::Admin(command) => match command {
             Command::UpsertArticle(_)
             | Command::RemoveArticle(_)
@@ -314,6 +317,74 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
             ActResult::Done
         }
     }
+}
+
+fn charge(inner: &mut Inner, sitting: SittingId, now: Timestamp) -> ActResult {
+    if !inner.online() {
+        return refused(Refusal::Offline);
+    }
+    let mut payment = None;
+    if bill(&inner.state, sitting).due.0 > 0 {
+        let paid = |inner: &Inner| -> Vec<PaymentId> {
+            inner
+                .state
+                .sitting(sitting)
+                .map_or_else(Vec::new, |found| found.payments.keys().copied().collect())
+        };
+        let before = paid(inner);
+        let all = Action::Pay {
+            sitting,
+            split: Split::Equal { parts: 1 },
+        };
+        let taken = act(inner, all, now);
+        if matches!(taken, ActResult::Refused(_)) {
+            return taken;
+        }
+        payment = paid(inner).into_iter().find(|id| !before.contains(id));
+    }
+    let closed = online_queue(inner, Command::CloseSitting { sitting }, now);
+    if matches!(closed, ActResult::Refused(_)) {
+        if let Some(payment) = payment {
+            online_queue(inner, Command::UndoPayment { sitting, payment }, now);
+        }
+        return closed;
+    }
+    inner.charged.insert(sitting, payment);
+    closed
+}
+
+fn undo_charge(inner: &mut Inner, sitting: SittingId, now: Timestamp) -> ActResult {
+    let Some(payment) = inner.charged.get(&sitting).copied() else {
+        return refused(Refusal::Unknown);
+    };
+    let reopened = online_queue(inner, Command::ReopenSitting { sitting }, now);
+    if matches!(reopened, ActResult::Refused(_)) {
+        return reopened;
+    }
+    inner.charged.remove(&sitting);
+    match payment {
+        Some(payment) => online_queue(inner, Command::UndoPayment { sitting, payment }, now),
+        None => reopened,
+    }
+}
+
+/// Taps each unit on until it is ready, so a second press changes nothing.
+fn ready(inner: &mut Inner, sitting: SittingId, units: &[UnitId], now: Timestamp) -> ActResult {
+    let mut result = ActResult::Done;
+    for &unit in units {
+        while inner
+            .state
+            .sitting(sitting)
+            .and_then(|found| found.units.get(&unit))
+            .is_some_and(|found| matches!(found.state, UnitState::ToPrepare | UnitState::Preparing))
+        {
+            result = act(inner, Action::Tap { sitting, unit }, now);
+            if matches!(result, ActResult::Refused(_)) {
+                return result;
+            }
+        }
+    }
+    result
 }
 
 fn refused(refusal: Refusal) -> ActResult {

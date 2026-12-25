@@ -49,8 +49,6 @@ private const val USUAL = "Canya"
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class AdminHouseTest {
-    // The v2 rule queues effects on the test dispatcher: with the old one a view
-    // that arrives on a worker thread recomposes there, and Android refuses.
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 

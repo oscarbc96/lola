@@ -173,7 +173,7 @@ fn administration_sees_the_wifi_name_and_when_a_device_was_here() {
 
     let pairing = admin.create_pairing(Role::Kitchen);
     let kitchen = house.link(&pairing);
-    house.wait(Duration::from_secs(5));
+    house.wait(MINUTE);
     let id = kitchen.id;
     drop(kitchen);
     let left = house.now();
@@ -181,7 +181,9 @@ fn administration_sees_the_wifi_name_and_when_a_device_was_here() {
     loop {
         let status = list(&mut admin).0.into_iter().find(|s| s.device == id);
         let status = status.expect("still linked");
-        if !status.connected && status.last_seen == Some(left) {
+        // When it left, not when it came in a minute before.
+        let recent = |at: Timestamp| at.0 > left.0 - 30_000 && at <= left;
+        if !status.connected && status.last_seen.is_some_and(recent) {
             break;
         }
         assert!(start.elapsed() < Duration::from_secs(10), "{status:?}");

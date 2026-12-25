@@ -742,9 +742,10 @@ fn handle(shared: &Shared, message: ServerMessage, asked: &mut usize) -> Next {
                 inner.session.pairing_expires = Some(expires_at);
             }
         }
-        ServerMessage::Devices { devices } => {
+        ServerMessage::Devices { devices, wifi } => {
             if answered(&mut inner, asked) {
                 inner.session.devices = devices;
+                inner.session.wifi = wifi;
             }
         }
         ServerMessage::Done => {

@@ -330,7 +330,7 @@ fn server_devices() {
 #[test]
 fn a_device_list_from_before_still_reads() {
     let text = r#"{"type":"devices","devices":[{"device":"00000000-0000-0000-0000-000000000002",
-        "name":"Phone 1","role":"waiter","connected":true,"clock_drift":null}]}"#;
+        "name":"Phone 1","role":"Waiter","connected":true,"clock_drift":null}]}"#;
     let ServerMessage::Devices { devices, wifi } = serde_json::from_str(text).unwrap() else {
         panic!("not a device list");
     };

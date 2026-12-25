@@ -442,6 +442,7 @@ impl LolaCore {
                     qr: pairing.to_qr(),
                     role: pairing.role.into(),
                 }),
+            wifi: session.wifi,
             backup: session.backup.map(|backup| BackupView {
                 last_ok: backup.last_ok.map(|at| at.0),
                 failed_at: backup.failed_at.map(|at| at.0),

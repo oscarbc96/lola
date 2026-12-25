@@ -134,6 +134,7 @@ pub struct Device {
     pub connected: bool,
     /// Milliseconds its clock is ahead of the server, when that is too much.
     pub clock_drift: Option<i64>,
+    pub last_seen: Option<i64>,
 }
 
 impl From<protocol::DeviceStatus> for Device {
@@ -144,6 +145,7 @@ impl From<protocol::DeviceStatus> for Device {
             role: value.role.into(),
             connected: value.connected,
             clock_drift: value.clock_drift,
+            last_seen: value.last_seen.map(|at| at.0),
         }
     }
 }

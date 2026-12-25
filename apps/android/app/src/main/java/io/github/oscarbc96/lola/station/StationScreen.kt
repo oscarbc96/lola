@@ -217,18 +217,21 @@ private fun DarkSystemBars() {
     }
 }
 
-/** Sounds when `units` holds one that was not there; `null` while loading. */
 @Composable
 private fun Chime(units: Set<String>?) {
-    val arrivals = remember { Arrivals() }
     // Some devices have no tone to give.
     val tone = remember {
         runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, CHIME_VOLUME) }.getOrNull()
     }
     DisposableEffect(tone) { onDispose { tone?.release() } }
+    Chime(units) { tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, CHIME_MILLIS) }
+}
+
+/** Sounds when `units` holds one that was not there; `null` while loading. */
+@Composable
+internal fun Chime(units: Set<String>?, sound: () -> Unit) {
+    val arrivals = remember { Arrivals() }
     LaunchedEffect(units) {
-        if (units != null && arrivals.arrived(units)) {
-            tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, CHIME_MILLIS)
-        }
+        if (units != null && arrivals.arrived(units)) sound()
     }
 }

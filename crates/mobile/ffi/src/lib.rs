@@ -111,6 +111,24 @@ fn localizer(pref: &i18n::LocalePref) -> i18n::Localizer {
     i18n::Localizer::new(chain, &[]).expect("the catalog has an English source")
 }
 
+/// An unusable locale means English.
+fn locale_pref(code: &str) -> i18n::LocalePref {
+    code.replace('_', "-")
+        .parse::<i18n::LanguageIdentifier>()
+        .map_or(i18n::LocalePref::System, i18n::LocalePref::Code)
+}
+
+/// The message `id` in the locale `code`, for the app that could not open its
+/// core. An unknown id comes back as is.
+#[uniffi::export]
+pub fn catalog_text(id: String, code: String) -> String {
+    let localizer = localizer(&locale_pref(&code));
+    if !localizer.has(CATALOG, &id) {
+        return id;
+    }
+    localizer.format(CATALOG, &id, None).into_owned()
+}
+
 impl LolaCore {
     fn open(
         data_dir: String,
@@ -293,11 +311,7 @@ impl LolaCore {
 
     /// Use the locale `code` (`ca`, `es_ES`...); an unusable one means English.
     pub fn set_locale(&self, code: String) {
-        let pref = code
-            .replace('_', "-")
-            .parse::<i18n::LanguageIdentifier>()
-            .map_or(i18n::LocalePref::System, i18n::LocalePref::Code);
-        *self.localizer() = localizer(&pref);
+        *self.localizer() = localizer(&locale_pref(&code));
     }
 
     /// Format the message `id`. A numeric `count`, `first` or `second` selects

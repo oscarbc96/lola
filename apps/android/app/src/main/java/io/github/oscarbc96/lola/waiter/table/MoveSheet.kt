@@ -1,8 +1,6 @@
 package io.github.oscarbc96.lola.waiter.table
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.waiter.Choice
+import io.github.oscarbc96.lola.waiter.Scrim
 import io.github.oscarbc96.lola.waiter.Sheet
 
 internal val Danger = Color(0xFF8E2115)
@@ -98,7 +97,7 @@ internal fun Confirm(
     onYes: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(onClick = onBack))
+    Scrim(onBack)
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Surface(
             Modifier.fillMaxWidth(),

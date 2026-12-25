@@ -9,7 +9,7 @@ use lola_ffi::{
     ActResult, Action, Allergen, AllergenLevel, Article, CoreListener, DailyMenu, ErrorCode,
     LinkState, LolaCore, MenuCourse, MenuDish, PairingError, PairingOffer, Presence, Refusal,
     Release, RequestError, Role, SendState, ShownAllergies, Staff, Station, Table, TableKind,
-    TileStatus, Topic, Variation, VariationOption, merged_allergens,
+    TileStatus, Topic, Variation, VariationOption, catalog_text, merged_allergens,
 };
 use server::{Clocks, Config, Server, link_admin};
 use tokio::sync::oneshot;
@@ -806,4 +806,13 @@ fn an_option_says_its_allergens_on_every_screen() {
             (None, Vec::new()),
         ]
     );
+}
+
+#[test]
+fn the_catalog_speaks_without_a_core() {
+    let text = |id: &str, code: &str| catalog_text(id.into(), code.into());
+    assert_eq!(text("undo", "ca_ES"), "Desfer");
+    assert_eq!(text("undo", "en"), "Undo");
+    assert_eq!(text("undo", "??"), "Undo");
+    assert_eq!(text("no-such-text", "ca"), "no-such-text");
 }

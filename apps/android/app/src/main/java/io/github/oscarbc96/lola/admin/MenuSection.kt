@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenu
@@ -83,18 +84,6 @@ internal fun MenuSection(
             val copyTitle = repository.text("admin-menu-copy-title")
             val copyText = repository.text("admin-menu-copy-text")
             val copyYes = repository.text("admin-menu-copy-yes")
-            Pill(
-                repository.text("admin-menu-copy"),
-                {
-                    host.confirm(
-                        Confirm(copyTitle, copyText, copyYes, danger = false) {
-                            typed = draft.copy(dishes = lastDishes)
-                        },
-                    )
-                },
-                Modifier.fillMaxWidth().testTag("menu-copy"),
-                enabled = lastDishes.isNotEmpty(),
-            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Field(
                     repository.text("admin-menu-full"),
@@ -118,6 +107,19 @@ internal fun MenuSection(
                     keyboard = KeyboardType.Decimal,
                 )
             }
+            Pill(
+                repository.text("admin-menu-copy"),
+                {
+                    host.confirm(
+                        Confirm(copyTitle, copyText, copyYes, danger = false) {
+                            typed = draft.copy(dishes = lastDishes)
+                        },
+                    )
+                },
+                Modifier.fillMaxWidth().testTag("menu-copy"),
+                enabled = lastDishes.isNotEmpty(),
+                icon = Icons.AutoMirrored.Filled.List,
+            )
             MenuCourse.entries.forEach { course ->
                 Card {
                     Text(repository.text(course.textId), fontSize = 20.sp, fontWeight = FontWeight.Bold)

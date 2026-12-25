@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -42,7 +43,9 @@ import io.github.oscarbc96.lola.ui.ConnectionBanner
 import io.github.oscarbc96.lola.ui.collectOnMain
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Header
+import io.github.oscarbc96.lola.waiter.Look
 import io.github.oscarbc96.lola.waiter.Sheet
+import io.github.oscarbc96.lola.waiter.Tabs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -53,6 +56,7 @@ private const val DOUBLE_TAP_MILLIS = 600L
 private fun rejectionText(rejection: Rejection): String = when (rejection) {
     Rejection.AlreadyPaid, Rejection.NothingDue -> "bill-already-paid"
     Rejection.BillChanged -> "bill-changed"
+    Rejection.UnitPaid -> "bill-price-covered"
     else -> "refused-other"
 }
 
@@ -188,12 +192,13 @@ internal fun BillScreen(
                         )
                     }
                     if (shown != null && !shown.closed && shown.unpriced == null) {
-                        Text(
-                            repository.text("bill-left", "amount" to repository.money(shown.due)),
-                            Modifier.testTag("bill-left"),
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag("bill-left"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(repository.text("bill-left"), Modifier.weight(1f), fontSize = 18.sp)
+                            Text(repository.money(shown.due), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        }
                         if (mode == Mode.ITEMS && shown.due > 0) {
                             val items = picks.mapNotNull { (unit, taken) ->
                                 val line = shown.lines.find { it.unit == unit } ?: return@mapNotNull null
@@ -267,18 +272,20 @@ internal fun BillScreen(
                     PriceStep(repository, shown, prices) { unit, typed -> prices = prices + (unit to typed) }
                     return@Column
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tabs {
                     Choice(
                         repository.text("bill-mode-equal"),
                         { mode = Mode.EQUAL },
                         Modifier.weight(1f).testTag("bill-mode-equal"),
                         chosen = mode == Mode.EQUAL,
+                        look = Look.TAB,
                     )
                     Choice(
                         repository.text("bill-mode-items"),
                         { mode = Mode.ITEMS },
                         Modifier.weight(1f).testTag("bill-mode-items"),
                         chosen = mode == Mode.ITEMS,
+                        look = Look.TAB,
                     )
                 }
                 val undo = { payment: String -> once(Action.UndoPayment(sitting, payment)) }
@@ -343,7 +350,7 @@ internal fun BillScreen(
                             act(Action.CloseSitting(sitting), { closing = false }, onClosed)
                         },
                         Modifier.weight(1f).testTag("bill-confirm"),
-                        primary = true,
+                        look = Look.DANGER,
                     )
                 },
             ) {

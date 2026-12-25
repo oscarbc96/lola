@@ -136,17 +136,15 @@ internal fun MenuTab(
                             row.forEach { dish ->
                                 val there = own.any { it.article == dish.article }
                                 val soldOut = dish.availability is Availability.SoldOut
+                                val supplement = dish.supplement.takeIf { it != 0L }
+                                    ?.let { " +${repository.money(it)}" }.orEmpty()
                                 val extra = listOfNotNull(
-                                    dish.supplement.takeIf { it != 0L }?.let { "+${repository.money(it)}" },
                                     if (soldOut) repository.text("sold-out") else null,
                                     dish.clashLabel,
                                 ).joinToString(" · ")
                                 val noted = own.any { it.article == dish.article && it.note.isNotEmpty() }
-                                val label = if (noted) {
-                                    "${dish.name} ${repository.text("menu-noted")}"
-                                } else {
-                                    dish.name
-                                }
+                                val label = dish.name + supplement +
+                                    if (noted) " ${repository.text("menu-noted")}" else ""
                                 Dish(
                                     if (extra.isEmpty()) label else "$label · $extra",
                                     chosen = there,
@@ -299,8 +297,8 @@ private fun Pill(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 44.dp),
-        shape = RoundedCornerShape(22.dp),
+        modifier = modifier.heightIn(min = LolaMinTouchTarget),
+        shape = RoundedCornerShape(24.dp),
         color = background,
         contentColor = content,
     ) {

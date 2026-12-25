@@ -3,7 +3,7 @@ package io.github.oscarbc96.lola.waiter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,11 +35,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
@@ -119,6 +121,28 @@ internal fun Header(
     }
 }
 
+/** What a [Choice] is for. */
+internal enum class Look {
+    PLAIN,
+
+    /** One of the tabs of a [Tabs]. */
+    TAB,
+
+    /** Next to what matters more. */
+    QUIET,
+
+    /** What is hard to undo. */
+    DANGER,
+}
+
+/** Where the chosen one of a few [Look.TAB] stands out. */
+@Composable
+internal fun Tabs(content: @Composable RowScope.() -> Unit) {
+    Surface(shape = RoundedCornerShape(14.dp), color = LolaThemeTokens.colors.chip) {
+        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), content = content)
+    }
+}
+
 /** A button of at least a finger. A chosen one has a tick, not only another colour. */
 @Composable
 internal fun Choice(
@@ -130,16 +154,22 @@ internal fun Choice(
     primary: Boolean = false,
     height: Int = LolaMinTouchTarget.value.toInt(),
     marks: List<Allergen> = emptyList(),
+    look: Look = Look.PLAIN,
+    size: TextUnit = 16.sp,
 ) {
     val colors = LolaThemeTokens.colors
-    val filled = chosen || primary
+    val filled = (chosen && look != Look.TAB) || primary
     val background = when {
         !enabled -> colors.disabled
+        look == Look.DANGER -> colors.allergy
+        look == Look.TAB && !chosen -> Color.Transparent
+        look == Look.QUIET -> colors.chip
         filled -> colors.primary
         else -> colors.surface
     }
     val content = when {
         !enabled -> colors.onDisabled
+        look == Look.DANGER -> colors.onAllergy
         filled -> colors.onPrimary
         else -> colors.ink
     }
@@ -150,7 +180,7 @@ internal fun Choice(
         shape = RoundedCornerShape(12.dp),
         color = background,
         contentColor = content,
-        border = BorderStroke(1.dp, colors.outline),
+        border = if (look == Look.PLAIN) BorderStroke(1.dp, colors.outline) else null,
     ) {
         Row(
             Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -159,7 +189,7 @@ internal fun Choice(
         ) {
             marks.forEach { AllergenIcon(it, 24.dp, Modifier.padding(end = 4.dp)) }
             if (chosen) Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(18.dp))
-            Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(text, fontSize = size, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
     }
 }
@@ -199,6 +229,20 @@ internal fun AllergyBar(repository: LolaRepository, shown: ShownAllergies?, onCl
 }
 
 /**
+ * Dims what is under a panel; a tap closes it. A screen reader closes it with
+ * back or its buttons, and does not stop on a button without a name.
+ */
+@Composable
+internal fun Scrim(onClose: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.45f))
+            .pointerInput(onClose) { detectTapGestures { onClose() } },
+    )
+}
+
+/**
  * A panel over the lower part of the screen. It is part of the same window, so
  * the keyboard moves it up and a screenshot has it.
  */
@@ -211,7 +255,7 @@ internal fun Sheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = onClose)
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(onClick = onClose))
+    Scrim(onClose)
     BoxWithConstraints(
         Modifier.fillMaxSize().statusBarsPadding().imePadding(),
         contentAlignment = Alignment.BottomCenter,

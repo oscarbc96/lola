@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.BillRowView
 import io.github.oscarbc96.lola.core.BillView
+import io.github.oscarbc96.lola.core.EqualSplit
 import io.github.oscarbc96.lola.core.ItemShare
 import io.github.oscarbc96.lola.core.PaymentView
 import io.github.oscarbc96.lola.core.Split
@@ -46,6 +48,7 @@ import io.github.oscarbc96.lola.theme.LolaLight
 import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.waiter.Choice
+import io.github.oscarbc96.lola.waiter.Look
 import io.github.oscarbc96.lola.waiter.Sheet
 
 /** Two digits of people, or of parts of a bottle. */
@@ -84,62 +87,18 @@ internal fun EqualParts(
 ) {
     val paid = view.payments.filter { it.parts != null }
     val split = repository.equalSplit(view.sitting, typed) ?: return
-    val text = typed ?: split.people?.toString().orEmpty()
     val parts = split.parts
-    Row(
+    Surface(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+        shape = RoundedCornerShape(16.dp),
+        color = LolaThemeTokens.colors.surface,
+        contentColor = LolaThemeTokens.colors.ink,
     ) {
-        Choice(
-            "−",
-            { onTyped(split.fewer.toString()) },
-            Modifier
-                .width(64.dp)
-                .testTag("bill-people-less")
-                .semantics { contentDescription = repository.text("bill-people-less") },
-            height = 64,
-        )
-        OutlinedTextField(
-            value = text,
-            onValueChange = { onTyped(digits(it)) },
-            modifier = Modifier.width(120.dp).testTag("bill-people"),
-            textStyle = TextStyle(fontSize = 32.sp, textAlign = TextAlign.Center),
-            label = { Text(repository.text("bill-people")) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            singleLine = true,
-        )
-        Choice(
-            "+",
-            { onTyped(split.more.toString()) },
-            Modifier
-                .width(64.dp)
-                .testTag("bill-people-more")
-                .semantics { contentDescription = repository.text("bill-people-more") },
-            height = 64,
-        )
-    }
-    parts.firstOrNull()?.let { first ->
-        Text(
-            repository.money(first),
-            Modifier.fillMaxWidth(),
-            fontSize = 56.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-        )
-        val amounts = parts.groupBy { it }.entries.toList()
-        val note = if (amounts.size < 2) {
-            repository.text("bill-per-person")
-        } else {
-            repository.text(
-                "bill-uneven",
-                "first" to amounts[0].value.size.toString(),
-                "amount" to repository.money(amounts[0].key),
-                "second" to amounts[1].value.size.toString(),
-                "rest" to repository.money(amounts[1].key),
-            )
+        Column(Modifier.padding(12.dp)) {
+            People(repository, split, typed ?: split.people?.toString().orEmpty(), onTyped)
+            // Once all is paid, what each one paid.
+            Each(repository, parts.ifEmpty { paid.map { it.amount } })
         }
-        Text(note, Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
     }
     if (view.itemsPaid > 0) {
         Text(repository.text("bill-items-paid", "amount" to repository.money(view.itemsPaid)))
@@ -173,6 +132,78 @@ internal fun EqualParts(
         }
         // The last row keeps the columns of the others.
         repeat((3 - (paid.size + parts.size) % 3) % 3) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+/** How many are paying, typed or one by one. */
+@Composable
+private fun People(repository: LolaRepository, split: EqualSplit, text: String, onTyped: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Choice(
+            "−",
+            { onTyped(split.fewer.toString()) },
+            Modifier
+                .width(64.dp)
+                .testTag("bill-people-less")
+                .semantics { contentDescription = repository.text("bill-people-less") },
+            height = 64,
+            look = Look.QUIET,
+            size = 34.sp,
+        )
+        OutlinedTextField(
+            value = text,
+            onValueChange = { onTyped(digits(it)) },
+            modifier = Modifier.weight(1f).widthIn(max = 160.dp).testTag("bill-people"),
+            textStyle = TextStyle(fontSize = 32.sp, textAlign = TextAlign.Center),
+            label = { Text(repository.text("bill-people")) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+        )
+        Choice(
+            "+",
+            { onTyped(split.more.toString()) },
+            Modifier
+                .width(64.dp)
+                .testTag("bill-people-more")
+                .semantics { contentDescription = repository.text("bill-people-more") },
+            height = 64,
+            look = Look.QUIET,
+            size = 34.sp,
+        )
+    }
+}
+
+/** What each one pays, and who pays a cent more. */
+@Composable
+private fun Each(repository: LolaRepository, each: List<Long>) {
+    val amounts = each.sortedDescending().groupBy { it }.entries.toList()
+    val most = amounts.firstOrNull() ?: return
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag("bill-each")) {
+        Text(
+            repository.money(most.key),
+            Modifier.fillMaxWidth(),
+            fontSize = 56.sp,
+            lineHeight = 62.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+        val note = when (amounts.size) {
+            1 -> repository.text("bill-per-person")
+            2 -> repository.text(
+                "bill-uneven",
+                "first" to most.value.size.toString(),
+                "amount" to repository.money(most.key),
+                "second" to amounts[1].value.size.toString(),
+                "rest" to repository.money(amounts[1].key),
+            )
+            // Parts paid among other numbers of people.
+            else -> null
+        }
+        note?.let { Text(it, Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
     }
 }
 
@@ -254,7 +285,9 @@ internal fun Items(
             row.paid.takeIf { it > 0 } ?: row.total
         } else {
             val items = asked.map { (unit, parts) -> ItemShare(unit, parts.toUInt(), of.toUInt()) }
-            repository.quote(view.sitting, Split.Items(items)) ?: row.total
+            // Nothing left to pay on the table: what these would cost.
+            repository.quote(view.sitting, Split.Items(items))
+                ?: row.price?.let { each -> asked.sumOf { (_, parts) -> (each * parts + of - 1) / of } }
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -275,8 +308,16 @@ internal fun Items(
                     .semantics { selected = taken > 0 }
                     .testTag(if (left > 0) "bill-row" else "bill-row-paid"),
                 shape = RoundedCornerShape(12.dp),
-                color = if (taken > 0) colors.primary else colors.surface,
-                contentColor = if (taken > 0) colors.onPrimary else colors.ink,
+                color = when {
+                    taken > 0 -> colors.primary
+                    left == 0 -> colors.disabled
+                    else -> colors.surface
+                },
+                contentColor = when {
+                    taken > 0 -> colors.onPrimary
+                    left == 0 -> colors.onDisabled
+                    else -> colors.ink
+                },
             ) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (taken > 0 || left == 0) Icon(Icons.Filled.Check, contentDescription = null)
@@ -300,6 +341,7 @@ internal fun Items(
                         .semantics { contentDescription = repository.text("bill-share-of", "name" to row.name) },
                     enabled = row.sharesPaid == 0u,
                     height = 60,
+                    look = Look.QUIET,
                 )
             }
         }

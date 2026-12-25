@@ -232,6 +232,7 @@ fn articles() -> Vec<Article> {
         &[("Descafeïnat", 0), ("Curt", 0), ("Amb gel", 0)],
     )];
     let mut burger = plain(6, "Hamburguesa", "Carta", 1350, main);
+    burger.added_allergens = [(Allergen::Eggs, Presence::Traces)].into();
     burger.variations = vec![
         pick(
             "Punt",

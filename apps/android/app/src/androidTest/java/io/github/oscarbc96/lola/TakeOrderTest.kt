@@ -161,10 +161,10 @@ class TakeOrderTest {
         compose.await(hasTestTag("allergy-bar") and hasText("Gluten", substring = true))
 
         compose.tap("tab-Picar", scroll = true)
-        compose.await(article("Pa amb tomàquet") and hasText("Conté al·lèrgia", substring = true))
+        compose.await(article("Pa amb tomàquet") and hasText("Conté gluten", substring = true))
         compose.screenshot("AlCarta")
         compose.tap("tab-Carta", scroll = true)
-        compose.await(article("Hamburguesa") and hasText("Conté al·lèrgia", substring = true))
+        compose.await(article("Hamburguesa") and hasText("Conté gluten", substring = true))
         compose.await(article("Amanida verda") and hasText("Falten al·lèrgens", substring = true))
         compose.tap(article("Hamburguesa"))
         compose.waitForTag("options")
@@ -207,7 +207,7 @@ class TakeOrderTest {
     fun theDailyMenuMarksADishThatClashes() {
         glutenAt("14")
         compose.tap("tab-menu", scroll = true)
-        compose.await(hasTestTag("dish-Macarrons") and hasText("Conté al·lèrgia", substring = true))
+        compose.await(hasTestTag("dish-Macarrons") and hasText("Conté gluten", substring = true))
         compose.screenshot("AlMenu")
     }
 
@@ -218,7 +218,10 @@ class TakeOrderTest {
         compose.tap("tab-Carta", scroll = true)
         compose.tap(article("Hamburguesa"))
         compose.waitForTag("options")
-        compose.await(hasText("Al·lèrgens: Gluten, Llet"))
+        val has = hasTestTag("allergens-contains")
+        compose.await(has and hasText("Gluten") and hasText("Llet") and !hasText("Ous"))
+        val traces = hasTestTag("allergens-traces")
+        compose.await(traces and hasText("Traces") and hasText("Ous") and !hasText("Gluten"))
     }
 
     @Test

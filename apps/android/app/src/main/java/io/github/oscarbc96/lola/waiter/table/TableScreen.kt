@@ -1,0 +1,546 @@
+package io.github.oscarbc96.lola.waiter.table
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.oscarbc96.lola.LolaRepository
+import io.github.oscarbc96.lola.core.ActResult
+import io.github.oscarbc96.lola.core.Action
+import io.github.oscarbc96.lola.core.Course
+import io.github.oscarbc96.lola.core.SectionView
+import io.github.oscarbc96.lola.core.SendState
+import io.github.oscarbc96.lola.core.Station
+import io.github.oscarbc96.lola.core.TableView
+import io.github.oscarbc96.lola.core.TileStatus
+import io.github.oscarbc96.lola.core.UnitState
+import io.github.oscarbc96.lola.core.UnitView
+import io.github.oscarbc96.lola.refusalText
+import io.github.oscarbc96.lola.ui.ConnectionBanner
+import io.github.oscarbc96.lola.ui.collectOnMain
+import io.github.oscarbc96.lola.waiter.AllergyBar
+import io.github.oscarbc96.lola.waiter.Choice
+import io.github.oscarbc96.lola.waiter.Header
+import io.github.oscarbc96.lola.waiter.courseName
+import io.github.oscarbc96.lola.waiter.detail
+import io.github.oscarbc96.lola.waiter.order.AllergySheet
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** A little more than the time the core lets a march be undone. */
+private const val UNDO_GONE = 5_100L
+
+private val Amber = Color(0xFFFFC247)
+private val Green = Color(0xFF0A6847)
+private val Dark = Color(0xFF13201B)
+private val Grey = Color(0xFFD5DDD9)
+
+/** Units that read the same are one line. */
+private typealias Line = List<UnitView>
+
+/** What a table has ordered by section, marching, another round and moving it. */
+@Composable
+internal fun TableScreen(
+    repository: LolaRepository,
+    table: String,
+    banner: String?,
+    onBack: () -> Unit,
+    onOrder: () -> Unit,
+    onMove: (Action) -> Unit,
+    onRepeat: () -> Unit,
+) {
+    val flow = remember(table) { repository.table(table) }
+    val view by flow.collectOnMain()
+    var moving by remember { mutableStateOf(false) }
+    var changing by remember { mutableStateOf(false) }
+    // The line whose choices are open, by its first unit.
+    var picked by remember { mutableStateOf<String?>(null) }
+    var asking by remember { mutableStateOf<Asking?>(null) }
+    var refused by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun run(vararg actions: Action) {
+        picked = null
+        asking = null
+        scope.launch {
+            refused = null
+            actions.forEach {
+                val result = repository.act(it)
+                if (result is ActResult.Refused) refused = repository.text(refusalText(result.refusal))
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            Modifier.testTag("table-screen"),
+            bottomBar = {
+                Column(
+                    Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    view?.let { MarchBar(repository, it, ::run) }
+                    Choice(
+                        repository.text("add"),
+                        onOrder,
+                        Modifier.fillMaxWidth().testTag("table-add"),
+                        primary = true,
+                        height = 60,
+                    )
+                }
+            },
+        ) { padding ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val shown = view
+                Header(repository, shown?.let { repository.text("table-title", "name" to it.name) }.orEmpty(), onBack)
+                (refused ?: banner)?.let { ConnectionBanner(it) }
+                if (shown == null) return@Column
+                AllergyBar(repository, shown.allergies) { changing = true }
+                if (shown.send == SendState.UNSENT) {
+                    Box(Modifier.testTag("unsent")) { ConnectionBanner(repository.text("order-unsent")) }
+                }
+                if (shown.now.isEmpty() && shown.sections.all { it.units.isEmpty() }) {
+                    Text(repository.text("table-empty"))
+                }
+                Ordered(repository, shown, onPick = { picked = it.first().unit }, run = { run(it) })
+                if (shown.lastRound.isNotEmpty()) {
+                    val round = shown.lastRound.joinToString { "${it.count} × ${it.name}" }
+                    Text(round, fontSize = 15.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Choice(
+                            repository.text("repeat-round"),
+                            onRepeat,
+                            Modifier.weight(1f).testTag("repeat-round"),
+                        )
+                        Choice(
+                            repository.text("edit-round"),
+                            {
+                                repository.tap(Action.DraftRepeat(table))
+                                onOrder()
+                            },
+                            Modifier.testTag("edit-round"),
+                        )
+                    }
+                }
+                val sitting = shown.sitting ?: return@Column
+                Choice(
+                    repository.text("move-table"),
+                    { moving = !moving },
+                    Modifier.fillMaxWidth().testTag("move-table"),
+                )
+                if (moving) {
+                    FreeTables(repository) { onMove(Action.MoveSitting(sitting, it)) }
+                }
+            }
+        }
+        val shown = view
+        val line = shown?.let { found -> lines(found.now + found.sections.flatMap { it.units }) }
+            ?.firstOrNull { units -> units.any { it.unit == picked } }
+        if (shown != null && line != null) {
+            UnitSheet(repository, table, shown, line, onClose = { picked = null }, ask = {
+                picked = null
+                asking = it
+            }, run = ::run)
+        }
+        asking?.let {
+            Confirm(repository, it.title, it.text, it.yes, onBack = { asking = null }) {
+                run(*it.actions.toTypedArray())
+            }
+        }
+        if (changing) {
+            AllergySheet(
+                repository,
+                table,
+                view?.name.orEmpty(),
+                view?.sitting,
+                view?.allergies.orEmpty(),
+            ) { changing = false }
+        }
+    }
+}
+
+/** What waits for a yes. */
+private class Asking(val title: String, val text: String, val yes: String, val actions: List<Action>)
+
+private fun lines(units: List<UnitView>): List<Line> = units
+    .groupBy {
+        listOf(
+            it.name, it.choices, it.removed, it.note, it.state, it.send, it.station,
+            it.menu, it.canCancel, it.canMove,
+        )
+    }
+    .values
+    .toList()
+
+private fun LolaRepository.about(line: Line): String {
+    val unit = line.first()
+    val persons = line.mapNotNull { it.menuPerson?.toInt() }.sorted()
+    val state = when (unit.state) {
+        UnitState.PREPARING -> "line-preparing"
+        UnitState.READY -> "line-ready"
+        UnitState.SERVED -> "line-served"
+        else -> null
+    }
+    return listOfNotNull(
+        detail(unit.choices, unit.removed, unit.note),
+        if (persons.isEmpty()) null else text("menu-persons", "numbers" to persons.joinToString()),
+        state?.let { text(it) },
+    ).filter { it.isNotEmpty() }.joinToString(". ")
+}
+
+/** The drinks that go at once and the sections, each with where it stands. */
+@Composable
+private fun Ordered(
+    repository: LolaRepository,
+    view: TableView,
+    onPick: (Line) -> Unit,
+    run: (Action) -> Unit,
+) {
+    val sitting = view.sitting ?: return
+    val titles = repository.titles(view.sections)
+    val next = view.sections.firstOrNull { it.waits() }
+    // Sections with nothing are only worth showing while something can go in them.
+    val sections = view.sections.filter { it.units.isNotEmpty() || (it.course == Course.EXTRA && next != null) }
+    val groups = buildList {
+        if (view.now.isNotEmpty()) {
+            add(
+                Group("now", "section-now", repository.courseName(null), lines(view.now)) {
+                    Tag(repository, view.now, null, false)
+                },
+            )
+        }
+        sections.forEach { section ->
+            add(
+                Group(
+                    section.id,
+                    "section-${key(section.course)}",
+                    titles.getValue(section.id),
+                    lines(section.units),
+                    empty = repository.text("section-empty"),
+                ) { Tag(repository, section.units, section, section.id == next?.id) },
+            )
+        }
+    }
+    SectionList(
+        groups,
+        id = { it.first().unit },
+        name = { it.first().name },
+        grip = { line ->
+            val unit = line.first()
+            if (unit.canMove && unit.state == UnitState.WAITING) {
+                repository.text("move-grip", "name" to unit.name)
+            } else {
+                null
+            }
+        },
+        onGrip = onPick,
+        onMove = { line, to ->
+            line.forEach {
+                when (to) {
+                    NEW_SECTION -> Unit
+                    "now" -> run(Action.MoveUnit(sitting, it.unit, null))
+                    else -> run(Action.MoveUnit(sitting, it.unit, to))
+                }
+            }
+            if (to == NEW_SECTION) onPick(line)
+        },
+        newSection = if (next != null) repository.text("section-new") else null,
+        newSectionDrop = repository.text("section-new-drop"),
+        onNewSection = { run(Action.AddSection(sitting, Course.EXTRA)) },
+    ) { line -> UnitRow(repository, line, onPick = { onPick(line) }, run = run) }
+}
+
+private fun SectionView.waits() = units.any { it.state == UnitState.WAITING }
+
+/** Where a section stands, in words. */
+@Composable
+private fun Tag(repository: LolaRepository, units: List<UnitView>, section: SectionView?, next: Boolean) {
+    val (label, color) = when {
+        units.isEmpty() -> "section-empty-tag" to Grey
+        units.any { it.state == UnitState.READY } -> "table-ready" to Amber
+        next -> "section-next" to Amber
+        section?.waits() == true -> "section-wait" to Grey
+        units.any { it.send == SendState.UNSENT } -> "section-unsent" to Amber
+        units.all { it.state == UnitState.SERVED } -> "section-served" to Grey
+        units.all { it.station == Station.BAR } -> "section-at-bar" to Green
+        else -> "section-at-kitchen" to Green
+    }
+    Pill(repository.text(label), color)
+}
+
+@Composable
+internal fun Pill(text: String, color: Color) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = color,
+        contentColor = if (color == Green) Color.White else Dark,
+    ) {
+        Text(text, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun RowScope.UnitRow(repository: LolaRepository, line: Line, onPick: () -> Unit, run: (Action) -> Unit) {
+    val unit = line.first()
+    val changes = unit.canMove || unit.canCancel
+    val ready = line.filter { it.canServe }
+    Row(
+        Modifier
+            .weight(1f)
+            .testTag("unit-row")
+            .clickable(enabled = changes, onClick = onPick)
+            .semantics(mergeDescendants = true) {}
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("${line.size}", Modifier.width(24.dp), fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Column(Modifier.weight(1f)) {
+            Text(
+                unit.name,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                textDecoration = if (unit.state == UnitState.CANCELLED) TextDecoration.LineThrough else null,
+            )
+            val about = repository.about(line)
+            if (about.isNotEmpty()) Text(about, fontSize = 15.sp)
+            unit.sendLabel?.let { label ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (unit.send == SendState.UNSENT) {
+                        Icon(Icons.Filled.Warning, contentDescription = null, Modifier.size(16.dp))
+                    }
+                    Text(label, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        if (ready.isEmpty() && changes) Underlined(repository.text("line-change"))
+    }
+    if (ready.isNotEmpty()) {
+        Underlined(
+            repository.text("line-serve"),
+            Modifier
+                .clickable { ready.forEach { run(Action.MarkServed(it.sitting, it.unit)) } }
+                .padding(12.dp),
+        )
+    }
+}
+
+@Composable
+private fun Underlined(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)
+}
+
+@Composable
+private fun UnitSheet(
+    repository: LolaRepository,
+    table: String,
+    view: TableView,
+    line: Line,
+    onClose: () -> Unit,
+    ask: (Asking) -> Unit,
+    run: (Array<out Action>) -> Unit,
+) {
+    val sitting = view.sitting ?: return
+    val unit = line.first()
+    val scope = rememberCoroutineScope()
+    val titles = repository.titles(view.sections)
+    val here = view.sections.firstOrNull { section -> section.units.any { it.unit == unit.unit } }
+    val bar = unit.station == Station.BAR
+
+    // A dish somebody is making goes back to waiting: that is asked first.
+    fun move(waits: Boolean, actions: List<Action>) {
+        if (waits && unit.confirmCancel) {
+            ask(
+                Asking(
+                    repository.text("hold-ask", "name" to unit.name),
+                    repository.text(if (bar) "cancel-preparing-bar" else "cancel-preparing"),
+                    repository.text("hold-yes"),
+                    actions,
+                ),
+            )
+        } else {
+            run(actions.toTypedArray())
+        }
+    }
+
+    val targets = buildList {
+        if (!unit.canMove) return@buildList
+        if (bar && here != null) {
+            add(
+                Target("move-now", repository.text("move-now")) {
+                    move(false, line.map { Action.MoveUnit(sitting, it.unit, null) })
+                },
+            )
+        }
+        view.sections.filter { !it.marched && it.id != here?.id }.forEach { section ->
+            val label = titles.getValue(section.id)
+            add(
+                Target("move-${key(section.course)}", label) {
+                    move(true, line.map { Action.MoveUnit(sitting, it.unit, section.id) })
+                },
+            )
+        }
+        add(
+            Target("move-new", repository.text("move-new")) {
+                scope.launch {
+                    val before = view.sections.map { it.id }
+                    repository.act(Action.AddSection(sitting, Course.EXTRA))
+                    repository.refresh()
+                    val added = repository.core().table(table)?.sections?.firstOrNull { it.id !in before }
+                    if (added != null) {
+                        move(true, line.map { Action.MoveUnit(sitting, it.unit, added.id) })
+                    }
+                }
+            },
+        )
+    }
+
+    fun cancel(tag: String, label: String, units: Line) = Cancel(tag, label) {
+        val actions = units.map { Action.CancelUnit(sitting, it.unit) }
+        val hard = units.firstOrNull { it.confirmCancel }
+        if (hard == null) {
+            run(actions.toTypedArray())
+        } else {
+            val why = when {
+                hard.state == UnitState.READY -> "cancel-ready"
+                bar -> "cancel-preparing-bar"
+                else -> "cancel-preparing"
+            }
+            ask(
+                Asking(
+                    repository.text("cancel-ask", "count" to units.size.toString(), "name" to unit.name),
+                    repository.text(why),
+                    repository.text("cancel-yes"),
+                    actions,
+                ),
+            )
+        }
+    }
+
+    val cancellable = line.filter { it.canCancel }
+    val cancels = buildList {
+        if (cancellable.isEmpty()) return@buildList
+        val one = if (cancellable.size > 1) "cancel-one-of" else "cancel-one"
+        add(cancel("cancel-one", repository.text(one), cancellable.takeLast(1)))
+        if (cancellable.size > 1) {
+            val all = repository.text("cancel-all", "count" to cancellable.size.toString())
+            add(cancel("cancel-all", all, cancellable))
+        }
+    }
+
+    val info = when {
+        unit.state == UnitState.WAITING && here != null ->
+            repository.text("move-info-waiting", "section" to titles.getValue(here.id))
+        unit.send != SendState.SENT -> repository.text("move-info-unsent")
+        bar -> repository.text("move-info-bar")
+        else -> repository.text("move-info-kitchen")
+    }
+    val title = if (line.size > 1) "${line.size} ${unit.name}" else unit.name
+    MoveSheet(repository, title, info, targets, cancels, onClose)
+    // Marched while open: the choices above are read again from the view.
+    LaunchedEffect(line.isEmpty()) { if (line.isEmpty()) onClose() }
+}
+
+/** Marching the next section, or taking the march back for five seconds. */
+@Composable
+private fun MarchBar(repository: LolaRepository, view: TableView, run: (Array<out Action>) -> Unit) {
+    val sitting = view.sitting ?: return
+    val undo = view.sections.firstOrNull { it.canUndo }
+    val march = view.sections.firstOrNull { it.canMarch }
+    LaunchedEffect(undo?.id) {
+        if (undo != null) {
+            delay(UNDO_GONE)
+            repository.refresh()
+        }
+    }
+    when {
+        undo != null -> Wide(
+            repository.text("march-undo", "section" to repository.marchName(undo.course)),
+            Dark,
+            Color.White,
+            "undo-march",
+        ) { run(arrayOf(Action.UndoMarch(sitting, undo.id))) }
+
+        march != null && view.send == SendState.SENT ->
+            Wide(repository.text("march"), Amber, Dark, "march") {
+                run(arrayOf(Action.March(sitting, march.id)))
+            }
+    }
+}
+
+@Composable
+private fun Wide(text: String, color: Color, content: Color, tag: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().testTag(tag),
+        shape = RoundedCornerShape(12.dp),
+        color = color,
+        contentColor = content,
+    ) {
+        Box(Modifier.padding(20.dp), contentAlignment = Alignment.Center) {
+            Text(text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun FreeTables(repository: LolaRepository, onPick: (String) -> Unit) {
+    val view by repository.tables.collectOnMain()
+    val free = view?.tables.orEmpty().filter { it.status == TileStatus.FREE }
+    if (view != null && free.isEmpty()) Text(repository.text("move-none"))
+    free.chunked(3).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { tile ->
+                Choice(
+                    repository.text("move-to", "name" to tile.name),
+                    { onPick(tile.id) },
+                    Modifier.weight(1f).testTag("move-to-${tile.name}"),
+                )
+            }
+            repeat(3 - row.size) { Box(Modifier.weight(1f)) }
+        }
+    }
+}

@@ -745,7 +745,7 @@ fn send_draft(
 }
 
 /// The `SendOrder` of a draft. `None` if it names an article that is gone.
-fn order(
+pub(crate) fn order(
     state: &State,
     table: TableId,
     draft: &Draft,

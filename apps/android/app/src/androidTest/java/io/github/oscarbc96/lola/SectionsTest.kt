@@ -199,7 +199,7 @@ class SectionsTest {
         compose.await(hasTestTag("per-portar") and hasText("27", substring = true))
         compose.screenshot("Portar1")
         compose.openTable("27")
-        compose.await(hasTestTag("unit-row") and hasText("Portat", substring = true))
+        compose.await(hasTestTag("unit-row") and hasText("Preparat", substring = true))
         compose.screenshot("Portar3")
         compose.tap("back")
 

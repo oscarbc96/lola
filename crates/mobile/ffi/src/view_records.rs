@@ -220,7 +220,10 @@ pub struct UnitView {
     pub staff: Option<String>,
     pub menu: Option<String>,
     pub clash: Clash,
+    pub menu_person: Option<u32>,
     pub can_cancel: bool,
+    pub confirm_cancel: bool,
+    pub can_move: bool,
     pub can_serve: bool,
     pub can_price: bool,
 }
@@ -243,6 +246,9 @@ impl From<source::UnitView> for UnitView {
             menu: value.menu,
             clash: value.clash.into(),
             can_cancel: value.can_cancel,
+            menu_person: value.menu_person,
+            confirm_cancel: value.confirm_cancel,
+            can_move: value.can_move,
             can_serve: value.can_serve,
             can_price: value.can_price,
         }
@@ -348,6 +354,7 @@ pub struct DraftLineView {
     pub half: Option<bool>,
     pub clash: Clash,
     pub sold_out: bool,
+    pub station: Station,
 }
 
 fn draft_lines(list: Vec<source::DraftLineView>) -> Vec<DraftLineView> {
@@ -365,6 +372,7 @@ fn draft_lines(list: Vec<source::DraftLineView>) -> Vec<DraftLineView> {
             half: line.half,
             clash: line.clash.into(),
             sold_out: line.sold_out,
+            station: line.station.into(),
         })
         .collect()
 }
@@ -396,6 +404,7 @@ impl From<source::DraftView> for DraftView {
 pub struct ReviewSection {
     pub course: Option<Course>,
     pub lines: Vec<DraftLineView>,
+    pub goes_out: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -417,6 +426,7 @@ impl From<source::ReviewView> for ReviewView {
                 .into_iter()
                 .map(|section| ReviewSection {
                     course: section.course.map(Into::into),
+                    goes_out: section.goes_out,
                     lines: draft_lines(section.lines),
                 })
                 .collect(),

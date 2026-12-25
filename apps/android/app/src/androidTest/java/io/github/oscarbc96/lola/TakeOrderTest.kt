@@ -297,6 +297,8 @@ class TakeOrderTest {
         compose.tap("diner-add")
         // A person with no dishes has nothing to pay yet.
         compose.onNodeWithTag("menu-sum").assertTextEquals("Tria els plats")
+        compose.tap("dish-Llenties", scroll = true)
+        compose.await(hasTestTag("menu-sum") and hasText("12,00", substring = true))
         compose.tap("diner-1")
         compose.onNodeWithTag("menu-next").assertIsDisplayed()
     }

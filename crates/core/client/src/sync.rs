@@ -87,6 +87,45 @@ impl Transport for Tls {
         server: &str,
         fingerprint: &str,
     ) -> Result<Box<dyn Connection>, ConnectError> {
+        TimedTls::default().connect(server, fingerprint)
+    }
+
+    fn download(
+        &self,
+        server: &str,
+        fingerprint: &str,
+        path: &str,
+    ) -> Result<Download, ConnectError> {
+        TimedTls::default().download(server, fingerprint, path)
+    }
+}
+
+/// [`Tls`] with other limits, so tests do not take real minutes.
+#[derive(Debug, Clone, Copy)]
+pub struct TimedTls {
+    /// A link with nothing from the server for this long, not even a ping, is
+    /// lost.
+    pub silence: Duration,
+    /// A write that takes this long ends the link.
+    pub send: Duration,
+}
+
+impl Default for TimedTls {
+    fn default() -> Self {
+        Self {
+            // Three pings of the server.
+            silence: Duration::from_secs(15),
+            send: Duration::from_secs(10),
+        }
+    }
+}
+
+impl Transport for TimedTls {
+    fn connect(
+        &self,
+        server: &str,
+        fingerprint: &str,
+    ) -> Result<Box<dyn Connection>, ConnectError> {
         let tcp = dial(server)?;
         let refused = Arc::new(AtomicBool::new(false));
         let tls = tls_client(Some(fingerprint), Arc::clone(&refused))?;

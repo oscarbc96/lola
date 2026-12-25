@@ -73,7 +73,7 @@ private fun Presence.textId() = when (this) {
     Presence.TRACES -> "allergen-traces"
 }
 
-/** "Gluten, Lactis (Traces)": the allergens of `levels` in words. */
+/** "Gluten, Llet (Traces)": the allergens of `levels` in words. */
 internal fun allergenWords(repository: LolaRepository, levels: Map<Allergen, Presence>): String =
     Glyph.entries.mapNotNull { glyph ->
         levels[glyph.allergen]?.let { presence ->

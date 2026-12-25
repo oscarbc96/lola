@@ -1,10 +1,13 @@
 package io.github.oscarbc96.lola.bill
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
@@ -63,6 +66,48 @@ class BillTest {
         check(result !is ActResult.Refused) { "$action: $result" }
     }
 
+    /** The table of the last bill opened, for what a failure says. */
+    private var opened: Int? = null
+
+    private fun await(matcher: SemanticsMatcher) = explained { compose.await(matcher) }
+
+    private fun awaitCount(matcher: SemanticsMatcher, count: Int) =
+        explained { compose.awaitCount(matcher, count) }
+
+    /**
+     * A wait that fails says what the core holds and what the screen shows: the
+     * message, what is picked and what can be tapped. With a screenshot.
+     */
+    private fun explained(wait: () -> Unit) {
+        try {
+            wait()
+        } catch (failure: Throwable) {
+            val shot = "failed-bill-$opened-${System.currentTimeMillis()}"
+            runCatching { compose.screenshot(shot) }
+            val core = repository.core()
+            val bill = runCatching {
+                opened?.let { core.table(DemoHouse.id(it))?.sitting }?.let { core.bill(it) }
+            }
+            val screen = runCatching {
+                compose.onAllNodes(SemanticsMatcher("any") { true }, useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .mapNotNull { node ->
+                        val tag = node.config.getOrNull(SemanticsProperties.TestTag)
+                        val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString()
+                        val off = node.config.contains(SemanticsProperties.Disabled)
+                        listOfNotNull(tag, text, "disabled".takeIf { off })
+                            .joinToString(" ").ifEmpty { null }
+                    }
+            }
+            throw AssertionError(
+                "${failure.message}\nbill of table $opened: $bill\n" +
+                    "connection: ${runCatching { core.connection() }}\n" +
+                    "screen ($shot): $screen",
+                failure,
+            )
+        }
+    }
+
     private fun settled() = eventually("the order is saved") { repository.core().connection().sending == 0u }
 
     /** Other tests share the server: what they left on the table is paid and closed. */
@@ -104,6 +149,7 @@ class BillTest {
     private fun sitting(table: Int) = requireNotNull(repository.core().table(DemoHouse.id(table))?.sitting)
 
     private fun openBill(table: Int) {
+        opened = table
         compose.waitForTables()
         compose.openTable("$table")
         compose.tap("table-bill")
@@ -118,14 +164,14 @@ class BillTest {
     private fun money(cents: Int) = repository.money(cents.toLong())
 
     private fun left(cents: Int) =
-        compose.await(hasTestTag("bill-left") and hasText(money(cents), substring = true))
+        await(hasTestTag("bill-left") and hasText(money(cents), substring = true))
 
     private fun row(name: String) = hasTestTag("bill-row") and hasText(name, substring = true)
 
     private fun pick(name: String) = compose.tap(row(name), scroll = true)
 
     /** A payment locks the next tap for a moment, against double taps. */
-    private fun unlocked(tag: String) = compose.await(hasTestTag(tag) and isEnabled())
+    private fun unlocked(tag: String) = await(hasTestTag(tag) and isEnabled())
 
     private fun pay() {
         unlocked("bill-pay")
@@ -142,7 +188,7 @@ class BillTest {
             compose.mainClock.advanceTimeByFrame()
             Thread.sleep(50)
         }
-        error("not reached in 200 frames")
+        explained { error("not reached in 200 frames") }
     }
 
     private fun paidParts() = compose.onAllNodesWithTag("bill-part-paid").fetchSemanticsNodes().size
@@ -154,10 +200,10 @@ class BillTest {
     }
 
     private fun payPart(paid: Int) {
-        compose.await(hasTestTag("bill-part") and isEnabled())
+        await(hasTestTag("bill-part") and isEnabled())
         // The keyboard of the people field may still be up and hide the last parts.
         compose.onAllNodesWithTag("bill-part").onFirst().performScrollTo().performClick()
-        compose.awaitCount(hasTestTag("bill-part-paid"), paid)
+        awaitCount(hasTestTag("bill-part-paid"), paid)
     }
 
     private fun close(asks: Boolean = true) {
@@ -173,7 +219,7 @@ class BillTest {
         byItems(20)
         pick("Canya")
         pick("Crema")
-        compose.await(hasTestTag("bill-pay") and hasText(money(770), substring = true))
+        await(hasTestTag("bill-pay") and hasText(money(770), substring = true))
         compose.screenshot("Seu1")
         pay()
         left(220)
@@ -203,7 +249,7 @@ class BillTest {
         order(21, CANYA, CREMA, CROQUETES)
         openBill(21)
         people(4)
-        compose.awaitCount(hasTestTag("bill-part"), 4)
+        awaitCount(hasTestTag("bill-part"), 4)
         compose.screenshot("Iguals1")
         payPart(1)
         compose.screenshot("PartsIguals")
@@ -249,11 +295,11 @@ class BillTest {
         compose.onNodeWithTag("split-count").assertTextContains("9")
         compose.screenshot("bill-split-typed")
         compose.tap("split-more-go")
-        compose.await(row("Aigua") and hasText("9", substring = true))
+        await(row("Aigua") and hasText("9", substring = true))
         compose.tap(share)
         compose.tap("split-4")
         // A shared row shows what a part of it costs.
-        compose.await(row("Aigua") and hasText(money(45), substring = true))
+        await(row("Aigua") and hasText(money(45), substring = true))
         for (paid in 1..4) {
             pick("Aigua")
             pay()
@@ -312,7 +358,7 @@ class BillTest {
             eventually("the bar has the bill") { bar.bill(sitting)?.lines?.size == 2 }
             val canya = bar.bill(sitting)!!.lines.first { it.name == "Canya" }.unit
             bar.ok(Action.Pay(sitting, Split.Items(listOf(ItemShare(canya, 1u, 1u))), 220L, 770L))
-            compose.await(hasTestTag("bill-message") and hasText("Ja cobrada", substring = true))
+            await(hasTestTag("bill-message") and hasText("Ja cobrada", substring = true))
         }
         left(550)
         compose.screenshot("bill-already-paid")
@@ -324,9 +370,9 @@ class BillTest {
         order(27, CANYA)
         openBill(27)
         val says = hasTestTag("bill-no-receipt") and hasText("no emet tiquets ni factures", substring = true)
-        compose.await(says)
+        await(says)
         compose.tap("bill-mode-items")
-        compose.await(says)
+        await(says)
     }
 
     @Test
@@ -368,7 +414,7 @@ class BillTest {
         order(33, CANYA)
         openBill(33)
         people(1)
-        compose.await(hasTestTag("bill-part") and isEnabled())
+        await(hasTestTag("bill-part") and isEnabled())
         val part = compose.onAllNodesWithTag("bill-part").onFirst().performScrollTo()
         compose.mainClock.autoAdvance = false
         part.performClick()
@@ -384,7 +430,7 @@ class BillTest {
         openBill(31)
         compose.waitForTag("bill-part")
         compose.onNodeWithTag("bill-people").performTextReplacement("")
-        compose.awaitCount(hasTestTag("bill-part"), 0)
+        awaitCount(hasTestTag("bill-part"), 0)
     }
 
     @Test
@@ -399,7 +445,7 @@ class BillTest {
         compose.tap("bill-reprice", scroll = true)
         compose.waitForTag("bill-reprice-sheet")
         // Both units change: the sheet says how many.
-        compose.await(hasText("2 × Pa torrat") and hasAnyAncestor(hasTestTag("bill-reprice-sheet")))
+        await(hasText("2 × Pa torrat") and hasAnyAncestor(hasTestTag("bill-reprice-sheet")))
         compose.onNodeWithTag("bill-reprice-price").performTextReplacement("12")
         compose.tap("bill-reprice-go")
         left(2400)

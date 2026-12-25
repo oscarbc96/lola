@@ -3,7 +3,8 @@
 use std::collections::BTreeSet;
 
 use domain::{
-    Command, CommandEnvelope, CommandId, DeviceId, SectionId, SittingId, State, UnitId, decide,
+    Command, CommandEnvelope, CommandId, DeviceId, SectionId, SittingId, State, Timestamp, UnitId,
+    decide,
 };
 use serde::{Deserialize, Serialize};
 
@@ -108,11 +109,14 @@ impl Queue {
 
     /// `confirmed` with every command applied in order, as the server will.
     /// A command the rules refuse now changes nothing.
-    pub fn replay(&self, confirmed: &State) -> State {
+    /// `offset` is how far the server is ahead of the device: the times of the
+    /// commands are the device's, the times of `confirmed` the server's.
+    pub fn replay(&self, confirmed: &State, offset: i64) -> State {
         let mut state = confirmed.clone();
         for entry in &self.entries {
-            let envelope = &entry.envelope;
-            if let Ok(events) = decide(&state, envelope, envelope.taken_at) {
+            let mut envelope = entry.envelope.clone();
+            envelope.taken_at = Timestamp(envelope.taken_at.0.saturating_add(offset));
+            if let Ok(events) = decide(&state, &envelope, envelope.taken_at) {
                 for event in &events {
                     state.evolve(event);
                 }

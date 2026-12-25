@@ -499,6 +499,9 @@ pub(crate) struct Inner {
     pub charged: BTreeMap<SittingId, Option<PaymentId>>,
     /// Since when this device has seen a unit ready.
     pub ready_since: BTreeMap<UnitId, Timestamp>,
+    /// Milliseconds the server is ahead of the clock of the device, measured
+    /// at the last hello and kept between openings.
+    pub offset: i64,
 }
 
 impl Inner {
@@ -524,13 +527,18 @@ impl Inner {
         }
     }
 
+    /// A time of the device as the server tells it.
+    pub fn corrected(&self, device: Timestamp) -> Timestamp {
+        Timestamp(device.0.saturating_add(self.offset))
+    }
+
     pub fn online(&self) -> bool {
         self.session.link == LinkState::Online
     }
 
     /// Applies the queue on top of the confirmed copy again.
     pub fn rebuild(&mut self) {
-        self.state = self.queue.replay(&self.confirmed);
+        self.state = self.queue.replay(&self.confirmed, self.offset);
         self.touch(&[
             Topic::Tables,
             Topic::Orders,
@@ -659,6 +667,7 @@ impl Client {
             changed: BTreeSet::new(),
             charged: BTreeMap::new(),
             ready_since: BTreeMap::new(),
+            offset: loaded.offset.unwrap_or(0),
         };
         inner.rebuild();
         inner.changed.clear();
@@ -804,8 +813,8 @@ impl Client {
 
     /// Hands the current values to `f`, for the functions of [`views`].
     pub fn look<R>(&self, f: impl FnOnce(&Look) -> R) -> R {
-        let now = self.shared.now();
         let mut inner = self.shared.lock();
+        let now = inner.corrected(self.shared.now());
         inner.note_ready(now);
         let pending = inner.queue.pending(&inner.state);
         let look = Look {

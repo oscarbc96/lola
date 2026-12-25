@@ -433,15 +433,27 @@ fn expect(conn: &mut dyn Connection, wait: Duration) -> Result<ServerMessage, io
 }
 
 fn hello(shared: &Shared, conn: &mut dyn Connection) -> Result<(), Greeting> {
+    let sent = shared.now();
     conn.send(&ClientMessage::Hello {
         protocol: PROTOCOL_VERSION,
         app_version: shared.app_version.clone(),
-        device_time: shared.now(),
+        device_time: sent,
     })?;
     match expect(conn, GREETING)? {
-        ServerMessage::Hello { .. } => {
+        ServerMessage::Hello { server_time, .. } => {
+            let heard = shared.now();
+            // The server stamped its time about halfway through the exchange.
+            let middle = sent.0.saturating_add(heard.millis_since(sent) / 2);
+            let offset = server_time.0.saturating_sub(middle);
+            let mut inner = shared.lock();
             // Every connection offers again what there is then.
-            shared.lock().session.update = None;
+            inner.session.update = None;
+            if inner.offset != offset {
+                inner.offset = offset;
+                let _ = inner.store.save_offset(offset);
+                inner.rebuild();
+            }
+            shared.notify(inner);
             Ok(())
         }
         ServerMessage::Error { code } => Err(Greeting::Refused(code)),

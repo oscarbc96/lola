@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
@@ -37,6 +38,7 @@ import org.junit.runner.RunWith
 
 private const val ARTICLE = "Demo croquettes"
 private const val MAIN_DISH = "Hamburguesa"
+private const val BREAD = "Pa amb tomàquet"
 private const val WAITER = "Zeta demo"
 
 /**
@@ -131,30 +133,40 @@ class AdminHouseTest {
 
     /** The row of a dish says what its components hold and what was added by hand. */
     private fun dishAllergens(bar: LolaCore) {
-        val button = "menu-allergens-$MAIN_DISH"
+        fun row(dish: String) = "menu-allergens-$dish"
+        fun added() = bar.adminArticles().first { it.name == BREAD }.addedAllergens.map { it.allergen }
         fun says(words: String) = compose.waitUntil(60_000) {
-            val row = hasTestTag(button) and isEnabled() and hasText("Al·lèrgens: $words")
-            compose.onAllNodes(row).fetchSemanticsNodes().isNotEmpty()
+            val button = hasTestTag(row(BREAD)) and isEnabled() and hasText("Al·lèrgens: $words")
+            compose.onAllNodes(button).fetchSemanticsNodes().isNotEmpty()
         }
-        fun added() = bar.adminArticles().first { it.name == MAIN_DISH }.addedAllergens.map { it.allergen }
-        compose.onNodeWithTag(button).performScrollTo()
+        compose.onNodeWithTag(row(MAIN_DISH)).performScrollTo()
         compose.screenshot("18-menu-dish")
-        compose.onNodeWithTag(button).assertTextEquals("Al·lèrgens: Gluten, Llet")
-        compose.onNodeWithTag("menu-allergens-Llenties").assertTextEquals("Al·lèrgens: No en té cap")
+        // Eggs added by hand, gluten and milk from what it is made of.
+        compose.onNodeWithTag(row(MAIN_DISH)).assertTextEquals("Al·lèrgens: Gluten, Llet, Ous (Traces)")
+        compose.onNodeWithTag(row("Llenties")).assertTextEquals("Al·lèrgens: No en té cap")
+
+        // Only from what it is made of.
+        compose.tap("menu-add-STARTER", scroll = true)
+        compose.tap("menu-pick-$BREAD", scroll = true)
+        compose.waitForTag(row(BREAD))
+        compose.onNodeWithTag(row(BREAD)).performScrollTo()
+        compose.screenshot("18-menu-dish-components")
+        compose.onNodeWithTag(row(BREAD)).assertTextEquals("Al·lèrgens: Gluten")
         // Nothing added by hand, and still the grid does not offer "none".
-        compose.tap(button)
+        compose.tap(row(BREAD))
         compose.onNodeWithTag("allergen-done").assertTextEquals("Fet")
         compose.tap("allergen-EGGS")
         compose.tap("allergen-done")
         compose.waitUntil(60_000) { added() == listOf(Allergen.EGGS) }
-        says("Gluten, Llet, Ous")
+        says("Gluten, Ous")
         // Back as it was, for the tests that follow.
-        compose.tap(button)
+        compose.tap(row(BREAD))
         compose.tap("allergen-EGGS")
         compose.tap("allergen-EGGS")
         compose.tap("allergen-done")
         compose.waitUntil(60_000) { added().isEmpty() }
-        says("Gluten, Llet")
+        says("Gluten")
+        compose.onNode(hasContentDescription("Treure $BREAD dels components")).performScrollTo().performClick()
     }
 
     private fun tables(bar: LolaCore) {

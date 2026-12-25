@@ -6,9 +6,10 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use lola_ffi::{
-    ActResult, Action, Allergen, AllergenLevel, Component, CoreListener, ErrorCode, LinkState,
-    LolaCore, PairingError, PairingOffer, Presence, Refusal, Release, RequestError, Role,
-    SendState, Staff, Station, Table, TableKind, TileStatus, Topic, merged_allergens,
+    ActResult, Action, Allergen, AllergenLevel, Article, Component, CoreListener, DailyMenu,
+    ErrorCode, LinkState, LolaCore, MenuCourse, MenuDish, PairingError, PairingOffer, Presence,
+    Refusal, Release, RequestError, Role, SendState, ShownAllergies, Staff, Station, Table,
+    TableKind, TileStatus, Topic, merged_allergens,
 };
 use server::{Clocks, Config, Server, link_admin};
 use tokio::sync::oneshot;
@@ -305,11 +306,8 @@ fn what_is_done_offline_is_unsent_until_the_server_has_it() {
     );
     special(&core, &table, "one");
     eventually("sent", || core.connection().sending == 0);
-    let sitting = core
-        .table(table.clone())
-        .expect("table")
-        .sitting
-        .expect("sitting");
+    let view = core.table(table.clone()).expect("table");
+    let sitting = view.sitting.expect("sitting");
     house.stop();
     eventually("offline", || core.connection().link != LinkState::Online);
 
@@ -318,7 +316,8 @@ fn what_is_done_offline_is_unsent_until_the_server_has_it() {
         Action::SetTableAllergies {
             sitting,
             allergies: vec![Allergen::Gluten],
-            seen: Vec::new(),
+            note: "menú 2".into(),
+            seen: view.shown_allergies,
         },
     );
     let view = core.table(table.clone()).expect("table");
@@ -351,6 +350,10 @@ fn what_is_done_offline_is_unsent_until_the_server_has_it() {
     assert_eq!(view.send_label, None);
     assert!(view.now.iter().all(|unit| unit.send == SendState::Sent));
     assert_eq!(view.allergies, vec![Allergen::Gluten]);
+    assert_eq!(view.shown_allergies.note, "menú 2");
+    let mark = &view.shown_allergies.allergies[0];
+    assert_eq!(mark.allergen, Allergen::Gluten);
+    assert!(mark.added_by.is_some());
     assert_eq!(core.tables().tables[0].send, SendState::Sent);
 }
 
@@ -614,4 +617,95 @@ fn it_says_which_server_it_is_linked_to() {
     let server = core.server().expect("linked");
     assert_eq!(server.address, house.address);
     assert_eq!(server.fingerprint.len(), 64);
+}
+
+/// Saves an article with these allergens; `None` if nobody checked them.
+fn add_article(core: &LolaCore, name: &str, allergens: Option<&[(Allergen, Presence)]>) -> String {
+    let id = core.new_id();
+    let article = Article {
+        id: id.clone(),
+        name: name.into(),
+        category: "Carta".into(),
+        position: 1,
+        price: 500,
+        station: Station::Kitchen,
+        course: None,
+        variations: Vec::new(),
+        components: Vec::new(),
+        reviewed: allergens.is_some(),
+        added_allergens: allergens
+            .unwrap_or_default()
+            .iter()
+            .map(|&(allergen, presence)| AllergenLevel { allergen, presence })
+            .collect(),
+    };
+    queued(core, Action::UpsertArticle { article });
+    id
+}
+
+#[test]
+fn the_menu_names_the_allergens_that_clash() {
+    use Presence::{Contains, Traces};
+    let house = House::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let core = admin(&house, &dir);
+    core.set_locale("ca".into());
+    let table = add_table(&core, 1);
+    let both = [(Allergen::Gluten, Contains), (Allergen::Milk, Contains)];
+    let mixed = [(Allergen::Gluten, Contains), (Allergen::Eggs, Traces)];
+    let said = [
+        ("Pasta", Some(&both[..]), Some("Conté gluten, llet")),
+        ("Pa", Some(&mixed[..]), Some("Conté gluten")),
+        (
+            "Amanida",
+            Some(&[(Allergen::Eggs, Traces)][..]),
+            Some("Traces d'ous"),
+        ),
+        (
+            "Batut",
+            Some(&[(Allergen::Milk, Traces)][..]),
+            Some("Traces de llet"),
+        ),
+        ("Peix", Some(&[(Allergen::Fish, Contains)][..]), None),
+        ("Sopa", None, Some("Falten al·lèrgens")),
+    ];
+    let dishes = said
+        .iter()
+        .map(|(name, allergens, _)| MenuDish {
+            article: add_article(&core, name, *allergens),
+            course: MenuCourse::Main,
+            supplement: 0,
+        })
+        .collect();
+    let menu = DailyMenu {
+        id: core.new_id(),
+        name: "Menú".into(),
+        full: 1500,
+        half: 1000,
+        extra_dish: 500,
+        dishes,
+    };
+    queued(&core, Action::UpsertDailyMenu { menu });
+    let told = core.act(Action::DraftAllergies {
+        table: table.clone(),
+        allergies: vec![Allergen::Gluten, Allergen::Milk, Allergen::Eggs],
+        note: String::new(),
+        seen: ShownAllergies {
+            allergies: Vec::new(),
+            note: String::new(),
+        },
+    });
+    assert_eq!(told, ActResult::Done);
+
+    let view = core.menu(table.clone()).expect("menu");
+    for (name, _, label) in said {
+        let tile = view.categories[0].articles.iter().find(|a| a.name == name);
+        let label = label.map(str::to_owned);
+        assert_eq!(tile.expect("tile").clash_label, label, "{name}");
+        let dish = view.menus[0].dishes.iter().find(|d| d.name == name);
+        assert_eq!(dish.expect("dish").clash_label, label, "{name}");
+        let found = core.search(table.clone(), name.into());
+        let found = found.iter().find(|a| a.name == name);
+        assert_eq!(found.expect("found").clash_label, label, "{name}");
+    }
 }

@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use client::{ActResult, Action, AlertKind, LinkState, PendingState, Refusal, views};
+use client::{
+    ActResult, Action, AlertKind, LinkState, PendingState, Refusal, ShownAllergies, views,
+};
 use domain::{
     Allergen, Article, ArticleId, Availability, Cents, Command, Course, Presence, Release, Role,
     Station, UnitState,
@@ -123,7 +125,8 @@ fn ready_units_move_apart_and_allergies_and_late_orders_show() {
     waiter.ok(Action::SetTableAllergies {
         sitting,
         allergies: vec![Allergen::Gluten],
-        seen: Vec::new(),
+        note: String::new(),
+        seen: ShownAllergies::default(),
     });
     waiter.idle();
     eventually("the allergy and its notice", || {
@@ -347,4 +350,43 @@ fn a_march_and_a_cancellation_mark_the_ticket() {
     }
     kitchen.idle();
     eventually("gone", || kitchen_view(&kitchen).tickets.is_empty());
+}
+
+#[test]
+fn the_kitchen_sees_the_allergies_of_two_phones_and_the_note() {
+    use Allergen::{Gluten, Milk};
+    let Stations {
+        admin,
+        waiter,
+        kitchen,
+        _house,
+    } = stations();
+    let other = Phone::waiter(&admin, BERTA);
+    let steak = waiter.send(T1, &[STEAK], Release::All).remove(0);
+    waiter.idle();
+    eventually("the other phone has the table", || {
+        other.look(|look| views::table(look, T1)).unwrap().sitting == Some(steak.sitting)
+    });
+    other.offline();
+    for (phone, allergen, note) in [(&other, Milk, "menu 2"), (&waiter, Gluten, "")] {
+        phone.ok(Action::SetTableAllergies {
+            sitting: steak.sitting,
+            allergies: vec![allergen],
+            note: note.to_owned(),
+            seen: ShownAllergies::default(),
+        });
+    }
+    waiter.idle();
+    other.gate.open();
+    other.idle();
+    eventually("both allergies and the note", || {
+        let view = kitchen_view(&kitchen);
+        view.tickets.first().is_some_and(|ticket| {
+            ticket.allergies == [Gluten, Milk] && ticket.allergy_note == "menu 2"
+        })
+    });
+    let said = kitchen_view(&kitchen).alerts;
+    assert!(said.iter().any(|alert| {
+        matches!(&alert.kind, AlertKind::AllergyNote { note } if note == "menu 2")
+    }));
 }

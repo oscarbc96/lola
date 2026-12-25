@@ -4,16 +4,18 @@
 use std::collections::BTreeMap;
 
 use domain::{
-    Allergen, Article, Cents, Command, CommandEnvelope, CommandId, ComponentId, Course, LineItem,
-    MenuCourse, NewSection, OrderLine, PaymentId, RemovedComponent, Role, SectionId, SittingId,
-    Split, State, Station, TableId, TableKind, Timestamp, UnitId, UnitState, bill, decide,
+    Allergen, AllergyNote, Article, Cents, Command, CommandEnvelope, CommandId, ComponentId,
+    Course, LineItem, MenuCourse, NewSection, OrderLine, PaymentId, RemovedComponent, Role,
+    SectionId, Sitting, SittingId, Split, State, Station, TableId, TableKind, Timestamp, UnitId,
+    UnitState, bill, decide,
 };
 use protocol::ClientMessage;
 
 use crate::{
-    ActResult, Action, Draft, DraftItem, DraftLine, Entry, Inner, Look, Problem, Refusal, Topic,
+    ActResult, Action, Draft, DraftItem, DraftLine, Entry, Inner, Look, Problem, Refusal,
+    ShownAllergies, Topic,
     ids::new_uuid,
-    views::{both_allergies, last_round, order_allergies, sitting_of, table_at},
+    views::{both_allergies, last_round, order_allergies, sitting_of, table_at, table_note},
 };
 
 pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResult {
@@ -167,7 +169,7 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
         Action::RepeatRound { table } => {
             let draft = Draft {
                 lines: round(inner, table, now),
-                allergies: None,
+                ..Draft::default()
             };
             if draft.lines.is_empty() {
                 return refused(Refusal::EmptyDraft);
@@ -188,11 +190,13 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
         Action::DraftAllergies {
             table,
             allergies,
+            note,
             seen,
         } => {
             let result = edit_draft(inner, table, |draft| {
-                let current = draft.allergies.as_deref().unwrap_or_default();
-                draft.allergies = Some(saved(allergies, current, &seen));
+                let (allergies, note) = told(draft, &allergies, &note, &seen);
+                draft.allergies = Some(allergies);
+                draft.allergy_note = note;
                 true
             });
             if result == ActResult::Done {
@@ -278,16 +282,24 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
         Action::SetTableAllergies {
             sitting,
             allergies,
+            note,
             seen,
         } => {
-            let open = inner.state.sitting(sitting);
-            let table = open.map(|found| found.table);
+            let table = inner.state.sitting(sitting).map(|found| found.table);
+            let nothing = Draft::default();
             let draft = table.and_then(|table| inner.drafts.get(&table));
-            let written = draft.and_then(|draft| draft.allergies.as_deref());
-            let there = open.into_iter().flat_map(|found| &found.allergies);
-            let current = both_allergies(written, there.copied());
-            let allergies = saved(allergies, &current, &seen);
-            let command = Command::SetTableAllergies { sitting, allergies };
+            let (added, note) = told(draft.unwrap_or(&nothing), &allergies, &note, &seen);
+            let removed = seen
+                .allergies
+                .into_iter()
+                .filter(|shown| !allergies.contains(&shown.allergen))
+                .collect();
+            let command = Command::SetTableAllergies {
+                sitting,
+                added,
+                removed,
+                note,
+            };
             let result = queue(inner, command, now);
             if let (ActResult::Queued(_), Some(table)) = (&result, table) {
                 drop_allergies(inner, table);
@@ -493,6 +505,7 @@ fn move_draft(inner: &mut Inner, from: TableId, to: TableId) {
     if let Some(more) = moved.allergies {
         draft.allergies = Some(both_allergies(draft.allergies.as_deref(), more));
     }
+    draft.allergy_note = both_notes(draft.allergy_note.take(), moved.allergy_note);
     // The order is in memory either way; a disk that fails only loses it on restart.
     let _ = inner.store.save_draft(to, draft);
     let _ = inner.store.delete_draft(from);
@@ -511,10 +524,53 @@ pub(crate) fn move_back(inner: &mut Inner, command: &Command) {
     }
 }
 
-/// What a sheet stores: what was chosen on it, and what it did not see.
-fn saved(chosen: Vec<Allergen>, current: &[Allergen], seen: &[Allergen]) -> Vec<Allergen> {
-    let unseen = current.iter().filter(|allergen| !seen.contains(allergen));
-    both_allergies(Some(&chosen), unseen.copied())
+/// Of two notes written for the same people, one after the other.
+fn both_notes(some: Option<AllergyNote>, more: Option<AllergyNote>) -> Option<AllergyNote> {
+    match (some, more) {
+        (Some(mut some), Some(more)) => {
+            if some.text.is_empty() {
+                return Some(more);
+            }
+            if !more.text.is_empty() && more.text != some.text {
+                some.text = format!("{} · {}", some.text, more.text);
+            }
+            Some(some)
+        }
+        (some, more) => some.or(more),
+    }
+}
+
+/// What this device tells, once a sheet is saved: what was chosen and the sheet
+/// did not show, with what was told before and is still chosen or was not shown.
+fn told(
+    draft: &Draft,
+    chosen: &[Allergen],
+    note: &str,
+    seen: &ShownAllergies,
+) -> (Vec<Allergen>, Option<AllergyNote>) {
+    let shown = |allergen: &Allergen| seen.allergies.iter().any(|one| one.allergen == *allergen);
+    let before: Vec<Allergen> = draft
+        .allergies
+        .iter()
+        .flatten()
+        .filter(|allergen| !shown(allergen) || chosen.contains(allergen))
+        .copied()
+        .collect();
+    let new = chosen.iter().filter(|allergen| !shown(allergen)).copied();
+    let allergies = both_allergies(Some(&before), new);
+
+    let written = draft.allergy_note.as_ref();
+    let text = note.trim();
+    if text == seen.note {
+        return (allergies, written.cloned());
+    }
+    // What the table had when the note was first changed here.
+    let there = written.filter(|before| before.text == seen.note);
+    let note = AllergyNote {
+        text: text.to_owned(),
+        seen: there.map_or(&seen.note, |before| &before.seen).clone(),
+    };
+    (allergies, Some(note))
 }
 
 /// Saving the allergies of a table again, or sending its order, which carries
@@ -542,7 +598,8 @@ fn drop_allergies(inner: &mut Inner, table: TableId) {
     let Some(draft) = inner.drafts.get_mut(&table) else {
         return;
     };
-    if draft.allergies.take().is_some() {
+    let told = draft.allergies.take().is_some();
+    if draft.allergy_note.take().is_some() || told {
         let _ = inner.store.save_draft(table, draft);
         inner.touch(&[Topic::Drafts]);
     }
@@ -745,6 +802,15 @@ fn send_draft(
     result
 }
 
+/// The note a table has, when nobody changed it here.
+fn carried(sitting: Option<&Sitting>) -> Option<AllergyNote> {
+    let note = table_note(sitting);
+    (!note.is_empty()).then(|| AllergyNote {
+        text: note.to_owned(),
+        seen: note.to_owned(),
+    })
+}
+
 /// The `SendOrder` of a draft. `None` if it names an article that is gone.
 fn order(
     state: &State,
@@ -829,6 +895,8 @@ fn order(
         table,
         sitting,
         allergies,
+        told: draft.allergies.clone().unwrap_or_default(),
+        allergy_note: draft.allergy_note.clone().or_else(|| carried(open)),
         sections: sections
             .into_iter()
             .map(|(course, id)| NewSection { id, course })
@@ -928,9 +996,21 @@ fn forget(inner: &mut Inner, gone: impl Fn(&Problem) -> bool) {
 /// table: nothing written is lost. Before the local copy is rebuilt, which
 /// drops its sections.
 pub(crate) fn give_back(inner: &mut Inner, command: &Command) {
-    if let Command::SetTableAllergies { sitting, allergies } = command {
+    if let Command::SetTableAllergies {
+        sitting,
+        added,
+        note,
+        ..
+    } = command
+    {
         if let Some(table) = table_at(&inner.state, &inner.problems, *sitting) {
-            keep_allergies(inner, table, allergies);
+            // The people of a table somebody closed keep what it had.
+            let closed = inner.state.sitting(*sitting);
+            let closed = closed.filter(|found| found.closed_at.is_some());
+            let had = closed.into_iter().flat_map(|found| &found.allergies);
+            let allergies = both_allergies(Some(added), had.copied());
+            let note = note.clone().or_else(|| carried(closed));
+            keep_allergies(inner, table, &allergies, note.as_ref());
         }
         return;
     }
@@ -938,6 +1018,7 @@ pub(crate) fn give_back(inner: &mut Inner, command: &Command) {
         table,
         sitting,
         allergies,
+        allergy_note,
         sections,
         lines,
         ..
@@ -972,16 +1053,27 @@ pub(crate) fn give_back(inner: &mut Inner, command: &Command) {
     // It is in memory either way; a disk that fails only loses it on restart.
     let _ = inner.store.save_draft(*table, draft);
     inner.touch(&[Topic::Drafts]);
-    keep_allergies(inner, *table, allergies);
+    keep_allergies(inner, *table, allergies, allergy_note.as_ref());
 }
 
-fn keep_allergies(inner: &mut Inner, table: TableId, allergies: &[Allergen]) {
-    if allergies.is_empty() {
+fn keep_allergies(
+    inner: &mut Inner,
+    table: TableId,
+    allergies: &[Allergen],
+    note: Option<&AllergyNote>,
+) {
+    if allergies.is_empty() && note.is_none() {
         return;
     }
     let draft = inner.drafts.entry(table).or_default();
-    let written = draft.allergies.as_deref();
-    draft.allergies = Some(both_allergies(written, allergies.iter().copied()));
+    if !allergies.is_empty() {
+        let written = draft.allergies.as_deref();
+        draft.allergies = Some(both_allergies(written, allergies.iter().copied()));
+    }
+    // One written since then is the last one.
+    if draft.allergy_note.is_none() {
+        draft.allergy_note = note.cloned();
+    }
     let _ = inner.store.save_draft(table, draft);
     inner.touch(&[Topic::Drafts]);
 }

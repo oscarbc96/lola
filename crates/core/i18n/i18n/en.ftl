@@ -52,7 +52,7 @@ time-days-ago =
 # unused-ok: allergen-molluscs menu-diner menu-diner-add menu-same menu-choose menu-half
 # unused-ok: menu-full menu-starter menu-main menu-dessert menu-drink repeat-round edit-round
 # unused-ok: move-table move-to move-none
-# unused-ok: banner-allergies-refused banner-move-refused allergens-list allergens-none allergens-traces
+# unused-ok: banner-allergies-refused banner-move-refused allergens-contains allergens-none
 # unused-ok: station-kitchen station-bar station-summary
 # unused-ok: station-minutes station-who-terrace station-taken-at
 # unused-ok: station-now station-later station-later-mixed
@@ -65,6 +65,7 @@ time-days-ago =
 # unused-ok: station-marched station-cancelled-banner station-seen-cancelled
 # unused-ok: bar-no-table
 # unused-ok: station-merged station-skipped allergies-bar
+# unused-ok: allergies-note allergies-note-hint station-allergy-note station-allergy-note-gone
 # unused-ok: allergen-gluten allergen-crustaceans allergen-eggs
 # unused-ok: allergen-fish allergen-peanuts allergen-soybeans
 # unused-ok: allergen-milk allergen-nuts allergen-celery
@@ -178,9 +179,10 @@ allergies-title = Allergies, table { $name }
 allergies-bar = Allergy: { $names }
 allergies-change = Change
 allergies-none = No allergy
-allergens-list = Allergens: { $names }
+allergies-note = Who or what else
+allergies-note-hint = E.g. menu 2, very serious
+allergens-contains = Allergens
 allergens-none = Allergens: none
-allergens-traces = { $name } (traces)
 clash-contains = Has allergen
 clash-traces = Traces
 clash-unknown = Allergens missing
@@ -223,6 +225,8 @@ station-changed = { $table }: { $name } changes group
 station-cancelled = { $table }: cancelled, { $name }
 station-undone = { $table }: waiting again, { $name }
 station-allergies = { $table }: allergy added, { $names }
+station-allergy-note = { $table }: allergy note, { $note }
+station-allergy-note-gone = { $table }: allergy note removed
 station-merged = { $table }: orders merged
 station-skipped = { $table }: some lines did not go in
 allergen-gluten = Gluten

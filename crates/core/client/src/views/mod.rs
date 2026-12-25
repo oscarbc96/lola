@@ -12,9 +12,9 @@ pub(crate) use order::last_round;
 use std::collections::BTreeMap;
 
 use domain::{
-    Allergen, Clash, Command, CommandEnvelope, CommandId, Notice, NoticeId, NoticeKind, Role,
-    SectionId, SittingId, StaffId, State, Station, TableId, TableKind, Timestamp, UnitId,
-    allergens, clash, decide,
+    Allergen, AllergenInfo, Clash, Command, CommandEnvelope, CommandId, Notice, NoticeId,
+    NoticeKind, Presence, Role, SectionId, SittingId, StaffId, State, Station, TableId, TableKind,
+    Timestamp, UnitId, allergens, clash, decide,
 };
 
 use crate::{Draft, LinkState, Pending, Problem, Queue, Session, Why};
@@ -30,9 +30,9 @@ pub use kitchen::{
 pub use order::{
     ArticleTile, BillLineView, BillView, DailyMenuTile, DraftLineView, DraftView, MenuCategory,
     MenuDishTile, MenuView, PaymentView, ReviewSection, ReviewView, RoundLine, SectionView,
-    TableView, UnitView, bill, draft, menu, review, search, table,
+    ShownAllergies, TableView, UnitView, bill, draft, menu, review, search, table,
 };
-pub(crate) use order::{both_allergies, order_allergies};
+pub(crate) use order::{both_allergies, order_allergies, table_note};
 
 /// Everything the views read, borrowed from the client for one call.
 pub struct Look<'a> {
@@ -124,6 +124,37 @@ impl Look<'_> {
             };
         };
         clash(&allergens(found, removed), table)
+    }
+
+    /// Which of the allergies an article contains, and which only as traces.
+    pub(crate) fn clashing(
+        &self,
+        article: Option<domain::ArticleId>,
+        removed: &[domain::ComponentId],
+        table: &[Allergen],
+    ) -> (Vec<Allergen>, Vec<Allergen>) {
+        let (mut contains, mut traces) = (Vec::new(), Vec::new());
+        let article = article.and_then(|id| self.state.articles.get(&id));
+        if let Some(AllergenInfo::Known(found)) = article.map(|found| allergens(found, removed)) {
+            for allergen in table {
+                match found.get(allergen) {
+                    Some(Presence::Contains) => contains.push(*allergen),
+                    Some(Presence::Traces) => traces.push(*allergen),
+                    None => {}
+                }
+            }
+        }
+        (contains, traces)
+    }
+
+    /// The allergens its mark names: what it contains or, without any, the traces.
+    pub(crate) fn marked(&self, article: domain::ArticleId, table: &[Allergen]) -> Vec<Allergen> {
+        let (contains, traces) = self.clashing(Some(article), &[], table);
+        if contains.is_empty() {
+            traces
+        } else {
+            contains
+        }
     }
 
     /// The notices this device has to show.
@@ -218,7 +249,9 @@ pub fn tables(look: &Look) -> TablesView {
                         .filter(|notice| notice.sitting == found.id && look.mine(notice))
                         .count()
                 }),
-                allergies: sitting.is_some_and(|found| !found.allergies.is_empty()),
+                allergies: sitting.is_some_and(|found| {
+                    !found.allergies.is_empty() || !found.allergy_note.is_empty()
+                }),
                 draft: look
                     .drafts
                     .get(&table.id)

@@ -24,8 +24,8 @@ pub use catalog::{
     MenuPrices, Presence, Role, Staff, Station, Table, TableKind, Variation, VariationOption,
 };
 pub use command::{
-    Command, CommandEnvelope, ItemShare, LineItem, NewSection, OrderLine, Release,
-    RemovedComponent, Split,
+    AllergyNote, Command, CommandEnvelope, ItemShare, LineItem, NewSection, OrderLine, Release,
+    RemovedComponent, SeenAllergy, Split,
 };
 pub use event::Event;
 pub use ids::{

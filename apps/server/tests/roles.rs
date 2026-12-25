@@ -74,7 +74,9 @@ fn orders(table: TableId, sitting: SittingId, unit: UnitId) -> Vec<Command> {
         Command::MarkServed { sitting, unit },
         Command::SetTableAllergies {
             sitting,
-            allergies: vec![Allergen::Gluten],
+            added: vec![Allergen::Gluten],
+            removed: Vec::new(),
+            note: None,
         },
         Command::MoveSitting { sitting, table },
     ]

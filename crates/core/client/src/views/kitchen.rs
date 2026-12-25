@@ -5,7 +5,7 @@ use domain::{
     SittingId, Station, TableId, TableKind, Timestamp, Unit, UnitId, UnitState,
 };
 
-use super::{Look, NoticeView, SendState, order::availability};
+use super::{Look, Marks, NoticeView, SendState, order::availability};
 use crate::LinkState;
 
 /// Spec section 6: an order this late shows when it was taken.
@@ -71,8 +71,7 @@ pub struct StationLine {
     pub send: SendState,
     /// How it goes with the allergies of the table; `None` if it has none.
     pub clash: Clash,
-    pub contains: Vec<Allergen>,
-    pub traces: Vec<Allergen>,
+    pub marks: Marks,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -378,12 +377,11 @@ fn merged(look: &Look, sitting: &Sitting, units: &[&Unit]) -> Vec<StationLine> {
 fn line(look: &Look, sitting: &Sitting, unit: &Unit) -> StationLine {
     let removed: Vec<_> = unit.removed.iter().map(|component| component.id).collect();
     let table: Vec<_> = sitting.allergies.iter().copied().collect();
-    let clash = if table.is_empty() {
-        Clash::None
+    let (clash, marks) = if table.is_empty() {
+        (Clash::None, Marks::default())
     } else {
-        look.clash(unit.article, &removed, &table)
+        look.clash(unit.article, Some(&unit.choices), &removed, &table)
     };
-    let (contains, traces) = look.clashing(unit.article, &removed, &table);
     StationLine {
         units: vec![unit.id],
         name: unit.name.clone(),
@@ -398,8 +396,7 @@ fn line(look: &Look, sitting: &Sitting, unit: &Unit) -> StationLine {
         course: course_of(sitting, unit),
         send: look.send(unit.id),
         clash,
-        contains,
-        traces,
+        marks,
     }
 }
 

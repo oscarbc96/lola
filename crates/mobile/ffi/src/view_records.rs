@@ -9,6 +9,9 @@ use crate::{
     SendState, SkipReason, Station, TableKind, UnitState, Variation, Why,
 };
 
+/// Says a clash with its allergens, `None` when there is none.
+pub(crate) type Words<'a> = &'a dyn Fn(domain::Clash, &source::Marks) -> Option<String>;
+
 pub(crate) fn allergies(list: Vec<domain::Allergen>) -> Vec<Allergen> {
     list.into_iter().map(Into::into).collect()
 }
@@ -269,8 +272,8 @@ pub struct UnitView {
     pub can_price: bool,
 }
 
-impl From<source::UnitView> for UnitView {
-    fn from(value: source::UnitView) -> Self {
+impl UnitView {
+    fn new(value: source::UnitView, words: Words) -> Self {
         Self {
             unit: text(value.unit.0),
             sitting: text(value.sitting.0),
@@ -292,8 +295,8 @@ impl From<source::UnitView> for UnitView {
             can_move: value.can_move,
             targets: value.targets.into_iter().map(Into::into).collect(),
             send_now: value.send_now.map(|id| text(id.0)),
-            clash_allergens: allergies(value.clash_allergens),
-            clash_label: None,
+            clash_label: words(value.clash, &value.marks),
+            clash_allergens: allergies(value.marks.all()),
             can_serve: value.can_serve,
             can_price: value.can_price,
         }
@@ -353,23 +356,25 @@ pub struct RoundLine {
     pub count: u32,
 }
 
-fn units(list: Vec<source::UnitView>) -> Vec<UnitView> {
-    list.into_iter().map(Into::into).collect()
+fn units(list: Vec<source::UnitView>, words: Words) -> Vec<UnitView> {
+    list.into_iter()
+        .map(|unit| UnitView::new(unit, words))
+        .collect()
 }
 
 pub(crate) fn notices(list: Vec<source::NoticeView>) -> Vec<NoticeView> {
     list.into_iter().map(Into::into).collect()
 }
 
-impl From<source::TableView> for TableView {
-    fn from(value: source::TableView) -> Self {
+impl TableView {
+    pub(crate) fn new(value: source::TableView, words: Words) -> Self {
         Self {
             id: text(value.id.0),
             name: value.name,
             sitting: value.sitting.map(|sitting| text(sitting.0)),
             allergies: allergies(value.allergies),
             shown_allergies: value.shown_allergies.into(),
-            now: units(value.now),
+            now: units(value.now, words),
             last_round: value
                 .last_round
                 .into_iter()
@@ -389,7 +394,7 @@ impl From<source::TableView> for TableView {
                     can_undo: section.can_undo,
                     gone: section.gone,
                     send: section.send.into(),
-                    units: units(section.units),
+                    units: units(section.units, words),
                 })
                 .collect(),
             notices: notices(value.notices),
@@ -417,11 +422,14 @@ pub struct DraftLineView {
     /// For a menu line, whether the person has the half menu.
     pub half: Option<bool>,
     pub clash: Clash,
+    pub clash_allergens: Vec<Allergen>,
+    /// What clashes, by its name.
+    pub clash_label: Option<String>,
     pub sold_out: bool,
     pub station: Station,
 }
 
-fn draft_lines(list: Vec<source::DraftLineView>) -> Vec<DraftLineView> {
+fn draft_lines(list: Vec<source::DraftLineView>, words: Words) -> Vec<DraftLineView> {
     list.into_iter()
         .map(|line| DraftLineView {
             unit: text(line.unit.0),
@@ -435,6 +443,8 @@ fn draft_lines(list: Vec<source::DraftLineView>) -> Vec<DraftLineView> {
             article: line.article.map(|article| text(article.0)),
             half: line.half,
             clash: line.clash.into(),
+            clash_label: words(line.clash, &line.marks),
+            clash_allergens: allergies(line.marks.all()),
             sold_out: line.sold_out,
             station: line.station.into(),
         })
@@ -452,11 +462,11 @@ pub struct DraftView {
     pub can_send: bool,
 }
 
-impl From<source::DraftView> for DraftView {
-    fn from(value: source::DraftView) -> Self {
+impl DraftView {
+    pub(crate) fn new(value: source::DraftView, words: Words) -> Self {
         Self {
             table: text(value.table.0),
-            lines: draft_lines(value.lines),
+            lines: draft_lines(value.lines, words),
             total: value.total.0,
             allergies: allergies(value.allergies),
             shown_allergies: value.shown_allergies.into(),
@@ -484,8 +494,8 @@ pub struct ReviewView {
     pub can_send: bool,
 }
 
-impl From<source::ReviewView> for ReviewView {
-    fn from(value: source::ReviewView) -> Self {
+impl ReviewView {
+    pub(crate) fn new(value: source::ReviewView, words: Words) -> Self {
         Self {
             table: text(value.table.0),
             sections: value
@@ -494,7 +504,7 @@ impl From<source::ReviewView> for ReviewView {
                 .map(|section| ReviewSection {
                     course: section.course.map(Into::into),
                     goes_out: section.goes_out,
-                    lines: draft_lines(section.lines),
+                    lines: draft_lines(section.lines, words),
                 })
                 .collect(),
             total: value.total.0,
@@ -522,8 +532,11 @@ pub struct ArticleTile {
     /// Its mark in words, with the names.
     pub clash_label: Option<String>,
     pub needs_choice: bool,
-    /// What it has, without removing anything. `None` if nobody checked.
+    /// What it has, without removing or choosing anything. `None` if nobody
+    /// checked.
     pub allergens: Option<Vec<AllergenMark>>,
+    /// What some of its options have.
+    pub option_allergens: Vec<Allergen>,
     pub variations: Vec<Variation>,
     pub components: Vec<Component>,
 }
@@ -535,8 +548,8 @@ pub struct AllergenMark {
     pub traces: bool,
 }
 
-impl From<source::ArticleTile> for ArticleTile {
-    fn from(value: source::ArticleTile) -> Self {
+impl ArticleTile {
+    pub(crate) fn new(value: source::ArticleTile, words: Words) -> Self {
         Self {
             id: text(value.id.0),
             colour: value.colour,
@@ -546,9 +559,10 @@ impl From<source::ArticleTile> for ArticleTile {
             course: value.course.map(Into::into),
             availability: value.availability.into(),
             clash: value.clash.into(),
-            clash_allergens: allergies(value.clash_allergens),
-            clash_label: None,
+            clash_label: words(value.clash, &value.marks),
+            clash_allergens: allergies(value.marks.all()),
             needs_choice: value.needs_choice,
+            option_allergens: allergies(value.option_allergens),
             allergens: value.allergens.map(|found| {
                 found
                     .into_iter()
@@ -603,8 +617,8 @@ pub struct MenuView {
     pub menus: Vec<DailyMenuTile>,
 }
 
-impl From<source::MenuView> for MenuView {
-    fn from(value: source::MenuView) -> Self {
+impl MenuView {
+    pub(crate) fn new(value: source::MenuView, words: Words) -> Self {
         Self {
             usual: value.usual.into_iter().map(Into::into).collect(),
             categories: value
@@ -612,7 +626,11 @@ impl From<source::MenuView> for MenuView {
                 .into_iter()
                 .map(|category| MenuCategory {
                     name: category.name,
-                    articles: category.articles.into_iter().map(Into::into).collect(),
+                    articles: category
+                        .articles
+                        .into_iter()
+                        .map(|tile| ArticleTile::new(tile, words))
+                        .collect(),
                 })
                 .collect(),
             menus: value
@@ -633,8 +651,8 @@ impl From<source::MenuView> for MenuView {
                             supplement: dish.supplement.0,
                             availability: dish.availability.into(),
                             clash: dish.clash.into(),
-                            clash_allergens: allergies(dish.clash_allergens),
-                            clash_label: None,
+                            clash_label: words(dish.clash, &dish.marks),
+                            clash_allergens: allergies(dish.marks.all()),
                             variations: dish.variations.into_iter().map(Into::into).collect(),
                             components: dish.components.into_iter().map(Into::into).collect(),
                         })

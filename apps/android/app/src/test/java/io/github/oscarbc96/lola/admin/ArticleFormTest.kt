@@ -1,6 +1,7 @@
 package io.github.oscarbc96.lola.admin
 
 import io.github.oscarbc96.lola.core.Allergen
+import io.github.oscarbc96.lola.core.AllergenLevel
 import io.github.oscarbc96.lola.core.Article
 import io.github.oscarbc96.lola.core.Availability
 import io.github.oscarbc96.lola.core.Component
@@ -16,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArticleFormTest {
+    private val milk = AllergenLevel(Allergen.MILK, Presence.TRACES)
     private val stored = Article(
         id = "a",
         name = "Croquetes",
@@ -24,7 +26,7 @@ class ArticleFormTest {
         price = 850,
         station = Station.KITCHEN,
         course = Course.EXTRA,
-        variations = listOf(Variation("Salsa", true, listOf(VariationOption("A part", 0), VariationOption("Extra", 150)))),
+        variations = listOf(Variation("Salsa", true, listOf(VariationOption("A part", 0, emptyList()), VariationOption("Extra", 150, listOf(milk))))),
         components = listOf(Component("c", "Ceba", emptyList())),
         reviewed = false,
         addedAllergens = emptyList(),
@@ -76,6 +78,26 @@ class ArticleFormTest {
     }
 
     @Test
+    fun aNewOptionAsksForTheAllergensAgain() {
+        val reviewed = ArticleDraft.from(stored, null, ',').copy(reviewed = true)
+        val one = reviewed.withOption(0)
+        assertEquals(3, one.variations[0].options.size)
+        assertFalse(one.reviewed)
+        val group = reviewed.withVariation()
+        assertEquals(2, group.variations.size)
+        assertFalse(group.reviewed)
+    }
+
+    @Test
+    fun theAllergensOfAnOptionAreItsOwn() {
+        val draft = ArticleDraft.from(stored, null, ',')
+            .withOptionAllergens(0, 0, mapOf(Allergen.EGGS to Presence.CONTAINS))
+        val options = draft.toArticle().variations[0].options
+        assertEquals(listOf(AllergenLevel(Allergen.EGGS, Presence.CONTAINS)), options[0].allergens)
+        assertEquals(listOf(milk), options[1].allergens)
+    }
+
+    @Test
     fun aNameAndAPriceAreNeeded() {
         val draft = ArticleDraft("n", name = "Aigua", price = "1,80")
         assertTrue(draft.valid)
@@ -95,7 +117,7 @@ class ArticleFormTest {
             price = "1,80",
             variations = listOf(VariationDraft(), VariationDraft("Mida", false, listOf(OptionDraft("Gran"), OptionDraft()))),
         )
-        assertEquals(listOf(Variation("Mida", false, listOf(VariationOption("Gran", 0)))), draft.toArticle().variations)
+        assertEquals(listOf(Variation("Mida", false, listOf(VariationOption("Gran", 0, emptyList())))), draft.toArticle().variations)
     }
 
     @Test

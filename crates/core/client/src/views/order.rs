@@ -7,9 +7,10 @@ use domain::{
     CommandId, Component, Course, MenuCourse, MenuId, MenuPick, PaymentId, Presence, Release,
     SectionId, SeenAllergy, Sitting, SittingId, Split, StaffId, Station, TableId, Timestamp,
     UNDO_MARCH_MILLIS, Unit, UnitId, UnitState, Variation, allergens, decide, menu_price,
+    options_may_hold,
 };
 
-use super::{Look, NoticeView, SendState};
+use super::{Look, Marks, NoticeView, SendState};
 use crate::{Draft, DraftItem, DraftLine};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,7 +85,7 @@ pub struct UnitView {
     /// once. `None` if it is not waiting or nothing has gone out.
     pub send_now: Option<SectionId>,
     /// Which allergies of the table `clash` is about.
-    pub clash_allergens: Vec<Allergen>,
+    pub marks: Marks,
     pub can_serve: bool,
     pub can_price: bool,
 }
@@ -232,8 +233,7 @@ fn worst(units: &[UnitView]) -> SendState {
 fn unit_view(look: &Look, sitting: &Sitting, unit: &Unit, allergies: &[Allergen]) -> UnitView {
     let removed: Vec<_> = unit.removed.iter().map(|component| component.id).collect();
     let id = (sitting.id, unit.id);
-    let clash = look.clash(unit.article, &removed, allergies);
-    let (contains, traces) = look.clashing(unit.article, &removed, allergies);
+    let (clash, marks) = look.clash(unit.article, Some(&unit.choices), &removed, allergies);
     let can_move = unit.state != UnitState::Served
         && !sitting.is_paid(unit.id)
         && look.allowed(Command::MoveUnit {
@@ -263,11 +263,7 @@ fn unit_view(look: &Look, sitting: &Sitting, unit: &Unit, allergies: &[Allergen]
         staff: unit.staff,
         menu: unit.menu.as_ref().map(|menu| menu.name.clone()),
         clash,
-        clash_allergens: match clash {
-            Clash::Contains => contains,
-            Clash::Traces => traces,
-            Clash::None | Clash::Unknown => Vec::new(),
-        },
+        marks,
         menu_person: menu_person(sitting, unit),
         can_cancel: look.allowed(Command::CancelUnit {
             sitting: id.0,
@@ -375,6 +371,8 @@ pub struct DraftLineView {
     /// The first dish of the menu it belongs to.
     pub menu: Option<UnitId>,
     pub clash: Clash,
+    /// Which allergies of the table `clash` is about.
+    pub marks: Marks,
     pub sold_out: bool,
     /// `None` for a special order.
     pub article: Option<ArticleId>,
@@ -549,6 +547,7 @@ fn line_view(
             Some(*group),
         ),
     };
+    let (clash, marks) = look.clash(article, Some(&choices), &removed, allergies);
     DraftLineView {
         unit: line.unit,
         name,
@@ -564,7 +563,8 @@ fn line_view(
         }),
         choices,
         menu,
-        clash: look.clash(article, &removed, allergies),
+        clash,
+        marks,
         sold_out: article.is_some_and(|id| look.state.is_sold_out(id) || found.is_none()),
         article,
         station: match &line.item {
@@ -687,12 +687,15 @@ pub struct ArticleTile {
     pub course: Option<Course>,
     pub availability: Availability,
     pub clash: Clash,
-    /// The allergens of its mark. Empty when it is only not checked.
-    pub clash_allergens: Vec<Allergen>,
+    /// The allergens of its mark, with what its options may bring.
+    pub marks: Marks,
     /// Some option has to be chosen before ordering it.
     pub needs_choice: bool,
-    /// What it has, without removing anything. `None` if nobody checked.
+    /// What it has, without removing or choosing anything. `None` if nobody
+    /// checked.
     pub allergens: Option<Vec<(Allergen, Presence)>>,
+    /// What some of its options have.
+    pub option_allergens: Vec<Allergen>,
     pub variations: Vec<Variation>,
     pub components: Vec<Component>,
 }
@@ -714,8 +717,8 @@ pub struct MenuDishTile {
     pub supplement: Cents,
     pub availability: Availability,
     pub clash: Clash,
-    /// The allergens of its mark. Empty when it is only not checked.
-    pub clash_allergens: Vec<Allergen>,
+    /// The allergens of its mark, with what its options may bring.
+    pub marks: Marks,
     pub variations: Vec<Variation>,
     pub components: Vec<Component>,
 }
@@ -751,6 +754,7 @@ fn article_tile(
     article: &domain::Article,
     allergies: &[Allergen],
 ) -> ArticleTile {
+    let (clash, marks) = look.clash(Some(article.id), None, &[], allergies);
     ArticleTile {
         colour: colours.get(article.category.as_str()).copied().unwrap_or(0),
         id: article.id,
@@ -759,10 +763,11 @@ fn article_tile(
         station: article.station,
         course: article.course,
         availability: availability(look, article.id),
-        clash: look.clash(Some(article.id), &[], allergies),
-        clash_allergens: look.marked(article.id, allergies),
+        clash,
+        marks,
         needs_choice: article.variations.iter().any(|v| v.required),
-        allergens: match allergens(article, &[]) {
+        option_allergens: options_may_hold(article, None).into_keys().collect(),
+        allergens: match allergens(article, &[], &[]) {
             AllergenInfo::Known(found) => Some(found.into_iter().collect()),
             AllergenInfo::Unknown => None,
         },
@@ -855,14 +860,15 @@ pub fn menu(look: &Look, table: TableId) -> MenuView {
                 .iter()
                 .map(|dish| {
                     let found = look.state.articles.get(&dish.article);
+                    let (clash, marks) = look.clash(Some(dish.article), None, &[], &allergies);
                     MenuDishTile {
                         article: dish.article,
                         name: found.map(|a| a.name.clone()).unwrap_or_default(),
                         course: dish.course,
                         supplement: dish.supplement,
                         availability: availability(look, dish.article),
-                        clash: look.clash(Some(dish.article), &[], &allergies),
-                        clash_allergens: look.marked(dish.article, &allergies),
+                        clash,
+                        marks,
                         variations: found.map(|a| a.variations.clone()).unwrap_or_default(),
                         components: found.map(|a| a.components.clone()).unwrap_or_default(),
                     }

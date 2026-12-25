@@ -18,7 +18,7 @@ mod order;
 mod reject;
 mod state;
 
-pub use allergen::{AllergenInfo, Clash, allergens, clash, merged};
+pub use allergen::{AllergenInfo, Clash, allergens, clash, merged, options_may_hold};
 pub use bill::{Bill, BillLine, Charge, bill};
 pub use catalog::{
     Allergen, Article, Availability, Component, Course, DailyMenu, MenuCourse, MenuDish,

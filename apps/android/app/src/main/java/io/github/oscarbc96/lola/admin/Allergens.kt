@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.Allergen
-import io.github.oscarbc96.lola.core.Component
+import io.github.oscarbc96.lola.core.AllergenLevel
 import io.github.oscarbc96.lola.core.Presence
 import io.github.oscarbc96.lola.core.mergedAllergens
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
@@ -82,7 +82,7 @@ internal fun AllergenSheet(
     repository: LolaRepository,
     name: String,
     start: Map<Allergen, Presence>,
-    components: List<Component>,
+    held: List<List<AllergenLevel>>,
     onClose: () -> Unit,
     onDone: (Map<Allergen, Presence>) -> Unit,
 ) {
@@ -117,8 +117,8 @@ internal fun AllergenSheet(
                             repeat(4 - row.size) { Box(Modifier.weight(1f)) }
                         }
                     }
-                    // "None" only when neither what is chosen nor a component holds any.
-                    val none = mergedAllergens(chosen.levels(), components).isEmpty()
+                    // "None" only when neither what is chosen nor a component or an option holds any.
+                    val none = mergedAllergens(chosen.levels(), held).isEmpty()
                     Pill(
                         repository.text(if (none) "article-allergens-none" else "allergen-done"),
                         { onDone(chosen) },

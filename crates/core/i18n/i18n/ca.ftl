@@ -115,7 +115,7 @@ allergies-note = Qui o què més
 allergies-note-hint = Ex.: menú 2, molt greu
 allergens-contains = Al·lèrgens
 allergens-none = Al·lèrgens: cap
-clash-contains = Conté al·lèrgia
+allergens-option = Segons l'opció
 clash-traces = Traces
 clash-unknown = Falten al·lèrgens
 station-summary =
@@ -154,6 +154,7 @@ station-traces =
         [yes] Traces d'{ $names }
        *[no] Traces de { $names }
     }
+station-options = Segons l'opció: { $names }
 station-unreviewed = Al·lèrgens sense revisar
 station-removed = Sense { $name }
 station-moved =

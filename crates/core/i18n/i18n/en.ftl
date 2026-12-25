@@ -49,7 +49,7 @@ time-days-ago =
 # unused-ok: remove-hint hint-choose hint-options sold-out available-again left
 # unused-ok: search search-hint search-empty special special-what special-price
 # unused-ok: special-bad-price station-kitchen station-bar allergies allergies-title
-# unused-ok: allergies-bar allergies-change allergies-none clash-contains clash-traces
+# unused-ok: allergies-bar allergies-change allergies-none allergens-option clash-traces
 # unused-ok: clash-unknown allergen-gluten allergen-crustaceans allergen-eggs allergen-fish
 # unused-ok: allergen-peanuts allergen-soybeans allergen-milk allergen-nuts allergen-celery
 # unused-ok: allergen-mustard allergen-sesame allergen-sulphites allergen-lupin
@@ -63,7 +63,7 @@ time-days-ago =
 # unused-ok: station-preparing station-ready station-finish
 # unused-ok: station-ready-title station-waiting-title
 # unused-ok: station-not-yet station-just-now station-seen
-# unused-ok: station-contains station-traces station-unreviewed
+# unused-ok: station-contains station-traces station-options station-unreviewed
 # unused-ok: station-removed station-moved station-changed
 # unused-ok: station-cancelled station-undone station-allergies
 # unused-ok: station-marched station-cancelled-banner station-seen-cancelled
@@ -186,7 +186,7 @@ allergies-note = Who or what else
 allergies-note-hint = E.g. menu 2, very serious
 allergens-contains = Allergens
 allergens-none = Allergens: none
-clash-contains = Has allergen
+allergens-option = Depending on the option
 clash-traces = Traces
 clash-unknown = Allergens missing
 station-summary =
@@ -221,6 +221,7 @@ station-seen-cancelled = Seen, cancelled
 bar-no-table = There is no bar table. Administration has to add it.
 station-contains = Contains { $names }
 station-traces = Traces of { $names }
+station-options = Depending on the option: { $names }
 station-unreviewed = Allergens not reviewed
 station-removed = No { $name }
 station-moved = { $table }: { $name } moves from { $from } to { $to }

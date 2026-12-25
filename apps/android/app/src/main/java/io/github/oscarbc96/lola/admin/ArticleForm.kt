@@ -23,7 +23,15 @@ internal data class ComponentDraft(
     fun toComponent() = Component(id, name, allergens.levels())
 }
 
-internal data class OptionDraft(val name: String = "", val supplement: String = "") : Serializable
+internal data class OptionDraft(
+    val name: String = "",
+    val supplement: String = "",
+    val allergens: Map<Allergen, Presence> = emptyMap(),
+) : Serializable {
+    /** Only of a valid supplement. */
+    fun toOption() =
+        VariationOption(name.trim(), requireNotNull(parseSupplement(supplement)), allergens.levels())
+}
 
 internal data class VariationDraft(
     val name: String = "",
@@ -55,6 +63,11 @@ internal data class ArticleDraft(
             (units.isBlank() || units.trim().toUIntOrNull() != null) &&
             variations.all { group -> group.options.all { parseSupplement(it.supplement) != null } }
 
+    /** What its components and options hold, which the grid of the article does not change. */
+    val held: List<List<AllergenLevel>>
+        get() = components.map { it.allergens.levels() } +
+            variations.flatMap { group -> group.options.map { it.allergens.levels() } }
+
     /** The typed components turned into components: commas part them. */
     fun withPending(newId: () -> String): ArticleDraft {
         val there = components.map { it.name }.toSet()
@@ -70,6 +83,20 @@ internal data class ArticleDraft(
         )
     }
 
+    // Nobody has checked the allergens of an option just added either.
+    fun withVariation(): ArticleDraft = copy(variations = variations + VariationDraft(), reviewed = false)
+
+    fun withOption(variation: Int): ArticleDraft =
+        changing(variation) { it.copy(options = it.options + OptionDraft()) }.copy(reviewed = false)
+
+    fun withOptionAllergens(variation: Int, option: Int, chosen: Map<Allergen, Presence>): ArticleDraft =
+        changing(variation) { group ->
+            group.copy(options = group.options.mapIndexed { i, it -> if (i == option) it.copy(allergens = chosen) else it })
+        }
+
+    private fun changing(variation: Int, change: (VariationDraft) -> VariationDraft) =
+        copy(variations = variations.mapIndexed { i, it -> if (i == variation) change(it) else it })
+
     /** Only of a [valid] draft. */
     fun toArticle(): Article = Article(
         id = id,
@@ -84,7 +111,7 @@ internal data class ArticleDraft(
             Variation(
                 group.name.trim(),
                 group.required,
-                options.map { VariationOption(it.name.trim(), requireNotNull(parseSupplement(it.supplement))) },
+                options.map { it.toOption() },
             ).takeIf { group.name.isNotBlank() || options.isNotEmpty() }
         },
         components = components.map { it.toComponent() },
@@ -109,7 +136,11 @@ internal data class ArticleDraft(
                     group.name,
                     group.required,
                     group.options.map {
-                        OptionDraft(it.name, if (it.supplement == 0L) "" else typed(it.supplement, separator))
+                        OptionDraft(
+                            it.name,
+                            if (it.supplement == 0L) "" else typed(it.supplement, separator),
+                            it.allergens.byAllergen(),
+                        )
                     },
                 )
             },

@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use domain::{
     Allergen, AllergenInfo, Clash, Command, CommandEnvelope, CommandId, Notice, NoticeId,
     NoticeKind, Presence, Role, SectionId, SittingId, StaffId, State, Station, TableId, TableKind,
-    Timestamp, UnitId, allergens, clash, decide,
+    Timestamp, UnitId, allergens, clash, decide, options_may_hold,
 };
 
 use crate::{Draft, LinkState, Pending, Problem, Queue, Session, Why};
@@ -59,6 +59,26 @@ pub enum SendState {
     Sending,
     /// Only on this device: "no enviada".
     Unsent,
+}
+
+/// The allergies of a table that an article clashes with. Empty when nobody
+/// checked the article.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Marks {
+    pub contains: Vec<Allergen>,
+    pub traces: Vec<Allergen>,
+    /// What an option still to choose may bring, over what is there for sure.
+    pub options: Vec<Allergen>,
+}
+
+impl Marks {
+    /// All of them, each once.
+    pub fn all(&self) -> Vec<Allergen> {
+        let mut all = [&self.contains[..], &self.traces].concat();
+        let more = self.options.iter().filter(|a| !self.traces.contains(a));
+        all.extend(more);
+        all
+    }
 }
 
 impl Look<'_> {
@@ -115,52 +135,43 @@ impl Look<'_> {
         }
     }
 
-    /// How an article goes with a list of allergies.
+    /// How an article goes with the allergies of a table, and which of them it
+    /// is about. `choices` is `None` before anybody chooses.
     pub(crate) fn clash(
         &self,
         article: Option<domain::ArticleId>,
+        choices: Option<&[String]>,
         removed: &[domain::ComponentId],
         table: &[Allergen],
-    ) -> Clash {
-        let Some(found) = article.and_then(|id| self.state.articles.get(&id)) else {
-            return if table.is_empty() {
+    ) -> (Clash, Marks) {
+        let Some(article) = article.and_then(|id| self.state.articles.get(&id)) else {
+            let clash = if table.is_empty() {
                 Clash::None
             } else {
                 Clash::Unknown
             };
+            return (clash, Marks::default());
         };
-        clash(&allergens(found, removed), table)
-    }
-
-    /// Which of the allergies an article contains, and which only as traces.
-    pub(crate) fn clashing(
-        &self,
-        article: Option<domain::ArticleId>,
-        removed: &[domain::ComponentId],
-        table: &[Allergen],
-    ) -> (Vec<Allergen>, Vec<Allergen>) {
-        let (mut contains, mut traces) = (Vec::new(), Vec::new());
-        let article = article.and_then(|id| self.state.articles.get(&id));
-        if let Some(AllergenInfo::Known(found)) = article.map(|found| allergens(found, removed)) {
-            for allergen in table {
-                match found.get(allergen) {
-                    Some(Presence::Contains) => contains.push(*allergen),
-                    Some(Presence::Traces) => traces.push(*allergen),
-                    None => {}
-                }
+        let info = allergens(article, choices.unwrap_or_default(), removed);
+        let AllergenInfo::Known(certain) = &info else {
+            return (Clash::Unknown, Marks::default());
+        };
+        let possible = options_may_hold(article, choices);
+        let mut marks = Marks::default();
+        for allergen in table {
+            let (sure, maybe) = (certain.get(allergen), possible.get(allergen));
+            match sure {
+                Some(Presence::Contains) => marks.contains.push(*allergen),
+                Some(Presence::Traces) => marks.traces.push(*allergen),
+                None => {}
+            }
+            if maybe > sure {
+                marks.options.push(*allergen);
             }
         }
-        (contains, traces)
-    }
-
-    /// The allergens its mark names: what it contains or, without any, the traces.
-    pub(crate) fn marked(&self, article: domain::ArticleId, table: &[Allergen]) -> Vec<Allergen> {
-        let (contains, traces) = self.clashing(Some(article), &[], table);
-        if contains.is_empty() {
-            traces
-        } else {
-            contains
-        }
+        // The level is the worst that the choice can give.
+        let worst = clash(&info, table).max(clash(&AllergenInfo::Known(possible), table));
+        (worst, marks)
     }
 
     /// The notices this device has to show.

@@ -209,7 +209,7 @@ internal fun AdminScreen(
                 repository,
                 open.name,
                 open.start,
-                open.components,
+                open.held,
                 onClose = { grid = null },
                 onDone = {
                     grid = null

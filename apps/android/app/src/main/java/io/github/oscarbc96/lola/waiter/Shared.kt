@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.AllergenMark
-import io.github.oscarbc96.lola.core.Clash
 import io.github.oscarbc96.lola.core.Course
 import io.github.oscarbc96.lola.core.ShownAllergies
 import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
@@ -54,14 +53,6 @@ import io.github.oscarbc96.lola.ui.AllergenIcon
 
 internal fun LolaRepository.name(allergen: Allergen): String =
     text("allergen-" + allergen.name.lowercase())
-
-/** What clashes with the allergies of the table, in words. */
-internal fun LolaRepository.warning(clash: Clash): String? = when (clash) {
-    Clash.NONE -> null
-    Clash.TRACES -> text("clash-traces")
-    Clash.CONTAINS -> text("clash-contains")
-    Clash.UNKNOWN -> text("clash-unknown")
-}
 
 internal fun LolaRepository.courseName(course: Course?): String = text(
     when (course) {
@@ -74,16 +65,20 @@ internal fun LolaRepository.courseName(course: Course?): String = text(
     },
 )
 
-/** What an article has, each icon with its name, traces apart. Nobody checked is never said as nothing. */
+/** What an article has, each icon with its name, traces and options apart. Nobody checked is never said as nothing. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AllergenList(repository: LolaRepository, marks: List<AllergenMark>?) {
-    if (marks.isNullOrEmpty()) {
+internal fun AllergenList(repository: LolaRepository, marks: List<AllergenMark>?, options: List<Allergen>) {
+    if (marks == null || marks.isEmpty() && options.isEmpty()) {
         Text(repository.text(if (marks == null) "clash-unknown" else "allergens-none"))
         return
     }
     val (traces, contains) = marks.partition { it.traces }
-    val groups = listOf("allergens-contains" to contains, "clash-traces" to traces)
+    val groups = listOf(
+        "allergens-contains" to contains.map { it.allergen },
+        "clash-traces" to traces.map { it.allergen },
+        "allergens-option" to options,
+    )
     groups.forEach { (heading, group) ->
         if (group.isEmpty()) return@forEach
         FlowRow(
@@ -94,8 +89,8 @@ internal fun AllergenList(repository: LolaRepository, marks: List<AllergenMark>?
             Text(repository.text(heading), fontWeight = FontWeight.Bold)
             group.forEach {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AllergenIcon(it.allergen, 28.dp, Modifier.padding(end = 4.dp))
-                    Text(repository.name(it.allergen))
+                    AllergenIcon(it, 28.dp, Modifier.padding(end = 4.dp))
+                    Text(repository.name(it))
                 }
             }
         }

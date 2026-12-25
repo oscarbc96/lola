@@ -304,6 +304,10 @@ pub enum Action {
         /// What the sheet showed when it opened: only that can be taken away.
         seen: ShownAllergies,
     },
+    /// The draft is for whoever is at the table now.
+    DraftKeep {
+        table: TableId,
+    },
     SendDraft {
         table: TableId,
         release: Release,
@@ -465,6 +469,8 @@ pub enum Refusal {
     /// What it refers to is not there.
     Unknown,
     EmptyDraft,
+    /// The people the draft was written for are no longer at the table.
+    TableChanged,
     /// The device could not save it.
     Storage,
 }

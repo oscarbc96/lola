@@ -74,6 +74,7 @@ pub struct PendingTable {
     pub due: i64,
     pub state_label: String,
     pub unserved: bool,
+    pub unsent: bool,
     pub can_charge: bool,
 }
 
@@ -374,6 +375,7 @@ impl LolaCore {
                     client::PendingState::AllServed => "pending-served",
                 }),
                 unserved: table.unserved,
+                unsent: table.unsent,
                 can_charge: table.can_charge,
             })
             .collect();

@@ -204,6 +204,7 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
             }
             result
         }
+        Action::DraftKeep { .. } => ActResult::Done,
         Action::SendDraft { table, release } => send_draft(inner, table, release, now),
         Action::March { sitting, section } => {
             queue(inner, Command::March { sitting, section }, now)

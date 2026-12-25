@@ -735,7 +735,7 @@ enum Target<'a> {
     Known(&'a Sitting),
     /// The table was free for the waiter, but another device opened it first.
     Merge(&'a Sitting),
-    New(Sitting),
+    New(Box<Sitting>),
 }
 
 impl Order<'_> {
@@ -767,7 +767,7 @@ impl Order<'_> {
                     device: sitting.device,
                     at: sitting.opened_at,
                 });
-                sitting
+                *sitting
             }
         };
 
@@ -946,7 +946,12 @@ impl Order<'_> {
             .and_then(|sitting| state.sittings.get(sitting));
         Ok(match there {
             Some(sitting) => Target::Merge(sitting),
-            None => Target::New(Sitting::new(self.sitting, self.table, cmd.device, now)),
+            None => Target::New(Box::new(Sitting::new(
+                self.sitting,
+                self.table,
+                cmd.device,
+                now,
+            ))),
         })
     }
 

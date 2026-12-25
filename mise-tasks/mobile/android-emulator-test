@@ -80,6 +80,7 @@ instrument -e class "$package.AdminCartaTest"
 instrument -e class "$package.AdminHouseTest"
 instrument -e class "$package.ReadyInBackgroundTest"
 instrument -e class "$package.UpdateNoticeTest"
+instrument -e class "$package.SectionsTest"
 stop_server
 adb shell am force-stop "$package"
 instrument -e class "$package.ReopenWithoutServerTest"

@@ -478,6 +478,7 @@ impl LolaCore {
             .flat_map(|section| &mut section.units);
         for unit in view.now.iter_mut().chain(sections) {
             unit.send_label = self.send_label(unit.send);
+            unit.clash_label = self.clash_label(unit.clash, &unit.clash_allergens, "clash-unknown");
         }
         Some(view)
     }

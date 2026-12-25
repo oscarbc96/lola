@@ -18,6 +18,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import io.github.oscarbc96.lola.waiter.serve.Serving
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.TableKind
 import io.github.oscarbc96.lola.core.TableTile
@@ -34,6 +43,7 @@ internal fun TablesScreen(
     repository: LolaRepository,
     banner: String?,
     who: @Composable () -> Unit = {},
+    onServe: () -> Unit = {},
     onOpen: (TableTile) -> Unit,
 ) {
     val view by repository.tables.collectOnMain()
@@ -58,7 +68,34 @@ internal fun TablesScreen(
                 who()
             }
             banner?.let { ConnectionBanner(it) }
+            ServeButton(repository, onServe)
             tables.groupBy { it.kind }.forEach { (kind, zone) -> Zone(repository, kind, zone, onOpen) }
+        }
+    }
+}
+
+/** Which tables have something ready, only while one has. */
+@Composable
+private fun ServeButton(repository: LolaRepository, onClick: () -> Unit) {
+    val view by repository.serve.collectOnMain()
+    val pending by Serving.pending.collectOnMain()
+    val names = Serving.left(view?.items.orEmpty(), pending).map { it.tableName }.distinct()
+    if (names.isEmpty()) return
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("per-portar"),
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0xFFFFC247),
+        contentColor = Color(0xFF13201B),
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                repository.text("serve-banner", "count" to names.size.toString(), "tables" to names.joinToString()),
+                Modifier.weight(1f),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         }
     }
 }

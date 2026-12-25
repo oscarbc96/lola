@@ -812,7 +812,7 @@ fn carried(sitting: Option<&Sitting>) -> Option<AllergyNote> {
 }
 
 /// The `SendOrder` of a draft. `None` if it names an article that is gone.
-fn order(
+pub(crate) fn order(
     state: &State,
     table: TableId,
     draft: &Draft,

@@ -7,6 +7,8 @@
 # unused-ok: admin-wifi-help admin-wifi-name admin-wifi-server admin-wifi-detected admin-backup admin-backup-last
 # unused-ok: admin-backup-never admin-backup-failed admin-device-connected admin-device-away admin-device-clock
 # unused-ok: admin-device-this admin-unlink admin-unlink-label admin-unlink-title admin-unlink-text
+
+# unused-ok: move-gone send-now
 # unused-ok: time-just-now time-minutes-ago time-hours-ago time-days-ago
 # (the relative-time ids are chosen at run time in src/format.rs)
 time-just-now = just now
@@ -106,11 +108,11 @@ zone-free =
         [one] { $count } free
        *[other] { $count } free
     }
-section-now = Now
+section-now = Drinks
 course-first = First
 course-starters = Starters
 course-mains = Mains
-course-extra = Extra
+course-extra = Extra course
 course-desserts = Desserts
 table-empty = No orders.
 order-unsent = Order not sent. The kitchen does not see it yet. It will be sent when the wifi is back.
@@ -143,7 +145,7 @@ error-internal = The server had a problem.
 send = Send
 review = Review
 review-count = Review { $count }
-review-title = Order, table { $name }
+review-title = Check table { $name }
 review-add = Add more items
 add = Add
 add-priced = Add { $price }
@@ -378,6 +380,18 @@ ready-title = Ready to serve
 ready-line = { $name }, table { $table }
 # unused-ok: update-notice update-install update-downloading update-failed
 # unused-ok: update-storage update-permission update-permission-open update-later
+# unused-ok: section-empty-tag section-next section-wait section-out section-unsent
+# unused-ok: section-served section-at-kitchen section-at-bar section-flip-hold section-flip-send
+# unused-ok: section-numbered section-empty section-remove section-new section-new-drop
+# unused-ok: torns-per torns-junt move-grip move-when move-new
+# unused-ok: move-now move-info-waiting move-info-unsent move-info-bar move-info-kitchen
+# unused-ok: line-change line-serve line-preparing line-ready line-served
+# unused-ok: menu-persons march march-undo march-name-first march-name-starters
+# unused-ok: march-name-mains march-name-extra march-name-desserts cancel-one cancel-one-of
+# unused-ok: cancel-all cancel-ask cancel-preparing cancel-preparing-bar cancel-ready
+# unused-ok: cancel-back cancel-yes hold-ask hold-yes serve-title
+# unused-ok: serve-banner serve-table serve-kitchen serve-bar serve-done
+# unused-ok: serve-done-at serve-all-done serve-undo
 # unused-ok: goes-kitchen goes-bar note-label note-example special-example special-price-example menu-noted
 update-notice = A new version is available
 update-install = Update
@@ -519,6 +533,70 @@ admin-unlink-label = Unlink { $name }
 admin-unlink-title = Unlink { $name }?
 admin-unlink-text = It will stop receiving and sending orders. To use it again, link it again.
 
+
+section-empty-tag = Empty
+section-next = Next
+section-wait = On hold
+section-out = Goes now
+section-unsent = Not sent
+section-served = Served
+section-at-kitchen = In the kitchen
+section-at-bar = At the bar
+section-flip-hold = { $section }: goes now. Tap to hold it
+section-flip-send = { $section }: on hold. Tap to send it now
+section-numbered = { $section } { $number }
+section-empty = Drag dishes or drinks here
+section-remove = Remove { $section }
+section-new = + New section
+section-new-drop = Drop here: new section
+torns-per = By course
+torns-junt = All at once
+move-grip = Move { $name } to another section
+move-gone = { $section }: already gone
+send-now = Send it now
+move-when = When does it go?
+move-new = New section
+move-now = Now, with the drinks
+move-info-waiting = On hold: { $section }
+move-info-unsent = Waiting to be sent
+move-info-bar = Already at the bar
+move-info-kitchen = Already in the kitchen
+line-change = Change
+line-serve = Served
+line-preparing = Being made
+line-ready = Ready
+line-served = Served
+menu-persons = Menu { $numbers }
+march = Fire
+march-undo = Undo: fire { $section }
+march-name-first = first course
+march-name-starters = starters
+march-name-mains = mains
+march-name-extra = extra course
+march-name-desserts = desserts
+cancel-one = Cancel
+cancel-one-of = Cancel 1
+cancel-all = Cancel all { $count }
+cancel-ask = Cancel { $count } { $name }?
+cancel-preparing = The kitchen is making it. They will be told, but it may be done already.
+cancel-preparing-bar = The bar is making it. They will be told, but it may be done already.
+cancel-ready = It is already made. They will be told not to send it out.
+cancel-back = Back
+cancel-yes = Yes, cancel
+hold-ask = Put { $name } on hold?
+hold-yes = Yes, hold it
+serve-title = To serve
+serve-banner = To serve: { $count ->
+    [1] table
+   *[other] tables
+    } { $tables }
+serve-table = Table { $name }
+serve-kitchen = In the kitchen, { $minutes } min ago
+serve-bar = At the bar
+serve-done = Served
+serve-done-at = Served at table { $name }
+serve-all-done = All served.
+serve-undo = Undo: table { $name } served
 note-label = Note
 note-example = E.g.: sauce on the side
 special-example = Write it as you would tell the kitchen

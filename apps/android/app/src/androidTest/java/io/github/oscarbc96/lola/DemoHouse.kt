@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasTextExactly
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -116,6 +117,9 @@ internal fun ComposeTestRule.startShift() {
     waitForTag("staff-name")
     onAllNodesWithTag("staff-name").onFirst().performScrollTo().performClick()
     typeKeys(DemoHouse.WAITER_PIN)
+    // The dots say how many digits: a lost one must not look like a lost answer.
+    val label = DemoHouse.repository.text("who-pin")
+    onNodeWithContentDescription("$label ${DemoHouse.WAITER_PIN.length}").assertExists()
     tap("pin-enter")
     waitForTables()
 }

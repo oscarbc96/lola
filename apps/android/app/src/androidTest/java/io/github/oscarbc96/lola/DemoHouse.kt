@@ -5,7 +5,6 @@ import android.app.LocaleManager
 import android.content.Context
 import android.os.Build
 import android.os.LocaleList
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -18,8 +17,6 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.text.AnnotatedString
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
@@ -105,10 +102,7 @@ internal fun ComposeTestRule.typeKeys(digits: String) = digits.forEach { tap("ke
 internal fun ComposeTestRule.pairByCode(code: String) {
     tap("pair-type")
     waitForTag("pair-address")
-    // Without focus: the system keyboard coming and going moves the keys under a tap.
-    onNodeWithTag("pair-address").performSemanticsAction(SemanticsActions.SetText) {
-        it(AnnotatedString(DemoHouse.ADDRESS))
-    }
+    type("pair-address", DemoHouse.ADDRESS)
     typeKeys(code.dropLast(1))
     val typed = hasAnyAncestor(hasTestTag("pair-code")) and !hasTextExactly("")
     onAllNodes(typed and hasText("", substring = true), useUnmergedTree = true).assertCountEquals(code.length - 1)

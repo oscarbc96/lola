@@ -16,11 +16,17 @@ import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 
 private const val QR = "a Lola code"
 
 class PairingControllerTest {
+    /** A failed assert before a hanging call is completed would wait for ever. */
+    @get:Rule
+    val timeout: Timeout = Timeout.seconds(30)
+
     private class Link : PairingLink {
         val asked = mutableListOf<String>()
         var failures = ArrayDeque<PairingException>()

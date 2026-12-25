@@ -28,7 +28,7 @@ pub struct AllergenLevel {
     pub presence: Presence,
 }
 
-fn levels(map: &BTreeMap<domain::Allergen, domain::Presence>) -> Vec<AllergenLevel> {
+pub(crate) fn levels(map: &BTreeMap<domain::Allergen, domain::Presence>) -> Vec<AllergenLevel> {
     map.iter()
         .map(|(&allergen, &presence)| AllergenLevel {
             allergen: allergen.into(),
@@ -42,6 +42,20 @@ fn level_map(levels: Vec<AllergenLevel>) -> BTreeMap<domain::Allergen, domain::P
         .into_iter()
         .map(|level| (level.allergen.into(), level.presence.into()))
         .collect()
+}
+
+/// What an article being typed would hold: what is added by hand and what its
+/// components have.
+#[uniffi::export]
+pub fn merged_allergens(
+    added: Vec<AllergenLevel>,
+    components: Vec<Component>,
+) -> Vec<AllergenLevel> {
+    let held: Vec<_> = components
+        .into_iter()
+        .map(|component| level_map(component.allergens))
+        .collect();
+    levels(&domain::merged(&level_map(added), &held))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]

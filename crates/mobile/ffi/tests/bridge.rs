@@ -6,10 +6,10 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use lola_ffi::{
-    ActResult, Action, Allergen, AllergenLevel, Article, CoreListener, DailyMenu, ErrorCode,
-    LinkState, LolaCore, MenuCourse, MenuDish, PairingError, PairingOffer, Presence, Refusal,
-    Release, RequestError, Role, SendState, ShownAllergies, Staff, Station, Table, TableKind,
-    TileStatus, Topic,
+    ActResult, Action, Allergen, AllergenLevel, Article, Component, CoreListener, DailyMenu,
+    ErrorCode, LinkState, LolaCore, MenuCourse, MenuDish, PairingError, PairingOffer, Presence,
+    Refusal, Release, RequestError, Role, SendState, ShownAllergies, Staff, Station, Table,
+    TableKind, TileStatus, Topic, merged_allergens,
 };
 use server::{Clocks, Config, Server, link_admin};
 use tokio::sync::oneshot;
@@ -383,6 +383,12 @@ fn a_pairing_asked_for_can_be_read_and_used_and_refusals_say_why() {
     answer_to(&core, Action::SetAdminPin { pin: "2222".into() });
     assert_eq!(server_error(&core), None);
 
+    assert!(core.session().backup.is_none());
+    answer_to(&core, Action::BackupStatus);
+    assert_eq!(server_error(&core), None);
+    let backup = core.session().backup.expect("the state of the backups");
+    assert_eq!(backup.failed_at, None);
+
     answer_to(
         &core,
         Action::ChangeRole {
@@ -437,6 +443,17 @@ fn a_pairing_asked_for_can_be_read_and_used_and_refusals_say_why() {
         }
     );
     assert_eq!(failure.message, "This device is not allowed to do that.");
+}
+
+#[test]
+fn says_how_long_ago_in_the_locale() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let core = open(&dir);
+    core.set_locale("ca".into());
+    assert_eq!(core.ago(0), core.ago(1));
+    assert!(core.ago(0).starts_with("fa "));
+    assert_eq!(core.ago(i64::MAX), "ara mateix");
+    assert_eq!(core.device_id(), None);
 }
 
 #[test]
@@ -533,6 +550,43 @@ fn catalan_elides_de_before_a_name_that_starts_with_a_vowel_or_h() {
     assert_eq!(shift("Àngels"), "Torn d'Àngels");
     assert_eq!(shift("Hèctor"), "Torn d'Hèctor");
     assert_eq!(shift("Berta"), "Torn de Berta");
+}
+
+#[test]
+fn what_is_added_by_hand_joins_what_the_components_hold() {
+    let level = |allergen, presence| AllergenLevel { allergen, presence };
+    let milk = level(Allergen::Milk, Presence::Contains);
+    let cheese = Component {
+        id: String::new(),
+        name: "Cheese".into(),
+        allergens: vec![milk.clone()],
+    };
+    assert_eq!(
+        merged_allergens(Vec::new(), vec![cheese.clone()]),
+        std::slice::from_ref(&milk)
+    );
+    let gluten = level(Allergen::Gluten, Presence::Traces);
+    let traces = level(Allergen::Milk, Presence::Traces);
+    assert_eq!(
+        merged_allergens(vec![traces, gluten.clone()], vec![cheese]),
+        [gluten, milk]
+    );
+    assert_eq!(merged_allergens(Vec::new(), Vec::new()), []);
+}
+
+#[test]
+fn the_wifi_of_the_venue_says_that_it_is_found_alone() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let core = open(&dir);
+    for (locale, said) in [
+        ("ca", "Es detecta sol. No cal internet."),
+        ("es", "Se detecta solo. No hace falta internet."),
+        ("en", "It is found on its own. No internet needed."),
+    ] {
+        core.set_locale(locale.into());
+        let shown = core.localize("admin-wifi-detected".into(), Default::default());
+        assert_eq!(shown, said);
+    }
 }
 
 #[test]

@@ -1,6 +1,10 @@
 //! Administration: lists in the order the screens show them.
 
-use domain::{Article, DailyMenu, Staff, Table};
+use std::collections::BTreeMap;
+
+use domain::{
+    Allergen, AllergenInfo, Article, ArticleId, DailyMenu, Presence, Staff, Table, allergens,
+};
 use protocol::DeviceStatus;
 
 use super::Look;
@@ -10,6 +14,17 @@ pub fn admin_articles(look: &Look) -> Vec<Article> {
     let mut articles: Vec<_> = look.state.articles.values().cloned().collect();
     articles.sort_by(|a, b| (&a.category, a.position, a.id).cmp(&(&b.category, b.position, b.id)));
     articles
+}
+
+/// What each reviewed article holds. One nobody reviewed is not there.
+pub fn admin_allergens(look: &Look) -> BTreeMap<ArticleId, BTreeMap<Allergen, Presence>> {
+    let articles = look.state.articles.values();
+    articles
+        .filter_map(|article| match allergens(article, &[]) {
+            AllergenInfo::Known(found) => Some((article.id, found)),
+            AllergenInfo::Unknown => None,
+        })
+        .collect()
 }
 
 /// In their place on the screen.

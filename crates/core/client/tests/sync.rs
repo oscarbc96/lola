@@ -404,3 +404,18 @@ fn after_a_restore_the_copy_is_taken_again() {
     waiter.idle();
     eventually("the same state", || waiter.state() == admin.state());
 }
+
+#[test]
+fn administration_learns_how_the_backups_go() {
+    let house = House::new();
+    let admin = house.admin();
+    assert_eq!(admin.look(|look| look.session.backup), None);
+
+    let made = crate::support::now();
+    Backups::new(&house.database(), None).run(made).unwrap();
+    admin.request(Action::BackupStatus);
+
+    let backup = admin.look(|look| look.session.backup).expect("the state");
+    assert_eq!(backup.last_ok, Some(made));
+    assert_eq!(backup.failed_at, None);
+}

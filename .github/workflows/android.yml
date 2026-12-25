@@ -143,6 +143,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          enable-hw-keyboard: true
           script: mise run mobile:android-emulator-test
       - name: Upload the screenshots
         if: always()

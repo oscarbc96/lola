@@ -28,16 +28,27 @@ pub fn allergens(article: &Article, removed: &[ComponentId]) -> AllergenInfo {
     if !article.reviewed {
         return AllergenInfo::Unknown;
     }
-    let mut found = article.added_allergens.clone();
     let kept = article
         .components
         .iter()
         .filter(|component| !removed.contains(&component.id));
-    for (&allergen, &presence) in kept.flat_map(|component| &component.allergens) {
+    AllergenInfo::Known(merged(
+        &article.added_allergens,
+        kept.map(|component| &component.allergens),
+    ))
+}
+
+/// What is added by hand joined with what the components hold, the most of each.
+pub fn merged<'a>(
+    added: &BTreeMap<Allergen, Presence>,
+    components: impl IntoIterator<Item = &'a BTreeMap<Allergen, Presence>>,
+) -> BTreeMap<Allergen, Presence> {
+    let mut found = added.clone();
+    for (&allergen, &presence) in components.into_iter().flatten() {
         let known = found.entry(allergen).or_insert(presence);
         *known = presence.max(*known);
     }
-    AllergenInfo::Known(found)
+    found
 }
 
 /// Unknown stays unknown, even for a table without allergies.

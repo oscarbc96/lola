@@ -21,9 +21,9 @@ pub use actions::*;
 pub use linking::{KeyVault, LinkedServer, ScannedCode, VaultError};
 pub use records::{
     AllergenLevel, Article, Component, DailyMenu, Device, MenuDish, Staff, Table, Variation,
-    VariationOption,
+    VariationOption, merged_allergens,
 };
-pub use session::{PairingOffer, RequestError, RequestFailure, SessionView};
+pub use session::{BackupView, PairingOffer, RequestError, RequestFailure, SessionView};
 pub use station_records::*;
 pub use types::*;
 pub use update::UpdateDownload;
@@ -322,6 +322,19 @@ impl LolaCore {
         text(client::new_id())
     }
 
+    /// How long ago `at`, in milliseconds since 1970, was: "5 minutes ago".
+    pub fn ago(&self, at: i64) -> String {
+        let now = jiff::Timestamp::now();
+        let then = jiff::Timestamp::from_millisecond(at).unwrap_or(now);
+        self.localizer().relative(then, now)
+    }
+
+    /// The id of this device, once linked.
+    pub fn device_id(&self) -> Option<String> {
+        self.client
+            .look(|look| look.session.device.map(|device| text(device.0)))
+    }
+
     /// `cents` of euro as the locale writes it.
     pub fn money(&self, cents: i64) -> String {
         let mut amount = Decimal::from(cents.unsigned_abs());
@@ -429,6 +442,10 @@ impl LolaCore {
                     qr: pairing.to_qr(),
                     role: pairing.role.into(),
                 }),
+            backup: session.backup.map(|backup| BackupView {
+                last_ok: backup.last_ok.map(|at| at.0),
+                failed_at: backup.failed_at.map(|at| at.0),
+            }),
         }
     }
 
@@ -538,6 +555,16 @@ impl LolaCore {
     pub fn admin_articles(&self) -> Vec<Article> {
         let list = self.client.look(views::admin_articles);
         list.into_iter().map(Into::into).collect()
+    }
+
+    /// What each reviewed article holds, by article id. One nobody reviewed is
+    /// not there.
+    pub fn admin_allergens(&self) -> HashMap<String, Vec<AllergenLevel>> {
+        let found = self.client.look(views::admin_allergens);
+        found
+            .into_iter()
+            .map(|(article, held)| (records::text(article.0), records::levels(&held)))
+            .collect()
     }
 
     pub fn admin_tables(&self) -> Vec<Table> {

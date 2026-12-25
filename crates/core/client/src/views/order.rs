@@ -45,8 +45,11 @@ pub struct SectionView {
     pub id: SectionId,
     pub course: Course,
     pub marched: bool,
+    /// Not while an order of the table has not reached the server.
     pub can_march: bool,
     pub can_undo: bool,
+    /// It has gone out: nothing can be moved there to wait.
+    pub gone: bool,
     pub send: SendState,
     pub units: Vec<UnitView>,
 }
@@ -75,6 +78,10 @@ pub struct UnitView {
     /// Somebody is already making it, or has: cancelling is hard to undo.
     pub confirm_cancel: bool,
     pub can_move: bool,
+    /// Where it can go to wait, besides a new section.
+    pub targets: Vec<MoveTarget>,
+    /// Which allergies of the table `clash` is about.
+    pub clash_allergens: Vec<Allergen>,
     pub can_serve: bool,
     pub can_price: bool,
 }
@@ -144,11 +151,13 @@ pub fn table(look: &Look, table: TableId) -> Option<TableView> {
             course: section.course,
             marched: section.march.is_some(),
             can_march: sitting.is_waiting(section.id)
+                && !look.order_pending(sitting.id)
                 && look.allowed(Command::March {
                     sitting: sitting.id,
                     section: section.id,
                 }),
             can_undo,
+            gone: !takes_waiting(sitting, section.id),
             send: worst(&units).max(look.section_send(section.id)),
             units,
         });
@@ -220,6 +229,15 @@ fn worst(units: &[UnitView]) -> SendState {
 fn unit_view(look: &Look, sitting: &Sitting, unit: &Unit, allergies: &[Allergen]) -> UnitView {
     let removed: Vec<_> = unit.removed.iter().map(|component| component.id).collect();
     let id = (sitting.id, unit.id);
+    let clash = look.clash(unit.article, &removed, allergies);
+    let (contains, traces) = look.clashing(unit.article, &removed, allergies);
+    let can_move = unit.state != UnitState::Served
+        && !sitting.is_paid(unit.id)
+        && look.allowed(Command::MoveUnit {
+            sitting: id.0,
+            unit: id.1,
+            section: unit.section,
+        });
     UnitView {
         unit: unit.id,
         sitting: sitting.id,
@@ -241,23 +259,73 @@ fn unit_view(look: &Look, sitting: &Sitting, unit: &Unit, allergies: &[Allergen]
         send: look.send(unit.id),
         staff: unit.staff,
         menu: unit.menu.as_ref().map(|menu| menu.name.clone()),
-        clash: look.clash(unit.article, &removed, allergies),
+        clash,
+        clash_allergens: match clash {
+            Clash::Contains => contains,
+            Clash::Traces => traces,
+            Clash::None | Clash::Unknown => Vec::new(),
+        },
         menu_person: menu_person(sitting, unit),
         can_cancel: look.allowed(Command::CancelUnit {
             sitting: id.0,
             unit: id.1,
         }),
         confirm_cancel: matches!(unit.state, UnitState::Preparing | UnitState::Ready),
-        can_move: unit.state != UnitState::Served
-            && !sitting.is_paid(unit.id)
-            && look.allowed(Command::MoveUnit {
-                sitting: id.0,
-                unit: id.1,
-                section: unit.section,
-            }),
+        can_move,
+        targets: if can_move {
+            targets(sitting, unit)
+        } else {
+            Vec::new()
+        },
         can_serve: unit.state == UnitState::Ready,
         can_price: unit.article.is_none() && unit.price.is_none(),
     }
+}
+
+/// A section a unit can be moved to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MoveTarget {
+    /// `None` for one the order does not have yet.
+    pub section: Option<SectionId>,
+    pub course: Course,
+}
+
+/// Whether what is moved there waits: something in it waits, or nothing is in
+/// it yet.
+fn takes_waiting(sitting: &Sitting, section: SectionId) -> bool {
+    sitting.is_waiting(section) || sitting.section_units(section).next().is_none()
+}
+
+/// The next section to go out and those after it, and the desserts even if the
+/// order has none.
+fn targets(sitting: &Sitting, unit: &Unit) -> Vec<MoveTarget> {
+    let here = unit
+        .section
+        .map(|id| sitting.section(id).map_or(id, |found| found.id));
+    let next = sitting.next_section().map(|found| found.id);
+    let from = sitting
+        .sections
+        .iter()
+        .position(|section| Some(section.id) == next)
+        .unwrap_or(0);
+    let mut targets: Vec<_> = sitting
+        .sections
+        .iter()
+        .skip(from)
+        .filter(|section| Some(section.id) != here && takes_waiting(sitting, section.id))
+        .map(|section| MoveTarget {
+            section: Some(section.id),
+            course: section.course,
+        })
+        .collect();
+    let desserts = |section: &domain::Section| section.course == Course::Desserts;
+    if !sitting.sections.iter().any(desserts) {
+        targets.push(MoveTarget {
+            section: None,
+            course: Course::Desserts,
+        });
+    }
+    targets
 }
 
 fn menu_person(sitting: &Sitting, unit: &Unit) -> Option<u32> {

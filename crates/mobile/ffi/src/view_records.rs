@@ -259,6 +259,10 @@ pub struct UnitView {
     pub can_cancel: bool,
     pub confirm_cancel: bool,
     pub can_move: bool,
+    pub targets: Vec<MoveTarget>,
+    pub clash_allergens: Vec<Allergen>,
+    /// What clashes, by its name.
+    pub clash_label: Option<String>,
     pub can_serve: bool,
     pub can_price: bool,
 }
@@ -284,8 +288,26 @@ impl From<source::UnitView> for UnitView {
             menu_person: value.menu_person,
             confirm_cancel: value.confirm_cancel,
             can_move: value.can_move,
+            targets: value.targets.into_iter().map(Into::into).collect(),
+            clash_allergens: allergies(value.clash_allergens),
+            clash_label: None,
             can_serve: value.can_serve,
             can_price: value.can_price,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct MoveTarget {
+    pub section: Option<String>,
+    pub course: Course,
+}
+
+impl From<source::MoveTarget> for MoveTarget {
+    fn from(value: source::MoveTarget) -> Self {
+        Self {
+            section: value.section.map(|section| text(section.0)),
+            course: value.course.into(),
         }
     }
 }
@@ -297,6 +319,7 @@ pub struct SectionView {
     pub marched: bool,
     pub can_march: bool,
     pub can_undo: bool,
+    pub gone: bool,
     pub send: SendState,
     pub units: Vec<UnitView>,
 }
@@ -361,6 +384,7 @@ impl From<source::TableView> for TableView {
                     marched: section.marched,
                     can_march: section.can_march,
                     can_undo: section.can_undo,
+                    gone: section.gone,
                     send: section.send.into(),
                     units: units(section.units),
                 })

@@ -138,6 +138,8 @@ pub struct Pending {
     pub units: BTreeSet<UnitId>,
     pub sections: BTreeSet<SectionId>,
     pub sittings: BTreeSet<SittingId>,
+    /// Those with an order the server does not have.
+    pub orders: BTreeSet<SittingId>,
 }
 
 impl Pending {
@@ -169,6 +171,8 @@ impl Pending {
                 ..
             } => {
                 self.sitting(state, *sitting);
+                let id = state.sitting(*sitting).map_or(*sitting, |found| found.id);
+                self.orders.insert(id);
                 self.sections
                     .extend(sections.iter().map(|section| section.id));
                 self.units.extend(lines.iter().map(|line| line.unit));

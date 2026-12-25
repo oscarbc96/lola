@@ -318,6 +318,7 @@ section-new-drop = Suéltalo aquí: sección nueva
 torns-per = Por turnos
 torns-junt = Todo junto
 move-grip = Mover { $name } a otra sección
+move-gone = { $section }: ya ha salido
 move-when = ¿Cuándo sale?
 move-new = Nueva sección
 move-now = Ahora, con las bebidas

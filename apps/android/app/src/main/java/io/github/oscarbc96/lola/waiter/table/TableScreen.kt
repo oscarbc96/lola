@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
+import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.Course
 import io.github.oscarbc96.lola.core.SectionView
 import io.github.oscarbc96.lola.core.SendState
@@ -49,6 +52,7 @@ import io.github.oscarbc96.lola.core.TileStatus
 import io.github.oscarbc96.lola.core.UnitState
 import io.github.oscarbc96.lola.core.UnitView
 import io.github.oscarbc96.lola.refusalText
+import io.github.oscarbc96.lola.ui.AllergenIcon
 import io.github.oscarbc96.lola.ui.ConnectionBanner
 import io.github.oscarbc96.lola.ui.collectOnMain
 import io.github.oscarbc96.lola.waiter.AllergyBar
@@ -92,15 +96,33 @@ internal fun TableScreen(
     var refused by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
+    suspend fun act(action: Action) {
+        val result = repository.act(action)
+        if (result is ActResult.Refused) refused = repository.text(refusalText(result.refusal))
+    }
+
     fun run(vararg actions: Action) {
         picked = null
         asking = null
         scope.launch {
             refused = null
-            actions.forEach {
-                val result = repository.act(it)
-                if (result is ActResult.Refused) refused = repository.text(refusalText(result.refusal))
-            }
+            actions.forEach { act(it) }
+        }
+    }
+
+    // The section is made and the line goes into it in one go.
+    fun toNewSection(line: Line, course: Course) {
+        picked = null
+        asking = null
+        val shown = view ?: return
+        val sitting = shown.sitting ?: return
+        val before = shown.sections.map { it.id }
+        scope.launch {
+            refused = null
+            act(Action.AddSection(sitting, course))
+            repository.refresh()
+            val added = repository.core().table(table)?.sections?.firstOrNull { it.id !in before } ?: return@launch
+            line.forEach { act(Action.MoveUnit(sitting, it.unit, added.id)) }
         }
     }
 
@@ -142,7 +164,14 @@ internal fun TableScreen(
                 if (shown.now.isEmpty() && shown.sections.all { it.units.isEmpty() }) {
                     Text(repository.text("table-empty"))
                 }
-                Ordered(repository, shown, onPick = { picked = it.first().unit }, run = { run(it) })
+                Ordered(
+                    repository,
+                    shown,
+                    onPick = { picked = it.first().unit },
+                    onNew = { toNewSection(it, Course.EXTRA) },
+                    onGone = { refused = repository.text("move-gone", "section" to it) },
+                    run = { run(it) },
+                )
                 if (shown.lastRound.isNotEmpty()) {
                     val round = shown.lastRound.joinToString { "${it.count} × ${it.name}" }
                     Text(round, fontSize = 15.sp)
@@ -174,17 +203,18 @@ internal fun TableScreen(
             }
         }
         val shown = view
-        val line = shown?.let { found -> lines(found.now + found.sections.flatMap { it.units }) }
+        val line = shown?.let { found -> (listOf(found.now) + found.sections.map { it.units }).flatMap(::lines) }
             ?.firstOrNull { units -> units.any { it.unit == picked } }
         if (shown != null && line != null) {
-            UnitSheet(repository, table, shown, line, onClose = { picked = null }, ask = {
+            UnitSheet(repository, shown, line, onClose = { picked = null }, ask = {
                 picked = null
                 asking = it
-            }, run = ::run)
+            }, run = ::run, toNew = ::toNewSection)
         }
         asking?.let {
             Confirm(repository, it.title, it.text, it.yes, onBack = { asking = null }) {
-                run(*it.actions.toTypedArray())
+                asking = null
+                it.run()
             }
         }
         if (changing) {
@@ -200,13 +230,13 @@ internal fun TableScreen(
 }
 
 /** What waits for a yes. */
-private class Asking(val title: String, val text: String, val yes: String, val actions: List<Action>)
+private class Asking(val title: String, val text: String, val yes: String, val run: () -> Unit)
 
 private fun lines(units: List<UnitView>): List<Line> = units
     .groupBy {
         listOf(
             it.name, it.choices, it.removed, it.note, it.state, it.send, it.station,
-            it.menu, it.canCancel, it.canMove,
+            it.menu, it.canCancel, it.canMove, it.clashLabel,
         )
     }
     .values
@@ -234,6 +264,8 @@ private fun Ordered(
     repository: LolaRepository,
     view: TableView,
     onPick: (Line) -> Unit,
+    onNew: (Line) -> Unit,
+    onGone: (String) -> Unit,
     run: (Action) -> Unit,
 ) {
     val sitting = view.sitting ?: return
@@ -275,14 +307,13 @@ private fun Ordered(
         },
         onGrip = onPick,
         onMove = { line, to ->
-            line.forEach {
-                when (to) {
-                    NEW_SECTION -> Unit
-                    "now" -> run(Action.MoveUnit(sitting, it.unit, null))
-                    else -> run(Action.MoveUnit(sitting, it.unit, to))
-                }
+            val takes = line.first().targets.any { it.section == to }
+            when {
+                to == NEW_SECTION -> onNew(line)
+                to == "now" -> line.forEach { run(Action.MoveUnit(sitting, it.unit, null)) }
+                takes -> line.forEach { run(Action.MoveUnit(sitting, it.unit, to)) }
+                view.sections.any { it.id == to && it.gone } -> onGone(titles.getValue(to))
             }
-            if (to == NEW_SECTION) onPick(line)
         },
         newSection = if (next != null) repository.text("section-new") else null,
         newSectionDrop = repository.text("section-new-drop"),
@@ -344,6 +375,7 @@ private fun RowScope.UnitRow(repository: LolaRepository, line: Line, onPick: () 
             )
             val about = repository.about(line)
             if (about.isNotEmpty()) Text(about, fontSize = 15.sp)
+            unit.clashLabel?.let { ClashLine(it, unit.clashAllergens) }
             unit.sendLabel?.let { label ->
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -368,6 +400,20 @@ private fun RowScope.UnitRow(repository: LolaRepository, line: Line, onPick: () 
     }
 }
 
+/** The allergy of the table this dish clashes with, by icon and name. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ClashLine(label: String, allergens: List<Allergen>) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (allergens.isEmpty()) Icon(Icons.Filled.Warning, contentDescription = null, tint = Danger)
+        allergens.forEach { AllergenIcon(it, 22.dp) }
+        Text(label, color = Danger, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 @Composable
 private fun Underlined(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)
@@ -376,33 +422,33 @@ private fun Underlined(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun UnitSheet(
     repository: LolaRepository,
-    table: String,
     view: TableView,
     line: Line,
     onClose: () -> Unit,
     ask: (Asking) -> Unit,
     run: (Array<out Action>) -> Unit,
+    toNew: (Line, Course) -> Unit,
 ) {
     val sitting = view.sitting ?: return
     val unit = line.first()
-    val scope = rememberCoroutineScope()
     val titles = repository.titles(view.sections)
     val here = view.sections.firstOrNull { section -> section.units.any { it.unit == unit.unit } }
     val bar = unit.station == Station.BAR
 
-    // A dish somebody is making goes back to waiting: that is asked first.
-    fun move(waits: Boolean, actions: List<Action>) {
-        if (waits && unit.confirmCancel) {
+    // Every place offered makes it wait: for a dish somebody is making, that
+    // is asked first.
+    fun hold(then: () -> Unit) {
+        if (unit.confirmCancel) {
             ask(
                 Asking(
                     repository.text("hold-ask", "name" to unit.name),
                     repository.text(if (bar) "cancel-preparing-bar" else "cancel-preparing"),
                     repository.text("hold-yes"),
-                    actions,
+                    then,
                 ),
             )
         } else {
-            run(actions.toTypedArray())
+            then()
         }
     }
 
@@ -411,31 +457,26 @@ private fun UnitSheet(
         if (bar && here != null) {
             add(
                 Target("move-now", repository.text("move-now")) {
-                    move(false, line.map { Action.MoveUnit(sitting, it.unit, null) })
+                    run(line.map { Action.MoveUnit(sitting, it.unit, null) }.toTypedArray())
                 },
             )
         }
-        view.sections.filter { !it.marched && it.id != here?.id }.forEach { section ->
-            val label = titles.getValue(section.id)
+        unit.targets.forEach { target ->
+            val section = target.section
+            val label = section?.let { titles.getValue(it) } ?: repository.courseName(target.course)
             add(
-                Target("move-${key(section.course)}", label) {
-                    move(true, line.map { Action.MoveUnit(sitting, it.unit, section.id) })
+                Target("move-${key(target.course)}", label) {
+                    hold {
+                        if (section == null) {
+                            toNew(line, target.course)
+                        } else {
+                            run(line.map { Action.MoveUnit(sitting, it.unit, section) }.toTypedArray())
+                        }
+                    }
                 },
             )
         }
-        add(
-            Target("move-new", repository.text("move-new")) {
-                scope.launch {
-                    val before = view.sections.map { it.id }
-                    repository.act(Action.AddSection(sitting, Course.EXTRA))
-                    repository.refresh()
-                    val added = repository.core().table(table)?.sections?.firstOrNull { it.id !in before }
-                    if (added != null) {
-                        move(true, line.map { Action.MoveUnit(sitting, it.unit, added.id) })
-                    }
-                }
-            },
-        )
+        add(Target("move-new", repository.text("move-new")) { hold { toNew(line, Course.EXTRA) } })
     }
 
     fun cancel(tag: String, label: String, units: Line) = Cancel(tag, label) {
@@ -454,8 +495,7 @@ private fun UnitSheet(
                     repository.text("cancel-ask", "count" to units.size.toString(), "name" to unit.name),
                     repository.text(why),
                     repository.text("cancel-yes"),
-                    actions,
-                ),
+                ) { run(actions.toTypedArray()) },
             )
         }
     }
@@ -504,7 +544,7 @@ private fun MarchBar(repository: LolaRepository, view: TableView, run: (Array<ou
             "undo-march",
         ) { run(arrayOf(Action.UndoMarch(sitting, undo.id))) }
 
-        march != null && view.send == SendState.SENT ->
+        march != null ->
             Wide(repository.text("march"), Amber, Dark, "march") {
                 run(arrayOf(Action.March(sitting, march.id)))
             }

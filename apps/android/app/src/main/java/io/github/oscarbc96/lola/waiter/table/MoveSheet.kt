@@ -30,7 +30,7 @@ import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Sheet
 
-private val Danger = Color(0xFF8E2115)
+internal val Danger = Color(0xFF8E2115)
 private val DangerGround = Color(0xFFF6E3E0)
 
 /** Somewhere a line can go. */

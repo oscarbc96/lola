@@ -70,6 +70,11 @@ impl Look<'_> {
         self.state_of(self.pending.sittings.contains(&sitting))
     }
 
+    /// Whether an order of the sitting has not reached the server.
+    pub(crate) fn order_pending(&self, sitting: SittingId) -> bool {
+        self.pending.orders.contains(&sitting)
+    }
+
     pub(crate) fn section_send(&self, section: SectionId) -> SendState {
         self.state_of(self.pending.sections.contains(&section))
     }

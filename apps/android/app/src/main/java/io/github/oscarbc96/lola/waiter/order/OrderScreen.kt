@@ -82,6 +82,9 @@ import kotlinx.coroutines.flow.flowOf
 /** The height of a line in the tabs. */
 private val TAB_LINE = 19.sp
 
+/** The height of the mark over the tab that is open. */
+private val TAB_MARK = 4.dp
+
 private const val MENU_TAB = "\u0000menu"
 
 /** No category can have this name: it is the usual ones of all of them. */
@@ -343,8 +346,9 @@ private fun Tabs(
     onTab: (String) -> Unit,
 ) {
     val colors = LolaThemeTokens.colors
-    // Room for a name of two lines: a text that sizes itself does not ask for it.
-    val lines = with(LocalDensity.current) { (TAB_LINE * 2).toDp() }
+    // Room for a name of two lines, and what the font adds around them. With less, a
+    // text that sizes itself stays in one line and is cut, however small it gets.
+    val lines = with(LocalDensity.current) { (TAB_LINE * 2.5f).toDp() }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         tabs.forEach { name ->
             val menu = name == MENU_TAB
@@ -353,7 +357,7 @@ private fun Tabs(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .heightIn(min = maxOf(56.dp, lines + 8.dp))
+                    .heightIn(min = maxOf(56.dp, lines + TAB_MARK))
                     .selectable(selected = on, role = Role.Tab) { onTab(name) }
                     .testTag(
                         when (name) {
@@ -367,7 +371,7 @@ private fun Tabs(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(4.dp)
+                        .height(TAB_MARK)
                         .background(if (on) colors.primary else Color.Transparent),
                 )
                 Box(Modifier.weight(1f).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {

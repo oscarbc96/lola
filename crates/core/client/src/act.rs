@@ -651,6 +651,13 @@ fn online_queue(inner: &mut Inner, command: Command, now: Timestamp) -> ActResul
     queue(inner, command, now)
 }
 
+fn now_corrected(inner: &Inner, envelope: &CommandEnvelope) -> CommandEnvelope {
+    CommandEnvelope {
+        taken_at: inner.corrected(envelope.taken_at),
+        ..envelope.clone()
+    }
+}
+
 /// Checks a command, keeps it and applies it to the local copy.
 fn queue(inner: &mut Inner, command: Command, now: Timestamp) -> ActResult {
     let Some(device) = inner.session.device.filter(|_| inner.pairing.is_some()) else {
@@ -673,7 +680,11 @@ fn queue(inner: &mut Inner, command: Command, now: Timestamp) -> ActResult {
         taken_at: now,
         command,
     };
-    let events = match decide(&inner.state, &envelope, now) {
+    // The rules compare with times of the server: the checks use the clock of
+    // the device corrected by the difference measured at hello. The command
+    // that travels keeps the time of the device, the server corrects it.
+    let local = now_corrected(inner, &envelope);
+    let events = match decide(&inner.state, &local, local.taken_at) {
         Ok(events) => events,
         Err(rejection) => return refused(Refusal::Rules(rejection)),
     };

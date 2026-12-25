@@ -45,6 +45,8 @@ pub(crate) struct Loaded {
     pub seq: Option<u64>,
     /// The history of the server the confirmed copy belongs to.
     pub epoch: Option<String>,
+    /// How far the server was ahead of the clock at the last hello.
+    pub offset: Option<i64>,
     pub confirmed: State,
     pub queue: Vec<Entry>,
     pub problems: Vec<Problem>,
@@ -148,6 +150,7 @@ impl Store {
             saved: self.get("session")?.unwrap_or_default(),
             seq,
             epoch: self.get("epoch")?,
+            offset: self.get("clock_offset")?,
             confirmed,
             queue,
             problems,
@@ -176,6 +179,10 @@ impl Store {
     /// takes one snapshot more.
     pub fn save_epoch(&self, epoch: &str) -> Result<(), Error> {
         self.put("epoch", &epoch)
+    }
+
+    pub fn save_offset(&self, offset: i64) -> Result<(), Error> {
+        self.put("clock_offset", &offset)
     }
 
     pub fn push(&self, entry: &Entry) -> Result<(), Error> {

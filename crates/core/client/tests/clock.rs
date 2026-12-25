@@ -123,9 +123,13 @@ fn without_the_network(waiter: &Phone, act: impl FnOnce()) {
 /// One new steak at table 1, on the server and on the phone, and nothing
 /// refused.
 fn the_next_order_is_there(admin: &Phone, waiter: &Phone) {
-    let state = admin.state();
-    let sitting = &state.sittings[&state.occupied[&T1]];
-    assert_eq!(sitting.units.len(), 1);
+    eventually("on the server", || {
+        let state = admin.state();
+        state.occupied.get(&T1).is_some_and(|sitting| {
+            let units = &state.sittings[sitting].units;
+            units.len() == 1 && units.values().all(|unit| unit.article == Some(STEAK))
+        })
+    });
     eventually("on the phone too", || {
         waiter.look(|look| units_at(look, T1).len() == 1)
     });
@@ -139,6 +143,7 @@ fn closing_and_ordering_without_the_network_is_never_refused() {
     let waiter = Phone::waiter(&admin, ANNA);
     waiter.skew.store(-FIVE_MINUTES, SeqCst);
     corrected(&waiter);
+    waiter.idle();
     without_the_network(&waiter, || {
         let sitting = waiter.order(T1, &[BEER])[0].sitting;
         waiter.ok(Action::Charge { sitting });

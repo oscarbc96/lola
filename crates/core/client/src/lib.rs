@@ -25,7 +25,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread::JoinHandle,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use domain::{
@@ -504,9 +504,41 @@ pub(crate) struct Inner {
     /// Milliseconds the server is ahead of the clock of the device, measured
     /// at the last hello and kept between openings.
     pub offset: i64,
+    /// Since when `confirmed` is newer than the copy on disk.
+    pub unsaved: Option<Instant>,
+    /// Commands that copy still needs in the queue on disk.
+    pub settled: Vec<CommandId>,
 }
 
 impl Inner {
+    /// Takes a command the confirmed copy has off the queue on disk, once that
+    /// copy is there too: closed in between, the app still has it.
+    pub fn settle(&mut self, id: CommandId) {
+        if self.unsaved.is_some() {
+            self.settled.push(id);
+        } else {
+            let _ = self.store.remove(id);
+        }
+    }
+
+    pub fn save_is_late(&self) -> bool {
+        self.unsaved
+            .is_some_and(|since| since.elapsed() >= sync::SAVE_AFTER)
+    }
+
+    /// Writes the confirmed copy, if it changed.
+    pub fn save_copy(&mut self) {
+        if self.unsaved.take().is_none() {
+            return;
+        }
+        // Losing it only means asking for these events again.
+        let seq = self.session.seq.unwrap_or(0);
+        let _ = self.store.save_confirmed(seq, &self.confirmed);
+        for id in std::mem::take(&mut self.settled) {
+            let _ = self.store.remove(id);
+        }
+    }
+
     pub fn touch(&mut self, topics: &[Topic]) {
         self.changed.extend(topics.iter().copied());
     }
@@ -670,6 +702,8 @@ impl Client {
             charged: BTreeMap::new(),
             ready_since: BTreeMap::new(),
             offset: loaded.offset.unwrap_or(0),
+            unsaved: None,
+            settled: Vec::new(),
         };
         inner.rebuild();
         inner.changed.clear();

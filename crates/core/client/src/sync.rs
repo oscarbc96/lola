@@ -34,9 +34,12 @@ use crate::{
 /// How long to wait for the server to answer the greeting.
 const GREETING: Duration = Duration::from_secs(10);
 const CONNECT: Duration = Duration::from_secs(5);
-/// How long the link listens before looking at the queue again.
 const MAX_HEAD: u64 = 16 * 1024;
+/// How long the link listens before looking at the queue again.
 const POLL: Duration = Duration::from_millis(20);
+/// How long events can keep coming before the copy is written all the same. It
+/// holds the whole menu, so it is written when they stop and not for each one.
+pub(crate) const SAVE_AFTER: Duration = Duration::from_secs(1);
 /// A jump of the device clock this big makes the link say hello again, so the
 /// server measures the clock again.
 const CLOCK_JUMP_MILLIS: i64 = 30_000;
@@ -734,6 +737,12 @@ fn serve(shared: &Shared, conn: &mut dyn Connection, generation: u64) -> End {
             Ok(message) => message,
             Err(_) => break lost(synced),
         };
+        {
+            let mut inner = shared.lock();
+            if message.is_none() || inner.save_is_late() {
+                inner.save_copy();
+            }
+        }
         if let Some(message) = message {
             // Online once the copy has caught up, so a screen never shows
             // "online" with tables it has not heard of yet.
@@ -771,6 +780,7 @@ fn serve(shared: &Shared, conn: &mut dyn Connection, generation: u64) -> End {
         }
     };
     let mut inner = shared.lock();
+    inner.save_copy();
     end_requests(&mut inner, asked, RequestError::Offline);
     shared.notify(inner);
     ended
@@ -820,6 +830,8 @@ fn handle(shared: &Shared, message: ServerMessage, asked: &mut usize) -> Next {
             inner.confirmed = *state;
             inner.session.seq = Some(seq);
             caught_up(&mut inner, seq);
+            // Before the epoch, that names it.
+            inner.save_copy();
             // Not saved: the next opening takes one snapshot more.
             let _ = inner.store.save_epoch(&epoch);
             inner.epoch = Some(epoch);
@@ -912,12 +924,12 @@ fn apply_events(inner: &mut Inner, events: &[NumberedEvent]) -> bool {
     true
 }
 
-/// Saves the confirmed copy and drops what it now has from the queue.
+/// Drops from the queue what the confirmed copy now has. The disk follows with
+/// [`Inner::save_copy`].
 fn caught_up(inner: &mut Inner, seq: u64) {
-    // Losing it only means asking for these events again.
-    let _ = inner.store.save_confirmed(seq, &inner.confirmed);
+    inner.unsaved.get_or_insert_with(Instant::now);
     for id in inner.queue.caught_up(seq) {
-        let _ = inner.store.remove(id);
+        inner.settle(id);
     }
     inner.rebuild();
 }
@@ -947,7 +959,7 @@ fn answer(inner: &mut Inner, id: CommandId, outcome: CommandOutcome) -> Next {
         CommandOutcome::Accepted { seq } => {
             if inner.session.seq.is_some_and(|have| have >= seq) {
                 inner.queue.remove(id);
-                let _ = inner.store.remove(id);
+                inner.settle(id);
             } else {
                 inner.queue.accept(id, seq);
                 let _ = inner.store.accept(id, seq);
@@ -1023,6 +1035,12 @@ mod tests {
         let on_disk = Store::open(dir.path()).unwrap().load().unwrap();
         assert_eq!(on_disk.seq, None);
         assert_eq!(on_disk.queue.len(), 1);
+
+        inner.save_copy();
+        let on_disk = Store::open(dir.path()).unwrap().load().unwrap();
+        assert_eq!(on_disk.seq, Some(1));
+        assert_eq!(on_disk.confirmed, inner.confirmed);
+        assert_eq!(on_disk.queue, []);
     }
 
     #[test]

@@ -59,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import io.github.oscarbc96.lola.LolaRepository
@@ -77,6 +78,9 @@ import io.github.oscarbc96.lola.waiter.AllergyBar
 import io.github.oscarbc96.lola.waiter.Header
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
+
+/** The height of a line in the tabs. */
+private val TAB_LINE = 19.sp
 
 private const val MENU_TAB = "\u0000menu"
 
@@ -339,6 +343,8 @@ private fun Tabs(
     onTab: (String) -> Unit,
 ) {
     val colors = LolaThemeTokens.colors
+    // Room for a name of two lines: a text that sizes itself does not ask for it.
+    val lines = with(LocalDensity.current) { (TAB_LINE * 2).toDp() }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         tabs.forEach { name ->
             val menu = name == MENU_TAB
@@ -347,7 +353,7 @@ private fun Tabs(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = maxOf(56.dp, lines + 8.dp))
                     .selectable(selected = on, role = Role.Tab) { onTab(name) }
                     .testTag(
                         when (name) {
@@ -374,7 +380,7 @@ private fun Tabs(
                         label,
                         // One word never breaks in two: with six tabs it gets smaller.
                         autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 16.sp),
-                        lineHeight = 19.sp,
+                        lineHeight = TAB_LINE,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                         textAlign = TextAlign.Center,
                         maxLines = if (' ' in label) 2 else 1,

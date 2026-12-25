@@ -1,6 +1,5 @@
 package io.github.oscarbc96.lola.waiter.order
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,10 +17,36 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,11 +66,12 @@ import io.github.oscarbc96.lola.core.ArticleTile as Tile
 import io.github.oscarbc96.lola.core.Availability
 import io.github.oscarbc96.lola.core.DraftLineView
 import io.github.oscarbc96.lola.core.Release
+import io.github.oscarbc96.lola.theme.LolaThemeTokens
+import io.github.oscarbc96.lola.theme.categoryTint
 import io.github.oscarbc96.lola.ui.ArticleTile
 import io.github.oscarbc96.lola.ui.ConnectionBanner
 import io.github.oscarbc96.lola.ui.collectOnMain
 import io.github.oscarbc96.lola.waiter.AllergyBar
-import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Header
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
@@ -95,39 +121,45 @@ internal fun OrderScreen(
         Scaffold(
             Modifier.imePadding(),
             bottomBar = {
-                Column(Modifier.navigationBarsPadding()) {
+                val colors = LolaThemeTokens.colors
+                Column(Modifier.background(colors.surface).navigationBarsPadding()) {
                     if (!searching) {
                         Tabs(repository, tabs, current, onTab)
                     }
                     Row(
-                        Modifier.padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Choice(
-                            if (lines.isEmpty()) {
-                                repository.text("review")
-                            } else {
+                        val some = lines.isNotEmpty()
+                        BarButton(
+                            if (some) {
                                 repository.text("review-count", "count" to lines.size.toString())
+                            } else {
+                                repository.text("review")
                             },
                             onReview,
                             Modifier.weight(1f).testTag("review"),
-                            enabled = lines.isNotEmpty(),
-                            height = 60,
+                            enabled = some,
+                            background = colors.disabled,
+                            content = if (some) colors.ink else colors.onDisabled,
+                            size = 19,
                         )
-                        Choice(
+                        val canSend = draft?.canSend == true
+                        BarButton(
                             repository.text("send"),
                             { onSend(Action.SendDraft(table, Release.FIRST)) },
                             Modifier.weight(1.4f).testTag("send"),
-                            enabled = draft?.canSend == true,
-                            primary = true,
-                            height = 60,
+                            enabled = canSend,
+                            background = if (canSend) colors.primary else colors.disabled,
+                            content = if (canSend) colors.onPrimary else colors.onDisabled,
+                            size = 22,
                         )
                     }
                 }
             },
         ) { padding ->
             Column(
-                Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Header(
@@ -135,51 +167,43 @@ internal fun OrderScreen(
                     view?.let { repository.text("table-title", "name" to it.name) }.orEmpty(),
                     onBack,
                 ) {
-                    IconButton(onClick = { panel = Panel.Allergies }, Modifier.testTag("allergies")) {
-                        Icon(Icons.Filled.Warning, repository.text("allergies"))
-                    }
-                    IconButton(
-                        onClick = {
-                            searching = !searching
-                            query = ""
-                        },
+                    RoundAction(
+                        Icons.Filled.Warning,
+                        repository.text("allergies"),
+                        Modifier.testTag("allergies"),
+                    ) { panel = Panel.Allergies }
+                    Spacer(Modifier.width(8.dp))
+                    RoundAction(
+                        Icons.Filled.Search,
+                        repository.text("search"),
                         Modifier.testTag("search"),
                     ) {
-                        Icon(Icons.Filled.Search, repository.text("search"))
+                        searching = !searching
+                        query = ""
                     }
                 }
                 banner?.let { ConnectionBanner(it) }
                 AllergyBar(repository, allergies) { panel = Panel.Allergies }
                 val open: (Tile) -> Unit = { panel = Panel.Options(it.id) }
+                val tint: (Tile) -> Color? = { tile ->
+                    categoryTint(categories.indexOfFirst { c -> c.articles.any { it.id == tile.id } })
+                }
                 when {
                     searching -> {
-                        val focus = remember { FocusRequester() }
-                        LaunchedEffect(Unit) { focus.requestFocus() }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                query,
-                                { query = it },
-                                Modifier.weight(1f).focusRequester(focus).testTag("search-field"),
-                                placeholder = { Text(repository.text("search-hint")) },
-                                singleLine = true,
-                            )
-                            Choice(
-                                repository.text("close"),
-                                { searching = false },
-                                Modifier.padding(start = 8.dp),
-                            )
-                        }
+                        SearchField(repository, query, { query = it }) { searching = false }
                         if (query.isNotBlank() && found.isEmpty()) Text(repository.text("search-empty"))
-                        Grid(repository, table, found, lines, open, special = null)
+                        Grid(repository, table, found, lines, tint, open, special = null)
                     }
 
-                    current == MENU_TAB -> MenuTab(repository, table, menus, lines)
+                    current == MENU_TAB ->
+                        MenuTab(repository, table, menus, lines, Modifier.weight(1f))
 
                     else -> Grid(
                         repository,
                         table,
                         categories.find { it.name == current }?.articles.orEmpty(),
                         lines,
+                        tint,
                         open,
                         special = { panel = Panel.Special },
                     )
@@ -210,25 +234,133 @@ internal fun OrderScreen(
 }
 
 @Composable
+private fun BarButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    background: Color,
+    content: Color,
+    size: Int,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = 60.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = background,
+        contentColor = content,
+    ) {
+        Box(Modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+            Text(text, fontSize = size.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun RoundAction(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick, modifier.background(LolaThemeTokens.colors.chip, CircleShape)) {
+        Icon(icon, label)
+    }
+}
+
+@Composable
+private fun SearchField(
+    repository: LolaRepository,
+    query: String,
+    onQuery: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    val colors = LolaThemeTokens.colors
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val style = TextStyle(color = colors.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    Row(
+        Modifier.height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        BasicTextField(
+            query,
+            onQuery,
+            Modifier.weight(1f).focusRequester(focus).testTag("search-field"),
+            textStyle = style,
+            singleLine = true,
+            cursorBrush = SolidColor(colors.ink),
+        ) { field ->
+            val shape = RoundedCornerShape(10.dp)
+            Box(
+                Modifier
+                    .heightIn(min = 52.dp)
+                    .background(colors.surface, shape)
+                    .border(2.dp, colors.ink, shape)
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) {
+                    Text(repository.text("search-hint"), style = style, color = colors.onDisabled)
+                }
+                field()
+            }
+        }
+        Surface(
+            onClick = onClose,
+            modifier = Modifier.fillMaxHeight(),
+            shape = RoundedCornerShape(10.dp),
+            color = colors.chip,
+            contentColor = colors.ink,
+        ) {
+            Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                Text(repository.text("close"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** The categories, side by side and all in sight: none scrolls away. */
+@Composable
 private fun Tabs(
     repository: LolaRepository,
     tabs: List<String>,
     current: String?,
     onTab: (String) -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    val colors = LolaThemeTokens.colors
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         tabs.forEach { name ->
             val menu = name == MENU_TAB
-            Choice(
-                if (menu) repository.text("menu-tab") else name,
-                { onTab(name) },
-                Modifier.testTag(if (menu) "tab-menu" else "tab-$name"),
-                chosen = name == current,
-                height = 56,
-            )
+            val on = name == current
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .heightIn(min = 56.dp)
+                    .selectable(selected = on, role = Role.Tab) { onTab(name) }
+                    .testTag(if (menu) "tab-menu" else "tab-$name"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .background(if (on) colors.primary else Color.Transparent),
+                )
+                Box(Modifier.weight(1f).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        if (menu) repository.text("menu-tab") else name,
+                        fontSize = 16.sp,
+                        lineHeight = 19.sp,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -239,17 +371,27 @@ private fun Grid(
     table: String,
     tiles: List<Tile>,
     lines: List<DraftLineView>,
+    tint: (Tile) -> Color?,
     onOptions: (Tile) -> Unit,
     special: (() -> Unit)?,
 ) {
+    // The special order is one more cell, after the last article.
+    val cells: List<Tile?> = if (special == null) tiles else tiles + null
     // Not a lazy grid: a category is short and nothing may hide from a tap.
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        tiles.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        cells.chunked(2).forEach { row ->
+            Row(
+                Modifier.height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 row.forEach { tile ->
+                    if (tile == null) {
+                        SpecialCell(repository.text("special"), special!!, Modifier.weight(1f))
+                        return@forEach
+                    }
                     val own = lines.filter { it.article == tile.id && it.menu == null }
                     val soldOut = tile.availability is Availability.SoldOut
                     ArticleTile(
@@ -264,7 +406,8 @@ private fun Grid(
                                 )
                             }
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        tint = tint(tile),
                         onLongClick = { onOptions(tile) },
                         enabled = !soldOut,
                         count = own.size,
@@ -277,15 +420,33 @@ private fun Grid(
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        if (special != null) {
-            Choice(
-                repository.text("special"),
-                special,
-                Modifier.fillMaxWidth().testTag("special"),
-                height = 64,
-            )
-        }
         Spacer(Modifier.padding(4.dp))
+    }
+}
+
+@Composable
+private fun SpecialCell(text: String, onClick: () -> Unit, modifier: Modifier) {
+    val colors = LolaThemeTokens.colors
+    val dashes = colors.onDisabled
+    Box(
+        modifier
+            .fillMaxHeight()
+            .heightIn(min = 100.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .drawBehind {
+                val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+                drawRoundRect(
+                    dashes,
+                    cornerRadius = CornerRadius(12.dp.toPx()),
+                    style = Stroke(4.dp.toPx(), pathEffect = dash),
+                )
+            }
+            .testTag("special")
+            .padding(12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
     }
 }
 

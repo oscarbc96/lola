@@ -173,7 +173,7 @@ private fun Dish(
                 "${repository.text("article-allergens")}: $words",
                 {
                     host.grid(
-                        Grid(article.name, draft.added, article.components) { chosen ->
+                        Grid(article.name, draft.added, draft.held) { chosen ->
                             // Keeping the grid of an article is checking its allergens.
                             val checked = draft.copy(added = chosen, reviewed = true).toArticle()
                             saver.write(listOf(Action.UpsertArticle(checked)))

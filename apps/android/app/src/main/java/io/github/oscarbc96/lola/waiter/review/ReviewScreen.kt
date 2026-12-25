@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import io.github.oscarbc96.lola.core.Course
 import io.github.oscarbc96.lola.core.ReviewView
 import io.github.oscarbc96.lola.core.Station
+import io.github.oscarbc96.lola.waiter.table.ClashLine
 import io.github.oscarbc96.lola.waiter.table.Group
 import io.github.oscarbc96.lola.waiter.table.MoveSheet
 import io.github.oscarbc96.lola.waiter.table.NEW_SECTION
@@ -56,7 +57,6 @@ import io.github.oscarbc96.lola.waiter.Header
 import io.github.oscarbc96.lola.waiter.courseName
 import io.github.oscarbc96.lola.waiter.order.AllergySheet
 import io.github.oscarbc96.lola.waiter.detail
-import io.github.oscarbc96.lola.waiter.warning
 
 private val Amber = Color(0xFFFFC247)
 private val Grey = Color(0xFFD5DDD9)
@@ -271,11 +271,8 @@ private fun RowScope.Line(repository: LolaRepository, table: String, review: Rev
             .filter { it.isNotEmpty() }
             .joinToString(" · ")
         if (detail.isNotEmpty()) Text(detail)
-        val warnings = listOfNotNull(
-            repository.warning(line.clash),
-            if (line.soldOut) repository.text("sold-out") else null,
-        )
-        warnings.forEach { Text(it, fontWeight = FontWeight.Bold) }
+        line.clashLabel?.let { ClashLine(it, line.clashAllergens) }
+        if (line.soldOut) Text(repository.text("sold-out"), fontWeight = FontWeight.Bold)
     }
     val remove = repository.text("remove-one")
     Choice(

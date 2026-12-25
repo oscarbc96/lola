@@ -158,7 +158,7 @@ internal fun ArticleOptions(
         price = tile.price,
         warning = tile.clashLabel,
         // The warning already says that nobody checked it.
-        allergens = { if (tile.clash != Clash.UNKNOWN) AllergenList(repository, tile.allergens) },
+        allergens = { if (tile.clash != Clash.UNKNOWN) AllergenList(repository, tile.allergens, tile.optionAllergens) },
         variations = tile.variations,
         components = tile.components,
         withNote = true,
@@ -274,6 +274,7 @@ internal fun OptionsSheet(
                             },
                             Modifier.testTag("option-${option.name}"),
                             chosen = chosen[index] == option.name,
+                            marks = option.allergens.map { it.allergen },
                         )
                     }
                 }

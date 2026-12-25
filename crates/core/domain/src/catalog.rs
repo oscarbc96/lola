@@ -121,6 +121,9 @@ pub struct Variation {
 pub struct VariationOption {
     pub name: String,
     pub supplement: Cents,
+    /// What it brings when it is chosen. Not in what older versions stored.
+    #[serde(default)]
+    pub allergens: BTreeMap<Allergen, Presence>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -191,11 +191,35 @@ class TakeOrderTest {
         compose.screenshot("AlRevisar")
     }
 
-    private fun glutenAt(table: String) {
+    @Test
+    fun anOptionWarnsOnceChosen() {
+        allergyAt("13", "EGGS")
+        compose.tap("tab-Carta")
+        compose.await(article("Hamburguesa") and hasText("Traces d'ous. Segons l'opció: ous", substring = true))
+        compose.screenshot("AlCartaOpcio")
+        listOf("Ou ferrat", "Bacó").forEach { extra ->
+            compose.tap(article("Hamburguesa"))
+            compose.waitForTag("options")
+            compose.await(hasTestTag("allergens-option") and hasText("Ous"))
+            compose.tap("option-Al punt", scroll = true)
+            compose.tap("option-$extra", scroll = true)
+            compose.screenshot("AlOpcio")
+            compose.tap("sheet-add")
+        }
+        compose.tap("review")
+        val line = hasTestTag("draft-line")
+        compose.await(line and hasText("Ou ferrat", substring = true) and hasText("Conté ous"))
+        compose.await(line and hasText("Bacó", substring = true) and hasText("Traces d'ous"))
+        compose.screenshot("AlRevisarOpcio")
+    }
+
+    private fun glutenAt(table: String) = allergyAt(table, "GLUTEN")
+
+    private fun allergyAt(table: String, allergy: String) {
         compose.waitForTables()
         compose.openTable(table)
         compose.tap("allergies")
-        compose.tap("allergy-GLUTEN", scroll = true)
+        compose.tap("allergy-$allergy", scroll = true)
         compose.tap("allergy-save")
         compose.waitForTag("allergy-bar")
     }

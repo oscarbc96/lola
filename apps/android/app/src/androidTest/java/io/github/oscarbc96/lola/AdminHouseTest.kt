@@ -27,6 +27,7 @@ import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.LolaCore
+import io.github.oscarbc96.lola.core.Presence
 import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.core.TableKind
 import java.io.File
@@ -85,11 +86,21 @@ class AdminHouseTest {
         compose.tap("variation-add")
         compose.type("variation-name", "Salsa")
         compose.type("option-name-1", "A part")
+        compose.tap("option-allergens-1", scroll = true)
+        compose.tap("allergen-MUSTARD")
+        compose.tap("allergen-EGGS")
+        compose.tap("allergen-EGGS")
+        compose.screenshot("16-option-allergens")
+        compose.tap("allergen-done")
+        compose.await(hasTestTag("option-allergens-1") and hasText("Ous (Traces), Mostassa", substring = true))
         // Installing now would lose what is typed.
         compose.onAllNodesWithTag("update-notice").assertCountEquals(0)
         compose.screenshot("16-article-variations")
         compose.tap("article-save")
         compose.waitUntil(60_000) { bar.adminArticles().any { it.variations.firstOrNull()?.name == "Salsa" } }
+        val option = bar.adminArticles().first { it.name == ARTICLE }.variations.first().options.single()
+        val held = option.allergens.associate { it.allergen to it.presence }
+        assertEquals(mapOf(Allergen.EGGS to Presence.TRACES, Allergen.MUSTARD to Presence.CONTAINS), held)
 
         openTheArticle()
         compose.waitForTag("article-delete")
@@ -141,8 +152,8 @@ class AdminHouseTest {
         }
         compose.onNodeWithTag(row(MAIN_DISH)).performScrollTo()
         compose.screenshot("18-menu-dish")
-        // Eggs added by hand, gluten and milk from what it is made of.
-        compose.onNodeWithTag(row(MAIN_DISH)).assertTextEquals("Al·lèrgens: Gluten, Llet, Ous (Traces)")
+        // Eggs from an option, gluten and milk from what it is made of.
+        compose.onNodeWithTag(row(MAIN_DISH)).assertTextEquals("Al·lèrgens: Gluten, Llet, Ous")
         compose.onNodeWithTag(row("Llenties")).assertTextEquals("Al·lèrgens: No en té cap")
 
         // Only from what it is made of.

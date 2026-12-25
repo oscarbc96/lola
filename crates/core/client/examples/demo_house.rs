@@ -262,6 +262,7 @@ fn articles() -> Vec<Article> {
             .map(|(name, supplement)| VariationOption {
                 name: (*name).to_owned(),
                 supplement: Cents(*supplement),
+                allergens: BTreeMap::new(),
             })
             .collect(),
     };
@@ -303,6 +304,7 @@ fn articles() -> Vec<Article> {
         ),
         pick("Extres", false, &[("Bacó", 150), ("Ou ferrat", 150)]),
     ];
+    burger.variations[1].options[1].allergens = [(Allergen::Eggs, Presence::Contains)].into();
     burger.components = vec![
         part(1, "Pa", Some(Allergen::Gluten)),
         part(2, "Ceba", None),

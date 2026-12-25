@@ -39,7 +39,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.core.Allergen
-import io.github.oscarbc96.lola.core.Component
+import io.github.oscarbc96.lola.core.AllergenLevel
 import io.github.oscarbc96.lola.core.Presence
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 
@@ -150,8 +150,8 @@ internal fun Scrim(close: String, onClose: () -> Unit, content: @Composable () -
 internal class Grid(
     val name: String,
     val start: Map<Allergen, Presence>,
-    /** What the components of the article hold, which the grid does not change. */
-    val components: List<Component>,
+    /** What the components and options of the article hold, which the grid does not change. */
+    val held: List<List<AllergenLevel>>,
     val done: (Map<Allergen, Presence>) -> Unit,
 )
 

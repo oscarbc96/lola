@@ -59,6 +59,7 @@ import io.github.oscarbc96.lola.core.Availability
 import io.github.oscarbc96.lola.core.ConnectionView
 import io.github.oscarbc96.lola.core.Course
 import io.github.oscarbc96.lola.core.Station
+import io.github.oscarbc96.lola.core.mergedAllergens
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.ui.ConnectionBanner
 import java.io.Serializable
@@ -96,8 +97,11 @@ private fun destinationId(station: Station, course: Course?): String = when {
     else -> "role-kitchen"
 }
 
-/** Which grid of allergens is open: of the article, or of one of its components. */
+/** Which grid of allergens is open: of the article, of one of its components or of an option. */
 private const val OF_ARTICLE = ""
+
+/** An option has no id: its places stand for it. */
+private fun ofOption(variation: Int, option: Int) = "$variation:$option"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -266,12 +270,12 @@ internal fun ArticleEditor(
                         AllergenLines(repository, draft.added)
                         if (!draft.reviewed) {
                             Text(repository.text("article-allergens-unreviewed"), fontWeight = FontWeight.Bold)
-                        } else if (draft.added.isEmpty() && draft.components.all { it.allergens.isEmpty() }) {
+                        } else if (mergedAllergens(draft.added.levels(), draft.held).isEmpty()) {
                             Text(repository.text("article-allergens-none"))
                         }
                     }
                 }
-                Variations(repository, draft, onChange)
+                Variations(repository, draft, onChange, onGrid = { grid = it })
                 if (!editing.isNew) {
                     Pill(
                         repository.text("article-delete"),
@@ -296,24 +300,27 @@ internal fun ArticleEditor(
         }
         grid?.let { of ->
             val component = draft.components.find { it.id == of }
+            val places = draft.variations.indices.flatMap { v -> draft.variations[v].options.indices.map { v to it } }
+            val place = places.find { (v, o) -> ofOption(v, o) == of }
+            val option = place?.let { (v, o) -> draft.variations[v].options[o] }
             AllergenSheet(
                 repository,
-                component?.name ?: name,
-                component?.allergens ?: draft.added,
-                if (component == null) draft.components.map { it.toComponent() } else emptyList(),
+                component?.name ?: option?.name ?: name,
+                component?.allergens ?: option?.allergens ?: draft.added,
+                if (component == null && option == null) draft.held else emptyList(),
                 onClose = { grid = null },
                 onDone = { chosen ->
                     grid = null
                     onChange(
-                        if (component == null) {
-                            // Keeping the grid of the article is checking its allergens.
-                            draft.copy(added = chosen, reviewed = true)
-                        } else {
-                            draft.copy(
+                        when {
+                            component != null -> draft.copy(
                                 components = draft.components.map {
                                     if (it.id == of) it.copy(allergens = chosen) else it
                                 },
                             )
+                            place != null -> draft.withOptionAllergens(place.first, place.second, chosen)
+                            // Keeping the grid of the article is checking its allergens.
+                            else -> draft.copy(added = chosen, reviewed = true)
                         },
                     )
                 },
@@ -424,7 +431,13 @@ private fun Components(
 }
 
 @Composable
-private fun Variations(repository: LolaRepository, draft: ArticleDraft, onChange: (ArticleDraft) -> Unit) {
+private fun Variations(
+    repository: LolaRepository,
+    draft: ArticleDraft,
+    onChange: (ArticleDraft) -> Unit,
+    onGrid: (String) -> Unit,
+) {
+    val focus = LocalFocusManager.current
     Text(repository.text("article-variations"), fontSize = 20.sp, fontWeight = FontWeight.Bold)
     draft.variations.forEachIndexed { at, group ->
         fun put(changed: VariationDraft) =
@@ -468,10 +481,23 @@ private fun Variations(repository: LolaRepository, draft: ArticleDraft, onChange
                         Icon(Icons.Filled.Close, repository.text("article-option-remove", "number" to number))
                     }
                 }
+                // An option with no name is not kept.
+                if (option.name.isNotBlank()) {
+                    val label = repository.text("article-allergens")
+                    val words = allergenWords(repository, option.allergens)
+                    Pill(
+                        if (words.isEmpty()) label else "$label: $words",
+                        {
+                            focus.clearFocus()
+                            onGrid(ofOption(at, o))
+                        },
+                        Modifier.fillMaxWidth().testTag("option-allergens-$number"),
+                    )
+                }
             }
             Pill(
                 repository.text("article-option-add"),
-                { put(group.copy(options = group.options + OptionDraft())) },
+                { onChange(draft.withOption(at)) },
                 Modifier.fillMaxWidth(),
                 icon = Icons.Filled.Add,
             )
@@ -483,7 +509,7 @@ private fun Variations(repository: LolaRepository, draft: ArticleDraft, onChange
     }
     Pill(
         repository.text("article-variation-add"),
-        { onChange(draft.copy(variations = draft.variations + VariationDraft())) },
+        { onChange(draft.withVariation()) },
         Modifier.fillMaxWidth().testTag("variation-add"),
         icon = Icons.Filled.Add,
     )

@@ -121,6 +121,7 @@ table-empty = No orders.
 order-unsent = Order not sent. The kitchen does not see it yet. It will be sent when the wifi is back.
 back = Back
 undo = Undo
+app-loading = Loading…
 start-failed = Lola could not open. Close it and open it again.
 pair-address = Server address
 pair-code = Code
@@ -275,6 +276,11 @@ pending-offline = Charging needs the connection.
 pending-undo = Undo: { $table } charged
 bar-order = Order for the bar
 bar-send = Send
+sold-out-button =
+    { $count ->
+        [0] Sold out
+       *[other] Sold out ({ $count })
+    }
 sold-out-add = Mark an article as sold out
 sold-out-title = What has run out?
 sold-out-ask = { $name }: has it run out?

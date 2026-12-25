@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -89,19 +91,23 @@ private fun StartScreen(content: @Composable () -> Unit) {
 /** Shown while the core opens. */
 @Composable
 internal fun Loading() {
-    CircularProgressIndicator(Modifier.testTag("loading"))
+    val words = remember { startText("app-loading") }
+    CircularProgressIndicator(
+        Modifier.testTag("loading").semantics { words?.let { contentDescription = it } },
+    )
+}
+
+/** Words needed before the core is open; `null` without the native library. */
+private fun startText(id: String): String? = try {
+    catalogText(id, Locale.getDefault().toLanguageTag())
+} catch (_: LinkageError) {
+    null
 }
 
 /** The words need the native library: without it, a sign says it alone. */
 @Composable
 private fun StartFailed() {
-    val words = remember {
-        try {
-            catalogText("start-failed", Locale.getDefault().toLanguageTag())
-        } catch (_: LinkageError) {
-            null
-        }
-    }
+    val words = remember { startText("start-failed") }
     if (words == null) {
         Icon(Icons.Filled.Warning, contentDescription = null, Modifier.size(LolaMinTouchTarget))
     } else {

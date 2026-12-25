@@ -49,6 +49,7 @@ table-empty = Sense comandes.
 order-unsent = Comanda no enviada. Cuina encara no la veu. S'enviarà sola quan torni el wifi.
 back = Enrere
 undo = Desfer
+app-loading = Carregant…
 start-failed = Lola no s'ha pogut obrir. Tanca-la i torna-la a obrir.
 pair-address = Adreça del servidor
 pair-code = Codi
@@ -211,6 +212,11 @@ pending-offline = Sense connexió no es pot cobrar.
 pending-undo = Desfer: { $table } cobrada
 bar-order = Comanda per a la barra
 bar-send = Enviar
+sold-out-button =
+    { $count ->
+        [0] Esgotat
+       *[other] Esgotat ({ $count })
+    }
 sold-out-add = Marcar un article com a esgotat
 sold-out-title = Què s'ha acabat?
 sold-out-ask = { $name }: s'ha acabat?

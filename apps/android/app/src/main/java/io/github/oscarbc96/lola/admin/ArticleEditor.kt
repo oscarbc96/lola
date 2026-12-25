@@ -231,7 +231,7 @@ internal fun ArticleEditor(
                     { onChange(draft.copy(category = it)) },
                     Modifier.testTag("article-family"),
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     articles.orEmpty().map { it.category }.distinct().forEach {
                         Choice(
                             draft.category == it,

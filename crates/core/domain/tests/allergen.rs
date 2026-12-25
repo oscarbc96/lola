@@ -188,6 +188,27 @@ fn what_is_still_to_choose_may_hold_what_any_option_holds() {
 }
 
 #[test]
+fn an_option_in_two_choices_answers_only_one() {
+    let mut salad = salad_with_options();
+    let mut side = salad.variations[0].clone();
+    side.name = "Side".to_owned();
+    side.options[1].name = "Nutty".to_owned();
+    side.options[1].allergens = [(Allergen::Nuts, Presence::Contains)].into();
+    salad.variations.push(side);
+    let held = |choices: &[&str]| {
+        options_may_hold(&salad, Some(&chosen(choices)))
+            .into_keys()
+            .collect::<Vec<_>>()
+    };
+    // One "Plain": of the bread or of the side, the other is still open.
+    assert_eq!(held(&["Plain"]), [Allergen::Nuts, Allergen::Sesame]);
+    assert_eq!(held(&["Plain", "Plain"]), []);
+    // The other name says which one "Plain" was for.
+    assert_eq!(held(&["Plain", "Nutty"]), []);
+    assert_eq!(held(&["Seeded"]), [Allergen::Nuts]);
+}
+
+#[test]
 fn articles_from_before_the_allergens_of_an_option_still_load() {
     let mut now = salad_with_options();
     let mut stored = serde_json::to_value(&now).unwrap();
@@ -481,8 +502,11 @@ fn what_was_stored_before_the_marks_and_the_note_still_loads() {
     for new in ["allergy_marks", "allergy_note"] {
         stored.as_object_mut().unwrap().remove(new).unwrap();
     }
+    // Written only once somebody pays in equal parts.
+    assert!(stored.get("people").is_none());
     let sitting: domain::Sitting = serde_json::from_value(stored).expect("an old sitting loads");
     assert_eq!(sitting.allergy_note, "");
+    assert_eq!(sitting.people, None);
 
     // A whole list that waited on a phone adds and takes nothing away.
     let queued = format!(

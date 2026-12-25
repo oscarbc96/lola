@@ -181,3 +181,19 @@ fn a_missing_message_parses_every_locale() {
         "a missing message tries every locale"
     );
 }
+
+#[test]
+fn catalan_writes_de_before_the_sound_of_a_consonant() {
+    let l = loc(&["ca", "en"]);
+    let of = |name: &str| {
+        let mut args = i18n::FluentArgs::new();
+        args.set("name", name.to_owned());
+        l.format("i18n", "shift-on", Some(&args))
+    };
+    for name in ["Iu", "Iuri", "Uassim", "Marta"] {
+        assert_eq!(of(name), format!("Torn de {name}"));
+    }
+    for name in ["Iolanda", "Irene", "Unai", "Àlex", "Helena", "I", "U"] {
+        assert_eq!(of(name), format!("Torn d'{name}"));
+    }
+}

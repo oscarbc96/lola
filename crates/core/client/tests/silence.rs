@@ -168,6 +168,13 @@ fn a_silent_link_is_dropped_and_tried_again() {
 }
 
 #[test]
+fn the_real_limits_are_three_pings_and_ten_seconds() {
+    let limits = TimedTls::default();
+    assert_eq!(limits.silence, Duration::from_secs(15));
+    assert_eq!(limits.send, Duration::from_secs(10));
+}
+
+#[test]
 fn pings_alone_keep_the_link() {
     let house = House::new();
     let admin = house.admin();

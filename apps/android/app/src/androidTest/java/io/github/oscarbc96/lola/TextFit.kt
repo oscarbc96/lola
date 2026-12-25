@@ -25,6 +25,17 @@ internal fun ComposeTestRule.cut(node: SemanticsNode): String? {
     }
 }
 
+/** Why the lines of the text run into each other: they are closer than the letters are tall. */
+internal fun ComposeTestRule.crowded(node: SemanticsNode): String? {
+    val layouts = mutableListOf<TextLayoutResult>()
+    val read = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action ?: return null
+    runOnUiThread { read(layouts) }
+    val layout = layouts.firstOrNull()?.takeIf { it.lineCount > 1 } ?: return null
+    val letters = with(layout.layoutInput.density) { layout.layoutInput.style.fontSize.toPx() }
+    val overlaps = layout.getLineBaseline(1) - layout.getLineBaseline(0) + 1 < letters
+    return if (overlaps) "'${layout.layoutInput.text.text}' overlaps itself" else null
+}
+
 /**
  * The layout that semantics gives is as wide as the text could be, so its
  * `hasVisualOverflow` is true for text that is whole: this measures the lines.

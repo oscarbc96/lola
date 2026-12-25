@@ -176,11 +176,11 @@ class NarrowStationTest(private val scale: Float) {
         uncut(screen)
     }
 
-    /** No text of the screen is cut or has a word broken in the middle. */
+    /** No text of the screen is cut, overlaps itself or has a word broken in the middle. */
     private fun uncut(screen: String) {
         compose.waitForIdle()
         val any = SemanticsMatcher("any") { true }
-        val wrong = compose.onAllNodes(any, useUnmergedTree = true).fetchSemanticsNodes().mapNotNull(compose::cut)
+        val wrong = compose.onAllNodes(any, useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { compose.cut(it) ?: compose.crowded(it) }
         assertTrue(wrong.joinToString("\n", prefix = "$screen:\n"), wrong.isEmpty())
     }
 

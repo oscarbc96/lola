@@ -2,6 +2,7 @@ package io.github.oscarbc96.lola.waiter.order
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +34,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -45,8 +46,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -59,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import io.github.oscarbc96.lola.LolaRepository
@@ -72,10 +76,20 @@ import io.github.oscarbc96.lola.theme.categoryTint
 import io.github.oscarbc96.lola.ui.ArticleTile
 import io.github.oscarbc96.lola.ui.ConnectionBanner
 import io.github.oscarbc96.lola.ui.collectOnMain
+import io.github.oscarbc96.lola.ui.columns
 import io.github.oscarbc96.lola.waiter.AllergyBar
 import io.github.oscarbc96.lola.waiter.Header
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
+
+/** The height of a line in the tabs. */
+private val TAB_LINE = 19.sp
+
+/** The height of the mark over the tab that is open. */
+private val TAB_MARK = 4.dp
+
+/** The sizes of the name of a tab, in sp, from what it should be to the least that reads. */
+private val TAB_SIZES = (32 downTo 22).map { it / 2f }
 
 private const val MENU_TAB = "\u0000menu"
 
@@ -338,7 +352,10 @@ private fun Tabs(
     onTab: (String) -> Unit,
 ) {
     val colors = LolaThemeTokens.colors
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+    // Room for a name of two lines. One line first and then twice: the system makes
+    // big text grow less, so 38 sp are less than two lines of 19 sp.
+    val lines = with(LocalDensity.current) { TAB_LINE.toDp() * 2 }
+    Row(Modifier.fillMaxWidth().height(maxOf(56.dp, lines + 8.dp + TAB_MARK))) {
         tabs.forEach { name ->
             val menu = name == MENU_TAB
             val on = name == current
@@ -346,7 +363,6 @@ private fun Tabs(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .heightIn(min = 56.dp)
                     .selectable(selected = on, role = Role.Tab) { onTab(name) }
                     .testTag(
                         when (name) {
@@ -360,28 +376,44 @@ private fun Tabs(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(4.dp)
+                        .height(TAB_MARK)
                         .background(if (on) colors.primary else Color.Transparent),
                 )
-                Box(Modifier.weight(1f).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
-                    val label = when (name) {
-                        MENU_TAB -> repository.text("menu-tab")
-                        USUAL_TAB -> repository.text("order-usual")
-                        else -> name
-                    }
-                    Text(
-                        label,
-                        // One word never breaks in two: with six tabs it gets smaller.
-                        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 16.sp),
-                        lineHeight = 19.sp,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                        maxLines = if (' ' in label) 2 else 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                val label = when (name) {
+                    MENU_TAB -> repository.text("menu-tab")
+                    USUAL_TAB -> repository.text("order-usual")
+                    else -> name
                 }
+                TabName(label, on, Modifier.weight(1f).padding(horizontal = 2.dp))
             }
         }
+    }
+}
+
+/**
+ * The name of a tab in the largest size that reads whole: with six tabs or large
+ * text it gets smaller. It looks at the width alone, the row has the height.
+ */
+@Composable
+private fun TabName(label: String, on: Boolean, modifier: Modifier) {
+    val style = LocalTextStyle.current.merge(
+        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+        lineHeight = TAB_LINE,
+        textAlign = TextAlign.Center,
+    )
+    val measurer = rememberTextMeasurer()
+    val most = if (' ' in label) 2 else 1
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val room = Constraints(maxWidth = constraints.maxWidth)
+        val size = remember(label, style, room, measurer) {
+            TAB_SIZES.firstOrNull { tried ->
+                val sized = style.copy(fontSize = tried.sp)
+                // One word never breaks in two.
+                label.split(' ').all { measurer.measure(it, sized).size.width <= room.maxWidth } &&
+                    measurer.measure(label, sized, constraints = room).lineCount <= most
+            } ?: TAB_SIZES.last()
+        }
+        Text(label, style = style.copy(fontSize = size.sp), maxLines = most, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -402,7 +434,8 @@ private fun Grid(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        cells.chunked(2).forEach { row ->
+        val across = columns(2)
+        cells.chunked(across).forEach { row ->
             Row(
                 Modifier.height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -437,7 +470,7 @@ private fun Grid(
                         onRemove = { repository.tap(Action.DraftRemove(table, own.last().unit)) },
                     )
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                if (row.size < across) Spacer(Modifier.weight(1f))
             }
         }
         Spacer(Modifier.padding(4.dp))

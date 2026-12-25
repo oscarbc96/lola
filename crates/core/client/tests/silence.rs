@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use client::{Action, views};
+use client::{ActResult, Action, RequestError, views};
 use client::{Connection, LinkState, TimedTls, Transport};
 use domain::Role;
 use protocol::{ClientMessage, PROTOCOL_VERSION, PairingCode, Secret, ServerMessage};
@@ -168,6 +168,13 @@ fn a_silent_link_is_dropped_and_tried_again() {
 }
 
 #[test]
+fn the_real_limits_are_three_pings_and_ten_seconds() {
+    let limits = TimedTls::default();
+    assert_eq!(limits.silence, Duration::from_secs(15));
+    assert_eq!(limits.send, Duration::from_secs(10));
+}
+
+#[test]
 fn pings_alone_keep_the_link() {
     let house = House::new();
     let admin = house.admin();
@@ -203,6 +210,33 @@ fn a_command_before_the_silence_is_applied_once() {
     assert_eq!(units_at_admin(&admin), 1);
     eventually("the same state", || waiter.state() == admin.state());
     assert_eq!(waiter.look(|look| units_at(look, T1)).len(), 1);
+}
+
+/// The answer to a PIN never arrives: the screen that waits for it hears so,
+/// and the PIN can be given again.
+#[test]
+fn a_shift_asked_before_the_silence_ends_with_an_error() {
+    let house = House::new();
+    let admin = house.admin();
+    let (waiter, proxy) = waiter_behind(&admin);
+    let shift = || Action::StartShift {
+        staff: ANNA,
+        pin: Secret::new(PIN),
+    };
+    let answers = || waiter.look(|look| look.session.answers);
+
+    proxy.ways.down.silence();
+    let before = answers();
+    assert_eq!(waiter.act(shift()), ActResult::Requested);
+    eventually("the request ends", || answers() > before);
+    assert_eq!(answers(), before + 1);
+    assert_eq!(
+        waiter.look(|look| look.session.last_error),
+        Some(RequestError::Offline)
+    );
+
+    proxy.speak();
+    waiter.request(shift());
 }
 
 fn units_at_admin(admin: &Phone) -> usize {

@@ -10,6 +10,7 @@ apks=apps/android/app/build/outputs/apk
 shots=${LOLA_SCREENSHOTS:-target/screenshots}
 work=$(mktemp -d)
 server=
+failed=
 
 stop_server() {
   if [ -n "$server" ]; then
@@ -25,14 +26,30 @@ collect() {
     tar -C "$shots" -x 2>/dev/null || true
 }
 
+# A composition applied off the main thread is only logged: the tests can pass
+# and the app crash later, far from the cause.
+composition_errors() {
+  if grep -m5 -A20 'Error was captured in composition' "$shots/logcat.txt" >&2; then
+    echo "logcat holds a composition error" >&2
+    return 1
+  fi
+}
+
 # Whatever happens, keep the screenshots and the logs.
 finish() {
+  status=$?
   stop_server
   mkdir -p "$shots"
   collect
   adb logcat -d >"$shots/logcat.txt" 2>/dev/null || true
   cp "$work/server.log" "$shots/server.log" 2>/dev/null || true
   rm -rf "$work"
+  composition_errors || status=1
+  if [ -n "$failed" ]; then
+    echo "failed:$failed" >&2
+    status=1
+  fi
+  exit "$status"
 }
 trap finish EXIT
 
@@ -54,11 +71,24 @@ start_server() {
 }
 start_server "$work/code"
 
+# The whole run fits: the check at the end reads all of it.
+adb logcat -G 16M
+adb logcat -c
 adb install -r "$apks/debug/app-debug.apk"
 adb install -r "$apks/androidTest/debug/app-debug-androidTest.apk"
 # Wifi only, as the server of a venue is: an app started while the wifi is still
 # joining would connect over mobile data, and lose that link when Android drops
-# the mobile network half a minute later.
+# the mobile network half a minute later. Before the SIM is ready nobody keeps
+# the setting.
+waited=0
+until adb shell getprop gsm.sim.state | grep -q LOADED; do
+  [ "$waited" -lt 60 ] || {
+    echo "the SIM was not ready in 60 s" >&2
+    exit 1
+  }
+  sleep 1
+  waited=$((waited + 1))
+done
 adb shell svc data disable
 # No soft keyboard over what the tests tap: they set the text of the fields, and
 # the one that is about the keyboard turns it on for itself. Needs an emulator
@@ -71,18 +101,23 @@ adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
 # The language of the venue.
 adb shell cmd locale set-app-locales "$package" --user 0 --locales ca-ES
 
+# `instrument -e class <classes> [...]`: goes on after a failure, so that one run
+# says all that is wrong, and the end of the script fails for it.
 # `am instrument` exits with 0 even when a test fails: read what it says.
 instrument() {
   adb shell am instrument -w "$@" "$package.test/androidx.test.runner.AndroidJUnitRunner" |
     tee "$work/result"
-  grep -q '^OK (' "$work/result"
+  grep -q '^OK (' "$work/result" || failed="$failed $3"
 }
 
 encoded() { base64 <"$1" | tr -d '\n'; }
 
 instrument -e class "$package.ServerQrTest" \
   -e lolaQr "$(encoded "$work/code.qr")" -e lolaTerminal "$(encoded "$work/code.terminal")"
+instrument -e class "$package.network.AnnouncedServersTest"
 instrument -e class "$package.PairAndSeeTablesTest" -e lolaCode "$(cat "$work/code")"
+instrument -e class "$package.AdminPinTest"
+instrument -e class "$package.e2e.ServiceTest"
 instrument -e class "$package.TakeOrderTest"
 instrument -e class "$package.AdminCartaTest"
 instrument -e class "$package.AdminHouseTest"
@@ -90,6 +125,7 @@ instrument -e class "$package.ReadyInBackgroundTest"
 instrument -e class "$package.UpdateNoticeTest"
 instrument -e class "$package.SectionsTest"
 instrument -e class "$package.bill.BillTest"
+instrument -e class "$package.e2e.LargeTextTest"
 stop_server
 adb shell am force-stop "$package"
 instrument -e class "$package.bill.BillWithoutServerTest"
@@ -114,11 +150,13 @@ adb shell wm user-rotation lock 1
 # The rotation is not immediate: the station tests must not start before it.
 waited=0
 until adb shell dumpsys window displays | grep -m1 -o 'cur=[0-9]*x[0-9]*' | grep -q '^cur=2560x1600'; do
-  [ "$waited" -lt 60 ] || {
-    echo "the display did not turn to landscape in 60 s:" >&2
+  [ "$waited" -lt 120 ] || {
+    echo "the display did not turn to landscape in 120 s:" >&2
     adb shell dumpsys window displays | grep -m3 'cur=' >&2
     exit 1
   }
+  # A window that comes up meanwhile can undo the turn: asked again.
+  [ $((waited % 10)) -ne 9 ] || adb shell wm user-rotation lock 1
   sleep 1
   waited=$((waited + 1))
 done

@@ -1,0 +1,11 @@
+#!/bin/sh
+#MISE description="Download what the Gradle build itself needs, trying again when the network fails"
+set -eu
+cd "$(git rev-parse --show-toplevel)/apps/android"
+# Only the download is tried again: the build and the tests run once.
+tries=1
+until "${LOLA_GRADLE:-gradle}" --no-daemon --quiet help; do
+  [ "$tries" -lt 5 ] || exit 1
+  sleep $((tries * 15))
+  tries=$((tries + 1))
+done

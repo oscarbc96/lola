@@ -44,6 +44,8 @@ pub struct Backups {
     status: PathBuf,
     /// The status of this process: on a full disk the file cannot be written.
     latest: Mutex<Option<BackupStatus>>,
+    /// One copy at a time: two at once would write the same file.
+    running: Mutex<()>,
 }
 
 impl Backups {
@@ -55,11 +57,13 @@ impl Backups {
             usb,
             status: parent.join("backup-status.json"),
             latest: Mutex::new(None),
+            running: Mutex::new(()),
         }
     }
 
     /// Makes a backup and notes how it went.
     pub fn run(&self, now: Timestamp) -> Result<(), Error> {
+        let _running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
         let done = self.copy(now);
         let mut latest = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
         let mut status = latest.unwrap_or_else(|| self.saved());

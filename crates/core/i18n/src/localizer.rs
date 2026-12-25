@@ -28,13 +28,22 @@ struct Entry {
 }
 
 /// `ELIDES($name)`: "yes" when the name starts with a vowel or an h, so that
-/// Catalan writes "d'" before it instead of "de".
+/// Catalan writes "d'" before it instead of "de". An i or a u that sounds as a
+/// consonant takes "de": "Iu", "Uassim".
 fn elides<'a>(args: &[FluentValue<'a>], _: &FluentArgs) -> FluentValue<'a> {
-    let first = match args.first() {
-        Some(FluentValue::String(name)) => name.chars().flat_map(char::to_lowercase).next(),
-        _ => None,
+    let mut letters = match args.first() {
+        Some(FluentValue::String(name)) => name.chars(),
+        _ => "".chars(),
+    }
+    .flat_map(char::to_lowercase);
+    let first = letters.next();
+    let consonant = match (first, letters.next()) {
+        // Not the i of "Iolanda", which is a syllable of its own.
+        (Some('i'), Some(next)) => next == 'u',
+        (Some('u'), Some(next)) => "aàeèéiíoòó".contains(next),
+        _ => false,
     };
-    if first.is_some_and(|c| "aàeèéiíïoòóuúüh".contains(c)) {
+    if !consonant && first.is_some_and(|c| "aàeèéiíïoòóuúüh".contains(c)) {
         "yes".into()
     } else {
         "no".into()

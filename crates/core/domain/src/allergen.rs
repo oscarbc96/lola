@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::{Allergen, Article, ComponentId, Presence, VariationOption};
+use crate::{Allergen, Article, ComponentId, Presence, Variation};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AllergenInfo {
@@ -50,16 +50,36 @@ pub fn options_may_hold(
     article: &Article,
     choices: Option<&[String]>,
 ) -> BTreeMap<Allergen, Presence> {
-    let open = article.variations.iter().filter(|variation| {
-        choices.is_none_or(|choices| {
-            let made = |option: &VariationOption| choices.contains(&option.name);
-            variation.required && !variation.options.iter().any(made)
-        })
-    });
+    let mut open: Vec<&Variation> = article.variations.iter().collect();
+    if let Some(choices) = choices {
+        leave_open(&mut open, choices);
+    }
     let held = open
+        .into_iter()
         .flat_map(|variation| &variation.options)
         .map(|option| &option.allergens);
     merged(&BTreeMap::new(), held)
+}
+
+/// Leaves the required variations that may still be without a choice. A choice
+/// says the name of an option, not of which variation: when more variations have
+/// that name than times it was chosen, all of them count as open.
+fn leave_open(open: &mut Vec<&Variation>, choices: &[String]) {
+    fn has(variation: &Variation, name: &str) -> bool {
+        variation.options.iter().any(|option| option.name == name)
+    }
+    let mut left: Vec<&str> = choices.iter().map(String::as_str).collect();
+    // One answered variation can tell which one the next name was for.
+    loop {
+        let sure = left.iter().copied().find(|&name| {
+            let times = left.iter().filter(|&&other| other == name).count();
+            open.iter().filter(|variation| has(variation, name)).count() <= times
+        });
+        let Some(name) = sure else { break };
+        open.retain(|variation| !has(variation, name));
+        left.retain(|&other| other != name);
+    }
+    open.retain(|variation| variation.required);
 }
 
 /// What is added by hand joined with what the parts hold, the most of each.

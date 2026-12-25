@@ -2,8 +2,12 @@ package io.github.oscarbc96.lola.station
 
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,6 +22,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.oscarbc96.lola.MainActivity
 import io.github.oscarbc96.lola.core.Action
@@ -75,6 +80,14 @@ class StationTest {
         return (view.now + view.sections.flatMap { it.units }).firstOrNull { it.name == article }?.state
     }
 
+    /** The color a text is painted with. */
+    private fun colorOf(node: SemanticsNode): Color? {
+        val read = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action ?: return null
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.runOnUiThread { read(layouts) }
+        return layouts.firstOrNull()?.layoutInput?.style?.color
+    }
+
     @Test
     fun threeTapsCookFinishAndUndo() {
         open(Role.KITCHEN)
@@ -118,8 +131,12 @@ class StationTest {
         Devices.waiter.order(id(8), CROQUETTES, STEAK)
         wait(ticket("8"))
         wait(hasTestTag("waiting") and hasAnyAncestor(ticket("8")))
-        compose.onNode(hasTestTag("waiting") and hasAnyAncestor(ticket("8")))
-            .assertExists()
+        val waiting = compose.onAllNodes(hasAnyAncestor(hasTestTag("waiting")) and hasAnyAncestor(ticket("8")))
+            .fetchSemanticsNodes().mapNotNull(::colorOf)
+        assertTrue("$waiting", waiting.isNotEmpty() && waiting.all { it == Color(0xFFA3B3AB) })
+        val now = compose.onAllNodes(hasText("Croquetes") and hasAnyAncestor(ticket("8")), useUnmergedTree = true)
+            .fetchSemanticsNodes().mapNotNull(::colorOf)
+        assertTrue("$now", now.isNotEmpty() && now.none { it == Color(0xFFA3B3AB) })
         wait(hasText("No preparis", substring = true) and hasAnyAncestor(ticket("8")))
 
         // A table with nothing out yet is listed apart.

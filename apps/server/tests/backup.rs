@@ -304,6 +304,47 @@ fn a_failed_backup_is_told_to_the_admin() {
     assert_eq!(failed_at, Some(house.now()));
 }
 
+/// A USB stick that does not take the copy until it is told to.
+#[cfg(unix)]
+#[test]
+fn a_slow_backup_does_not_stop_the_connection() {
+    let usb = tempfile::tempdir().unwrap();
+    let mut house = House::new();
+    house.usb = Some(usb.path().to_owned());
+    house.restart();
+    let mut admin = house.admin();
+    let worked = ServerMessage::BackupStatus {
+        last_ok: Some(house.now()),
+        failed_at: None,
+    };
+    assert_eq!(admin.ask(&ClientMessage::BackupNow), worked);
+    // The clock stands still: the next copy goes through the same file.
+    let name = files(usb.path()).pop().unwrap();
+    let pipe = usb.path().join(format!("{name}.tmp"));
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    // It also ends if the test fails: the server waits for it to stop.
+    let (free, freed) = std::sync::mpsc::channel::<()>();
+    let stick = std::thread::spawn(move || {
+        let _ = freed.recv();
+        std::io::copy(&mut fs::File::open(pipe).unwrap(), &mut std::io::sink()).unwrap()
+    });
+
+    admin.client.send(&ClientMessage::BackupNow);
+    admin.ok(staff(1));
+    // What is asked meanwhile is answered later, in the order it was asked.
+    admin.client.send(&ClientMessage::ListDevices);
+    admin.ok(staff(2));
+    free.send(()).unwrap();
+    assert_eq!(admin.client.answer(), Some(worked));
+    let next = admin.client.answer();
+    assert!(
+        matches!(next, Some(ServerMessage::Devices { .. })),
+        "{next:?}"
+    );
+    assert!(stick.join().unwrap() > 0);
+}
+
 #[test]
 fn only_the_admin_sees_the_backups() {
     let house = House::new();

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -52,6 +53,7 @@ import io.github.oscarbc96.lola.core.TileStatus
 import io.github.oscarbc96.lola.core.UnitState
 import io.github.oscarbc96.lola.core.UnitView
 import io.github.oscarbc96.lola.refusalText
+import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
 import io.github.oscarbc96.lola.ui.AllergenIcon
 import io.github.oscarbc96.lola.ui.ConnectionBanner
 import io.github.oscarbc96.lola.ui.collectOnMain
@@ -112,7 +114,7 @@ internal fun TableScreen(
     }
 
     // The section is made and the line goes into it in one go.
-    fun toNewSection(line: Line, course: Course) {
+    fun toNewSection(line: Line, course: Course, march: Boolean = false) {
         picked = null
         asking = null
         val shown = view ?: return
@@ -124,6 +126,7 @@ internal fun TableScreen(
             repository.refresh()
             val added = repository.core().table(table)?.sections?.firstOrNull { it.id !in before } ?: return@launch
             line.forEach { act(Action.MoveUnit(sitting, it.unit, added.id)) }
+            if (march) act(Action.March(sitting, added.id))
         }
     }
 
@@ -220,7 +223,9 @@ internal fun TableScreen(
             UnitSheet(repository, shown, line, onClose = { picked = null }, ask = {
                 picked = null
                 asking = it
-            }, run = ::run, toNew = ::toNewSection)
+            }, run = ::run, toNew = { units, course -> toNewSection(units, course) }, alone = {
+                toNewSection(it, Course.EXTRA, march = true)
+            })
         }
         asking?.let {
             Confirm(repository, it.title, it.text, it.yes, onBack = { asking = null }) {
@@ -372,6 +377,7 @@ private fun RowScope.UnitRow(repository: LolaRepository, line: Line, onPick: () 
             .weight(1f)
             .testTag("unit-row")
             .clickable(enabled = changes, onClick = onPick)
+            .heightIn(min = LolaMinTouchTarget)
             .semantics(mergeDescendants = true) {}
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -407,6 +413,7 @@ private fun RowScope.UnitRow(repository: LolaRepository, line: Line, onPick: () 
             repository.text("line-serve"),
             Modifier
                 .clickable { ready.forEach { run(Action.MarkServed(it.sitting, it.unit)) } }
+                .heightIn(min = LolaMinTouchTarget)
                 .padding(12.dp),
         )
     }
@@ -440,6 +447,8 @@ private fun UnitSheet(
     ask: (Asking) -> Unit,
     run: (Array<out Action>) -> Unit,
     toNew: (Line, Course) -> Unit,
+    /** Sends the line out in a section of its own. */
+    alone: (Line) -> Unit,
 ) {
     val sitting = view.sitting ?: return
     val unit = line.first()
@@ -534,6 +543,11 @@ private fun UnitSheet(
     val now = unit.sendNow?.let { section ->
         Target("send-now", repository.text("send-now")) {
             run(line.map { Action.MoveUnit(sitting, it.unit, section) }.toTypedArray())
+        }
+    } ?: here?.takeIf { !bar && unit.canMove && unit.state == UnitState.WAITING }?.let { section ->
+        // Nothing has gone out to join: its section does, or it goes alone.
+        Target("send-now", repository.text("send-now")) {
+            if (section.units.size == line.size) run(arrayOf(Action.March(sitting, section.id))) else alone(line)
         }
     }
     MoveSheet(repository, title, info, targets, cancels, now, onClose)

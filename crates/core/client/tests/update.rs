@@ -98,6 +98,26 @@ fn a_download_cut_halfway_leaves_nothing_to_install() {
     assert_eq!(apps(phone.dir()), Vec::<String>::new());
 }
 
+/// The phone turns while it downloads, and the button is tapped again.
+#[test]
+fn two_downloads_at_once_both_end_whole() {
+    let (house, _apks) = house("0.0.2");
+    let phone = linked(&house);
+    std::thread::scope(|scope| {
+        let downloads: Vec<_> = (0..8)
+            .map(|_| scope.spawn(|| phone.client.download_update()))
+            .collect();
+        for download in downloads {
+            assert!(matches!(download.join().unwrap(), Ok(file) if file.ends_with("lola.apk")));
+        }
+    });
+    assert_eq!(apps(phone.dir()), ["lola.apk"]);
+    assert_eq!(
+        fs::read(phone.client.download_update().unwrap()).unwrap(),
+        apk()
+    );
+}
+
 #[test]
 fn a_server_with_another_certificate_is_refused() {
     let (mut house, _apks) = house("0.0.2");

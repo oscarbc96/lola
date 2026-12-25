@@ -8,19 +8,30 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.oscarbc96.lola.core.catalogText
 import io.github.oscarbc96.lola.pairing.PairViewModel
+import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
 import io.github.oscarbc96.lola.theme.LolaTheme
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -36,8 +47,8 @@ class MainActivity : ComponentActivity() {
                 val result = loaded
                 val opened = result?.getOrNull()
                 when {
-                    result == null -> StartScreen(CoreStatus.Loading)
-                    opened == null -> StartScreen(CoreStatus.Failed)
+                    result == null -> StartScreen { CircularProgressIndicator() }
+                    opened == null -> StartScreen { StartFailed() }
                     else -> LolaNav(opened.repository, opened.network.gate, pairing(opened))
                 }
             }
@@ -68,10 +79,25 @@ internal fun ComponentActivity.drawToTheEdges(bars: SystemBarStyle? = null) {
 }
 
 @Composable
-private fun StartScreen(status: CoreStatus) {
+private fun StartScreen(content: @Composable () -> Unit) {
     Scaffold { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-            Text(status.label())
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { content() }
+    }
+}
+
+/** The words need the native library: without it, a sign says it alone. */
+@Composable
+private fun StartFailed() {
+    val words = remember {
+        try {
+            catalogText("start-failed", Locale.getDefault().toLanguageTag())
+        } catch (_: LinkageError) {
+            null
         }
+    }
+    if (words == null) {
+        Icon(Icons.Filled.Warning, contentDescription = null, Modifier.size(LolaMinTouchTarget))
+    } else {
+        Text(words, Modifier.padding(24.dp), textAlign = TextAlign.Center)
     }
 }

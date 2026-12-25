@@ -49,8 +49,6 @@ private const val USUAL = "Canya"
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class AdminHouseTest {
-    // The v2 rule queues effects on the test dispatcher: with the old one a view
-    // that arrives on a worker thread recomposes there, and Android refuses.
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
@@ -169,6 +167,18 @@ class AdminHouseTest {
         compose.tap("menu-copy")
         compose.screenshot("18-menu-copy-confirm")
         compose.tap("dialog-cancel")
+        // Under the prices, as they are not copied.
+        val prices = compose.onNodeWithTag("menu-full").fetchSemanticsNode()
+        val copy = compose.onNodeWithTag("menu-copy").fetchSemanticsNode()
+        assertTrue(copy.positionInRoot.y >= prices.positionInRoot.y + prices.size.height)
+        // The last menu did not have the dish that was just added.
+        compose.tap("menu-copy")
+        compose.tap("dialog-confirm")
+        compose.awaitGone(hasTestTag("menu-supplement-$MAIN_DISH"))
+        compose.awaitCount(hasTestTag("menu-supplement-Macarrons"), 1)
+        compose.tap("menu-add-MAIN")
+        compose.tap("menu-pick-$MAIN_DISH")
+        compose.type("menu-supplement-$MAIN_DISH", "3")
         dishAllergens(bar)
         compose.tap("admin-nav-TABLES")
         compose.waitForTag("dialog-confirm")
@@ -269,6 +279,7 @@ class AdminHouseTest {
         compose.tap("dialog-cancel")
         compose.tap("wifi-save")
         compose.waitForTag("admin-wifi")
+        nameOnlyWifi()
 
         compose.tap("link-device")
         compose.waitForTag("link-code")
@@ -290,6 +301,22 @@ class AdminHouseTest {
         compose.tap("dialog-confirm")
         compose.waitUntil(60_000) {
             compose.onAllNodes(hasTestTag("unlink-Demo extra")).fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    /** The name changes alone, with the password that was saved; then it is back for what follows. */
+    private fun nameOnlyWifi() {
+        for (name in listOf("Demo 2", "Demo")) {
+            compose.tap("admin-wifi")
+            compose.type("wifi-name", name)
+            compose.tap("wifi-save")
+            compose.awaitGone(hasTestTag("wifi-save"))
+            compose.tap("admin-wifi")
+            compose.await(hasTestTag("wifi-name") and hasText(name))
+            compose.tap("wifi-password")
+            compose.await(hasText("Desada, escriu per canviar-la"))
+            compose.tap("back")
+            compose.waitForTag("admin-wifi")
         }
     }
 

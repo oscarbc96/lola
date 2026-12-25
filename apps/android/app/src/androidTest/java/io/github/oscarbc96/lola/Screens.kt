@@ -16,17 +16,23 @@ internal const val TABLES = 36
 /** Long enough for a slow emulator: a passing test never waits this. */
 internal const val PATIENCE = 120_000L
 
-/** What never came leaves a picture of what was there instead. */
+/** What never comes leaves a picture of what was there instead. */
 @OptIn(ExperimentalTestApi::class)
-internal fun ComposeTestRule.waitForTag(tag: String) = try {
+internal fun ComposeTestRule.waitForTag(tag: String) = orPicture(tag) {
     waitUntilAtLeastOneExists(hasTestTag(tag), PATIENCE)
-} catch (e: ComposeTimeoutException) {
-    screenshot("failed-$tag")
-    throw e
 }
 
 @OptIn(ExperimentalTestApi::class)
-internal fun ComposeTestRule.waitForTables() = waitUntilNodeCount(hasTestTag("table-tile"), TABLES, PATIENCE)
+internal fun ComposeTestRule.waitForTables() = orPicture("tables") {
+    waitUntilNodeCount(hasTestTag("table-tile"), TABLES, PATIENCE)
+}
+
+private fun ComposeTestRule.orPicture(name: String, wait: () -> Unit) = try {
+    wait()
+} catch (e: ComposeTimeoutException) {
+    screenshot("failed-$name")
+    throw e
+}
 
 /**
  * Saves the app's window; CI collects `files/screenshots`. `captureToImage`

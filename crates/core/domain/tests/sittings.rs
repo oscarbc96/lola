@@ -1,7 +1,7 @@
 //! Which people an order belongs to: spec sections 6 and 17.
 
 use domain::{
-    Allergen, Audience, Command, Event, NoticeKind, Rejection, Release, SittingId, TableId,
+    Allergen, Audience, Command, Event, NoticeKind, Rejection, Release, SittingId, State, TableId,
     Timestamp, UnitState::*,
 };
 
@@ -26,6 +26,18 @@ fn the_first_order_opens_the_table() {
     house.ok(soup(T1, S1, 1));
     assert_eq!(house.state.occupied[&T1], S1);
     assert_eq!(house.sitting().table, T1);
+}
+
+/// What was saved before the bill kept among how many it is split.
+#[test]
+fn a_table_saved_without_its_people_still_opens() {
+    let mut house = House::new();
+    house.ok(soup(T1, S1, 1));
+    let saved = serde_json::to_string(&house.state).unwrap();
+    assert!(!saved.contains("people"), "{saved}");
+    let opened: State = serde_json::from_str(&saved).unwrap();
+    assert_eq!(opened.sittings[&S1].people, None);
+    assert_eq!(opened, house.state);
 }
 
 #[test]

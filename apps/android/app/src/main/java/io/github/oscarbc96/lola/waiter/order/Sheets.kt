@@ -59,6 +59,7 @@ import io.github.oscarbc96.lola.theme.LolaPartIn
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.ui.AllergenIcon
 import io.github.oscarbc96.lola.ui.allergensInOrder
+import io.github.oscarbc96.lola.ui.columns
 import io.github.oscarbc96.lola.waiter.AllergenList
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Sheet
@@ -420,7 +421,8 @@ internal fun AllergySheet(
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
             )
-            allergensInOrder.chunked(ACROSS).forEach { row ->
+            val across = columns(ACROSS)
+            allergensInOrder.chunked(across).forEach { row ->
                 Row(
                     Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -434,7 +436,7 @@ internal fun AllergySheet(
                             Modifier.weight(1f).fillMaxHeight().testTag("allergy-${it.name}"),
                         )
                     }
-                    repeat(ACROSS - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             Text(repository.text("allergies-note"), fontWeight = FontWeight.SemiBold)

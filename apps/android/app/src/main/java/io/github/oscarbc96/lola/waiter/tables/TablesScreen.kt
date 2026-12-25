@@ -34,6 +34,7 @@ import io.github.oscarbc96.lola.core.TileStatus
 import io.github.oscarbc96.lola.ui.ConnectionBanner
 import io.github.oscarbc96.lola.ui.TableTile
 import io.github.oscarbc96.lola.ui.collectOnMain
+import io.github.oscarbc96.lola.ui.columns
 
 private const val COLUMNS = 5
 
@@ -117,10 +118,12 @@ private fun Zone(
         Text(repository.text(name), Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(repository.text("zone-free", "count" to free.toString()))
     }
-    tables.chunked(COLUMNS).forEach { row ->
+    // Large text needs wider tables: the state must not break in the middle of a word.
+    val across = columns(COLUMNS)
+    tables.chunked(across).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { TableTile(it, onClick = { onOpen(it) }, Modifier.weight(1f)) }
-            repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+            repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

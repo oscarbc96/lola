@@ -7,7 +7,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.oscarbc96.lola.core.ActResult
@@ -21,6 +21,7 @@ import io.github.oscarbc96.lola.core.UnitState
 import io.github.oscarbc96.lola.station.eventually
 import io.github.oscarbc96.lola.station.network
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
@@ -136,6 +137,33 @@ class SectionsTest {
         open(23)
         compose.await(section("starters", "Següent"))
         compose.waitForTag("march")
+    }
+
+    @Test
+    fun aDishGoesOutNowThoughNothingHasGone() {
+        compose.waitForTables()
+        send(12, SALAD, STEW, HAKE, release = Release.HOLD)
+        open(12)
+        compose.tap(hasTestTag("unit-row") and hasText("Lluç", substring = true), scroll = true)
+        compose.waitForTag("move-sheet")
+        compose.tap("send-now", scroll = true)
+        // Waits on the clock of the screen: what the tap started runs on it.
+        compose.waitForTag("undo-march")
+        val units = DemoHouse.repository.core().table(DemoHouse.id(12))!!.sections.flatMap { it.units }
+        // The rest still waits for its march.
+        assertEquals(listOf("Lluç al forn"), units.filter { it.state != UnitState.WAITING }.map { it.name })
+        assertEquals(3, units.size)
+    }
+
+    /** [AdminHouseTest] gave the dish its supplement. */
+    @Test
+    fun theSupplementOfADishFollowsItsName() {
+        compose.waitForTables()
+        // Taken since [PairAndSeeTablesTest].
+        compose.openTable("3")
+        compose.tap("table-add")
+        compose.tap("tab-menu")
+        compose.await(hasTestTag("dish-Hamburguesa") and hasText("Hamburguesa +3,00", substring = true))
     }
 
     @Test
@@ -280,6 +308,8 @@ class SectionsTest {
         try {
             compose.tap("march", scroll = false)
             compose.tap("undo-march", scroll = false)
+            // The rows lose their "not sent" and move up: a tap before that lands beside the dish.
+            compose.waitForTag("march")
             compose.tap(hasTestTag("unit-row") and hasText("Lluç", substring = true), scroll = true)
             compose.tap("move-new", scroll = true)
             compose.await(section("extra", "Lluç"))

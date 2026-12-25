@@ -9,9 +9,10 @@
 # unused-ok: admin-device-this admin-unlink admin-unlink-label admin-unlink-title admin-unlink-text
 
 # unused-ok: move-gone send-now
-# unused-ok: time-just-now time-minutes-ago time-hours-ago time-days-ago
 # unused-ok: admin-wifi-saved admin-wifi-open article-usual article-colour article-colour-choice order-usual
 # unused-ok: admin-menu-copy admin-menu-copy-title admin-menu-copy-text admin-menu-copy-yes admin-device-seen
+
+# unused-ok: time-just-now time-minutes-ago time-hours-ago time-days-ago
 # (the relative-time ids are chosen at run time in src/format.rs)
 time-just-now = just now
 time-minutes-ago =
@@ -35,7 +36,7 @@ time-days-ago =
 # unused-ok: banner-kitchen banner-bar banner-refused tables-title table-title zone-inside
 # unused-ok: zone-terrace zone-bar zone-free section-now course-first
 # unused-ok: course-starters course-mains course-extra course-desserts table-empty
-# unused-ok: order-unsent back undo loading
+# unused-ok: order-unsent back undo start-failed
 # unused-ok: pair-address pair-code
 # unused-ok: pair-bad-code pair-wrong-server pair-unreachable pair-refused pair-failed
 # unused-ok: error-offline error-unsupported-version error-bad-frame
@@ -45,7 +46,7 @@ time-days-ago =
 # unused-ok: error-no-admin-session error-forbidden error-storage-full
 # unused-ok: error-internal
 # unused-ok: send review review-count review-title review-add add add-priced remove-one add-one
-# unused-ok: close save done next menu-tab note-hint notes missing-choice without
+# unused-ok: close save done next menu-tab notes missing-choice without
 # unused-ok: remove-hint hint-choose hint-options sold-out available-again left
 # unused-ok: search search-hint search-empty special special-what special-price
 # unused-ok: special-bad-price station-kitchen station-bar allergies allergies-title
@@ -120,7 +121,7 @@ table-empty = No orders.
 order-unsent = Order not sent. The kitchen does not see it yet. It will be sent when the wifi is back.
 back = Back
 undo = Undo
-loading = Loading…
+start-failed = Lola could not open. Close it and open it again.
 pair-address = Server address
 pair-code = Code
 pair-bad-code = The code is not valid.
@@ -158,7 +159,6 @@ save = Save
 done = Done
 next = Next
 menu-tab = Menu
-note-hint = Note for the kitchen
 notes = Notes
 missing-choice = Choose: { $name }
 without = No { $name }
@@ -619,7 +619,7 @@ goes-kitchen = To the kitchen
 goes-bar = To the bar
 menu-noted = (note)
 
-# unused-ok: bill-button bill-title bill-mode-equal bill-mode-items bill-left
+# unused-ok: bill-button bill-title bill-mode-equal bill-mode-items bill-left bill-price-covered
 # unused-ok: bill-no-receipt bill-people bill-people-less bill-people-more bill-per-person
 # unused-ok: bill-uneven bill-items-paid bill-tap-paid bill-person bill-paid
 # unused-ok: bill-tap-items bill-units-left bill-parts-left bill-picked bill-share
@@ -635,7 +635,7 @@ bill-button = Bill
 bill-title = Bill, table { $name }
 bill-mode-equal = Equal parts
 bill-mode-items = By item
-bill-left = Left to pay { $amount }
+bill-left = Left to pay
 bill-no-receipt = Lola issues no receipts or invoices.
 bill-people = People
 bill-people-less = One person fewer
@@ -690,5 +690,6 @@ bill-special-each = Special, price of each one
 bill-continue = Continue to the bill
 bill-already-paid = Already paid.
 bill-changed = The bill changed. Look again.
+bill-price-covered = More than this price has already been charged. To change it, undo a payment first.
 bill-payments = Payments
 bill-equal-part = Part of a split between { $number }

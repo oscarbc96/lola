@@ -2,7 +2,7 @@ package io.github.oscarbc96.lola.bill
 
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.oscarbc96.lola.DemoHouse
 import io.github.oscarbc96.lola.MainActivity

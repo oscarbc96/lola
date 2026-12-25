@@ -85,6 +85,16 @@ jobs:
             ${{ env.ANDROID_HOME }}/platform-tools
             ${{ env.ANDROID_HOME }}/platforms
           key: android-sdk-${{ runner.os }}-${{ env.ANDROID_PLATFORM }}-${{ env.ANDROID_BUILD_TOOLS }}-${{ env.ANDROID_NDK_VERSION }}
+      # Only what was downloaded; this job alone saves it.
+      - name: Cache the Gradle downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - name: Download the Gradle plugins
+        timeout-minutes: 10
+        run: mise run mobile:android-deps
       - name: Build the libraries, Kotlin bindings and app
         timeout-minutes: 20
         run: mise run mobile:android-app
@@ -121,6 +131,15 @@ jobs:
             ${{ env.ANDROID_HOME }}/platform-tools
             ${{ env.ANDROID_HOME }}/platforms
           key: android-sdk-${{ runner.os }}-${{ env.ANDROID_PLATFORM }}-${{ env.ANDROID_BUILD_TOOLS }}-${{ env.ANDROID_NDK_VERSION }}
+      - name: Restore the Gradle downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - name: Download the Gradle plugins
+        timeout-minutes: 10
+        run: mise run mobile:android-deps
       - name: Build the libraries, Kotlin bindings and app
         timeout-minutes: 20
         run: mise run mobile:android-app

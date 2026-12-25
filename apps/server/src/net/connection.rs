@@ -1,6 +1,6 @@
 //! One connection: the greeting, and then whatever comes from either side.
 
-use std::{sync::Arc, time::Duration};
+use std::{collections::VecDeque, pin::Pin, sync::Arc, time::Duration};
 
 use axum::extract::ws::{Message, WebSocket};
 use domain::{DeviceId, Role, Timestamp};
@@ -183,6 +183,10 @@ async fn pump(
 
     let mut feed = None;
     let mut ping = interval(PING);
+    // A backup can be slow: the pings, the events and the commands go on. What
+    // else is asked waits, as the answers go in the order of the requests.
+    let mut backup: Option<Answer> = None;
+    let mut waiting = VecDeque::new();
     loop {
         tokio::select! {
             frame = socket.recv() => {
@@ -198,13 +202,33 @@ async fn pump(
                     Some(ClientMessage::EventsFrom { seq, epoch }) => {
                         feed = Some(Feed::start(core, socket, seq, epoch).await?);
                     }
+                    Some(message)
+                        if backup.is_some()
+                            && !matches!(message, ClientMessage::SendCommand { .. }) =>
+                    {
+                        waiting.push_back(message);
+                    }
+                    Some(message @ ClientMessage::BackupNow) => {
+                        backup = Some(reply(core, device, clock_offset, message));
+                    }
                     Some(message) => {
-                        let answer = blocking(core, move |core| {
-                            text(&answer(core, device, clock_offset, message))
-                        });
-                        send_text(socket, answer.await?).await?;
+                        let answer = reply(core, device, clock_offset, message).await?;
+                        send_text(socket, answer).await?;
                     }
                     None => send(socket, &error(ErrorCode::BadFrame)).await?,
+                }
+            }
+            done = finished(&mut backup) => {
+                backup = None;
+                send_text(socket, done?).await?;
+                while backup.is_none() && let Some(message) = waiting.pop_front() {
+                    let slow = matches!(message, ClientMessage::BackupNow);
+                    let answer = reply(core, device, clock_offset, message);
+                    if slow {
+                        backup = Some(answer);
+                    } else {
+                        send_text(socket, answer.await?).await?;
+                    }
                 }
             }
             batch = next(&mut feed) => {
@@ -235,6 +259,27 @@ async fn pump(
             // It does not even answer the pings: nobody is there.
             () = sleep_until(ticket.heard + AWAY) => return Err(Gone),
         }
+    }
+}
+
+/// An answer on its way.
+type Answer = Pin<Box<dyn Future<Output = Result<String, Gone>> + Send>>;
+
+fn reply(core: &Arc<Core>, device: DeviceId, clock_offset: i64, message: ClientMessage) -> Answer {
+    let core = Arc::clone(core);
+    Box::pin(async move {
+        blocking(&core, move |core| {
+            text(&answer(core, device, clock_offset, message))
+        })
+        .await
+    })
+}
+
+/// The answer once it is there, or never if there is none on its way.
+async fn finished(answer: &mut Option<Answer>) -> Result<String, Gone> {
+    match answer {
+        Some(answer) => answer.await,
+        None => std::future::pending().await,
     }
 }
 

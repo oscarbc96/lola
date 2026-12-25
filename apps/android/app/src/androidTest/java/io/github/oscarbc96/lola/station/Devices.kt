@@ -167,19 +167,28 @@ internal fun LolaCore.order(table: String, vararg articles: String, release: Rel
 
 /**
  * Cuts or restores the wifi of the device, the app and the test devices alike.
- * The script leaves mobile data off, and it stays off. Returns once the wifi is
- * joined again: what runs next would otherwise start without a network.
+ * Mobile data goes off too, for good: the server is also reachable over it, and
+ * the app would only blink. Returns once there is no network at all, or once the
+ * wifi is joined again: what runs next would otherwise start without a network.
  */
 internal fun network(on: Boolean) {
-    val word = if (on) "enable" else "disable"
-    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-    ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("svc wifi $word"))
-        .use { it.readBytes() }
-    if (!on) return
     val connectivity = InstrumentationRegistry.getInstrumentation().targetContext
         .getSystemService(ConnectivityManager::class.java)
-    eventually("the wifi is back") {
-        connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-            ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+    if (on) {
+        shell("svc wifi enable")
+        eventually("the wifi is back") {
+            connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+                ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }
+    } else {
+        shell("svc data disable")
+        shell("svc wifi disable")
+        eventually("no network is left") { connectivity.activeNetwork == null }
     }
+}
+
+private fun shell(command: String) {
+    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+    ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
+        .use { it.readBytes() }
 }

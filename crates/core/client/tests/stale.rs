@@ -93,6 +93,18 @@ fn an_order_for_people_who_left_is_asked_about() {
 }
 
 #[test]
+fn it_is_asked_and_answered_without_the_server() {
+    let (_house, first, second) = two();
+    let sitting = seated(&first, &second);
+    write(&second, T1);
+    leaves(&first, &second, sitting);
+    second.offline();
+    asked(&second, T1);
+    assert_eq!(second.act(Action::DraftKeep { table: T1 }), ActResult::Done);
+    sent(&second, T1);
+}
+
+#[test]
 fn the_same_people_get_it_without_a_question() {
     let (_house, first, second) = two();
     let sitting = seated(&first, &second);

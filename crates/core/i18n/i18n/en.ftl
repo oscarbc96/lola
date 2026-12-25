@@ -1,3 +1,12 @@
+# unused-ok: admin-remove admin-menu-full admin-menu-half admin-menu-extra-dish admin-menu-starter
+# unused-ok: admin-menu-main admin-menu-dessert admin-menu-drink admin-menu-add admin-menu-supplement
+# unused-ok: admin-menu-activate admin-menu-active admin-menu-activate-title admin-menu-activate-text admin-bar-help
+# unused-ok: admin-bar-add admin-bar-remove admin-bar-remove-title admin-table-count admin-table-add
+# unused-ok: admin-table-remove admin-table-remove-title admin-table-remove-text admin-staff-add admin-staff-pin
+# unused-ok: admin-staff-pin-hint admin-staff-remove-title admin-staff-remove-text admin-link-device admin-wifi
+# unused-ok: admin-wifi-help admin-wifi-name admin-wifi-server admin-backup admin-backup-last
+# unused-ok: admin-backup-never admin-backup-failed admin-device-connected admin-device-away admin-device-clock
+# unused-ok: admin-device-this admin-unlink admin-unlink-label admin-unlink-title admin-unlink-text
 # unused-ok: time-just-now time-minutes-ago time-hours-ago time-days-ago
 # (the relative-time ids are chosen at run time in src/format.rs)
 time-just-now = just now
@@ -281,3 +290,48 @@ allergen-mustard = Mustard
 allergen-sesame = Sesame
 allergen-sulphites = Sulphites
 allergen-lupin = Lupin
+admin-remove = Remove
+admin-menu-full = Full (€)
+admin-menu-half = Half (€)
+admin-menu-extra-dish = Extra dish (€)
+admin-menu-starter = Starters
+admin-menu-main = Mains
+admin-menu-dessert = Desserts
+admin-menu-drink = Drinks
+admin-menu-add = Add a dish
+admin-menu-supplement = + €
+admin-menu-activate = Activate for today
+admin-menu-active = ✓ Active today
+admin-menu-activate-title = Activate the menu?
+admin-menu-activate-text = Waiters will offer it from now on.
+admin-bar-help = For customers without a table. The bar takes orders only here.
+admin-bar-add = Add the bar table
+admin-bar-remove = Remove the bar table
+admin-bar-remove-title = Remove the bar table?
+admin-table-count = { $count } tables
+admin-table-add = Add a table: { $zone }
+admin-table-remove = Remove a table: { $zone }
+admin-table-remove-title = Remove table { $name }?
+admin-table-remove-text = It leaves the screens of the waiters.
+admin-staff-add = Add a waiter
+admin-staff-pin = New PIN
+admin-staff-pin-hint = 4 to 8 digits
+admin-staff-remove-title = Remove { $name }?
+admin-staff-remove-text = Their PIN stops working now. Their open tables go on.
+admin-link-device = Link a device
+admin-wifi = Wifi of the venue
+admin-wifi-help = Type it once. New devices will join on their own when they scan the QR.
+admin-wifi-name = Name of the wifi
+admin-wifi-server = Lola server
+admin-backup = Backup
+admin-backup-last = Last copy: { $when }
+admin-backup-never = No copy yet.
+admin-backup-failed = The copy failed { $when }.
+admin-device-connected = Connected
+admin-device-away = Not connected
+admin-device-clock = Clock off by { $count } min
+admin-device-this = This device
+admin-unlink = Unlink
+admin-unlink-label = Unlink { $name }
+admin-unlink-title = Unlink { $name }?
+admin-unlink-text = It will stop receiving and sending orders. To use it again, link it again.

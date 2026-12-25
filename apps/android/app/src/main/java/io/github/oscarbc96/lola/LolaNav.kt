@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -82,8 +83,12 @@ private fun StartScreen(
     onWaiter: () -> Unit,
 ) {
     when (connection.role) {
-        Role.ADMIN -> WithUpdate(repository, connection) {
-            AdminScreen(repository, connection, onRoles)
+        Role.ADMIN -> {
+            // Installing a new app closes this one: not while something is not saved.
+            var unsaved by remember { mutableStateOf(false) }
+            WithUpdate(repository, connection, shown = !unsaved) {
+                AdminScreen(repository, connection, onRoles) { unsaved = it }
+            }
         }
         Role.WAITER -> Tables(repository, connection, onWaiter)
         // They have no screen of their own yet.

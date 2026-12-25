@@ -33,8 +33,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.oscarbc96.lola.core.Allergen
+import io.github.oscarbc96.lola.core.Presence
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 
 /** A round button of administration. */
@@ -92,6 +95,7 @@ internal fun Field(
     modifier: Modifier = Modifier,
     hint: String? = null,
     keyboard: KeyboardType = KeyboardType.Text,
+    transformation: VisualTransformation = VisualTransformation.None,
 ) {
     OutlinedTextField(
         value,
@@ -100,6 +104,7 @@ internal fun Field(
         label = { Text(label) },
         placeholder = hint?.let { { Text(it) } },
         singleLine = true,
+        visualTransformation = transformation,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = LolaThemeTokens.colors.surface,
@@ -130,6 +135,23 @@ internal fun Scrim(close: String, onClose: () -> Unit, content: @Composable () -
         content()
     }
 }
+
+/** The grid of allergens a section asks for. */
+internal class Grid(
+    val name: String,
+    val start: Map<Allergen, Presence>,
+    val done: (Map<Allergen, Presence>) -> Unit,
+)
+
+/** What a section asks of the screen: what covers everything, and what is not saved. */
+internal class AdminHost(
+    val confirm: (Confirm) -> Unit,
+    val grid: (Grid) -> Unit,
+    /** The words of leaving without saving, or `null` when nothing would be lost. */
+    val unsaved: (String?) -> Unit,
+    /** Goes on at once when `text` is `null`, and asks first otherwise. */
+    val leave: (text: String?, go: () -> Unit) -> Unit,
+)
 
 internal class Confirm(
     val title: String,

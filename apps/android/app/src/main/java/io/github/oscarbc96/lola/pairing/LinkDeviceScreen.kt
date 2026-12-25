@@ -45,13 +45,14 @@ import io.github.oscarbc96.lola.core.PairingException
 import io.github.oscarbc96.lola.core.PairingOffer
 import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
+import kotlinx.coroutines.delay
 
 /** Small enough to see the code below it, big enough for the camera of an old phone. */
 private val QR_SIDE = 240.dp
 
 /** Administration shows the code that links another device. */
 @Composable
-internal fun LinkDeviceScreen(repository: LolaRepository, connection: ConnectionView, onRoles: () -> Unit) {
+internal fun LinkDeviceScreen(repository: LolaRepository, connection: ConnectionView, onBack: () -> Unit) {
     val session by repository.session.collectAsState()
     var role by rememberSaveable { mutableStateOf(Role.WAITER) }
     var round by rememberSaveable { mutableIntStateOf(0) }
@@ -61,6 +62,14 @@ internal fun LinkDeviceScreen(repository: LolaRepository, connection: Connection
     val online = connection.link == LinkState.ONLINE
     LaunchedEffect(role, round, online) {
         if (online) offers.offer(role)
+    }
+    // A code that ran out is replaced. The wait has a floor for a device whose clock runs ahead.
+    val expires = session?.pairing?.takeIf { it.role == role }?.expiresAt
+    LaunchedEffect(expires) {
+        if (expires != null) {
+            delay((expires - System.currentTimeMillis()).coerceAtLeast(30_000))
+            round++
+        }
     }
     if (askingPin) {
         AdminPinScreen(
@@ -75,7 +84,7 @@ internal fun LinkDeviceScreen(repository: LolaRepository, connection: Connection
         return
     }
     LinkPage(repository.text("link-title"), help = null, banner = connection.banner) {
-        SmallButton(repository.text("who-change-role"), onRoles, Modifier.testTag("open-roles"))
+        SmallButton(repository.text("back"), onBack, Modifier.testTag("back"))
         RolePicker(repository, role) { role = it }
         offer.problem?.let { Problem(it) }
         if (offer.needsPin) {

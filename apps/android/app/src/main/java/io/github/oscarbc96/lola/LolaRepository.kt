@@ -144,6 +144,11 @@ class LolaRepository(
 
     fun newId(): String = core.newId()
 
+    fun ago(at: Long): String = core.ago(at)
+
+    /** Blocks: not for the thread of the screen. */
+    fun deviceId(): String? = core.deviceId()
+
     override fun close() = core.close()
 
     private fun changed() = changes.update { it + 1 }

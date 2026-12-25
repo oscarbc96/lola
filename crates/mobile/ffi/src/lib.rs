@@ -273,6 +273,19 @@ impl LolaCore {
         text(client::new_id())
     }
 
+    /// How long ago `at`, in milliseconds since 1970, was: "5 minutes ago".
+    pub fn ago(&self, at: i64) -> String {
+        let now = jiff::Timestamp::now();
+        let then = jiff::Timestamp::from_millisecond(at).unwrap_or(now);
+        self.localizer().relative(then, now)
+    }
+
+    /// The id of this device, once linked.
+    pub fn device_id(&self) -> Option<String> {
+        self.client
+            .look(|look| look.session.device.map(|device| text(device.0)))
+    }
+
     /// `cents` of euro as the locale writes it.
     pub fn money(&self, cents: i64) -> String {
         let mut amount = Decimal::from(cents.unsigned_abs());

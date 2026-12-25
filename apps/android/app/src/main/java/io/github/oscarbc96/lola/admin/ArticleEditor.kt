@@ -432,7 +432,7 @@ private fun Variations(repository: LolaRepository, draft: ArticleDraft, onChange
                     repository.text("article-variation-name"),
                     group.name,
                     { put(group.copy(name = it)) },
-                    Modifier.weight(1f),
+                    Modifier.weight(1f).testTag("variation-name"),
                     hint = repository.text("article-variation-hint"),
                 )
                 IconButton(onClick = { onChange(draft.copy(variations = draft.variations - group)) }) {
@@ -452,7 +452,7 @@ private fun Variations(repository: LolaRepository, draft: ArticleDraft, onChange
                         repository.text("article-option", "number" to number),
                         option.name,
                         { change(option.copy(name = it)) },
-                        Modifier.weight(2f),
+                        Modifier.weight(2f).testTag("option-name-$number"),
                     )
                     Field(
                         "+ €",

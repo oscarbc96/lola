@@ -59,7 +59,12 @@ internal data class ArticleDraft(
             .map { it.trim().replaceFirstChar(Char::uppercase) }
             .filter { it.isNotEmpty() && it !in there }
             .distinct()
-        return copy(components = components + typed.map { ComponentDraft(newId(), it) }, pending = "")
+        // Nobody has checked the allergens of a component just added.
+        return copy(
+            components = components + typed.map { ComponentDraft(newId(), it) },
+            pending = "",
+            reviewed = reviewed && typed.isEmpty(),
+        )
     }
 
     /** Only of a [valid] draft. */
@@ -119,14 +124,14 @@ internal fun parseCents(text: String): Long? {
 }
 
 /** What an option adds or takes off; blank is nothing. */
-private fun parseSupplement(text: String): Long? {
+internal fun parseSupplement(text: String): Long? {
     val typed = text.trim()
     if (typed.isEmpty()) return 0
     val cents = parseCents(typed.removePrefix(if (typed.startsWith('-')) "-" else "+")) ?: return null
     return if (typed.startsWith('-')) -cents else cents
 }
 
-private fun typed(cents: Long, separator: Char): String {
+internal fun typed(cents: Long, separator: Char): String {
     val sign = if (cents < 0) "-" else ""
     return "$sign${abs(cents) / 100}$separator${(abs(cents) % 100).toString().padStart(2, '0')}"
 }

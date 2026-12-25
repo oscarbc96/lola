@@ -15,6 +15,13 @@ internal sealed interface Written {
     data class No(val message: String) : Written
 }
 
+/** What only the server answers. */
+private fun Action.answered(): Boolean = when (this) {
+    is Action.SetStaffPin, is Action.SetWifi, is Action.UnlinkDevice -> true
+    Action.ListDevices, Action.BackupStatus -> true
+    else -> false
+}
+
 /**
  * Changes made from administration. The server keeps the session in memory, so
  * it is asked first; `say` puts a refusal of the core in words.
@@ -26,13 +33,19 @@ internal class AdminWrites(
 ) {
     /** With no actions, only asks whether administration is open. */
     suspend fun write(vararg actions: Action): Written {
-        ask(Action.ListDevices)?.let {
-            return if (it.reason == ErrorCode.NO_ADMIN_SESSION) Written.NeedsPin else Written.No(it.message)
-        }
+        ask(Action.ListDevices)?.let { return it.written() }
         for (action in actions) {
-            val result = act(action)
-            if (result is ActResult.Refused) return Written.No(say(result.refusal))
+            if (action.answered()) {
+                // Waited for: an answer nobody waits for would be taken by the next request.
+                ask(action)?.let { return it.written() }
+            } else {
+                val result = act(action)
+                if (result is ActResult.Refused) return Written.No(say(result.refusal))
+            }
         }
         return Written.Done
     }
+
+    private fun Refused.written(): Written =
+        if (reason == ErrorCode.NO_ADMIN_SESSION) Written.NeedsPin else Written.No(message)
 }

@@ -47,7 +47,6 @@ import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.Article
 import io.github.oscarbc96.lola.core.Availability
-import io.github.oscarbc96.lola.core.ConnectionView
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.ui.ConnectionBanner
 import java.text.DecimalFormatSymbols
@@ -70,13 +69,7 @@ internal val decimal: Char get() = DecimalFormatSymbols.getInstance().decimalSep
 
 /** Every article, by family, with what is left of it. */
 @Composable
-internal fun CartaScreen(
-    repository: LolaRepository,
-    connection: ConnectionView,
-    writes: AdminWrites,
-    onOpen: (Editing) -> Unit,
-    askPin: (() -> Unit) -> Unit,
-) {
+internal fun CartaScreen(repository: LolaRepository, onOpen: (Editing) -> Unit) {
     val articles by repository.adminArticles.collectAsState()
     val soldOut by repository.soldOut.collectAsState()
     var search by rememberSaveable { mutableStateOf("") }
@@ -116,16 +109,6 @@ internal fun CartaScreen(
                 }
             }
             problem?.let { ConnectionBanner(it, Modifier.padding(horizontal = 16.dp)) }
-            // Changes the server said no to after they were sent.
-            connection.problems.firstOrNull { it.table == null }?.let { refused ->
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    ConnectionBanner(repository.text("admin-not-saved"))
-                    Pill(
-                        repository.text("admin-understood"),
-                        { scope.launch { repository.act(Action.Dismiss(refused.command)) } },
-                    )
-                }
-            }
             LazyColumn(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

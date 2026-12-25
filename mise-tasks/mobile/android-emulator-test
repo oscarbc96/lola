@@ -73,7 +73,17 @@ adb install -r "$apks/debug/app-debug.apk"
 adb install -r "$apks/androidTest/debug/app-debug-androidTest.apk"
 # Wifi only, as the server of a venue is: an app started while the wifi is still
 # joining would connect over mobile data, and lose that link when Android drops
-# the mobile network half a minute later.
+# the mobile network half a minute later. Before the SIM is ready nobody keeps
+# the setting.
+waited=0
+until adb shell getprop gsm.sim.state | grep -q LOADED; do
+  [ "$waited" -lt 60 ] || {
+    echo "the SIM was not ready in 60 s" >&2
+    exit 1
+  }
+  sleep 1
+  waited=$((waited + 1))
+done
 adb shell svc data disable
 # No soft keyboard over what the tests tap: they set the text of the fields, and
 # the one that is about the keyboard turns it on for itself. Needs an emulator

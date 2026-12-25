@@ -25,6 +25,7 @@ import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.core.TableKind
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
@@ -218,18 +219,25 @@ class AdminHouseTest {
                 ?.getInsets(WindowInsetsCompat.Type.ime())
                 ?.bottom ?: 0
         }
-        compose.waitForTag(field)
-        compose.onNodeWithTag(field).performClick()
-        compose.waitUntil(30_000) { keyboard() > 0 }
-        compose.waitUntil("$button over the keyboard", 10_000) {
-            val window = compose.onRoot().fetchSemanticsNode().size.height
-            compose.onNodeWithTag(button).fetchSemanticsNode().boundsInRoot.bottom <= window - keyboard()
-        }
-        compose.runOnUiThread {
+        fun leave() = compose.runOnUiThread {
             val window = compose.activity.window
             compose.activity.currentFocus?.clearFocus()
             WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
         }
+        compose.waitForTag(field)
+        // The emulator can drop the first request for its keyboard: asked again.
+        var asked = 0
+        do {
+            if (asked > 0) leave()
+            compose.onNodeWithTag(field).performClick()
+            val out = runCatching { compose.waitUntil(10_000) { keyboard() > 0 } }.isSuccess
+        } while (!out && ++asked < 3)
+        assertTrue("no keyboard for $field", keyboard() > 0)
+        compose.waitUntil("$button over the keyboard", 10_000) {
+            val window = compose.onRoot().fetchSemanticsNode().size.height
+            compose.onNodeWithTag(button).fetchSemanticsNode().boundsInRoot.bottom <= window - keyboard()
+        }
+        leave()
         compose.waitUntil(30_000) { keyboard() == 0 }
     }
 

@@ -103,6 +103,7 @@ fn closing_and_ordering_on_one_phone_is_never_refused() {
     for _ in 0..3 {
         let sent = waiter.order(T1, &[BEER]);
         let sitting = sent[0].sitting;
+        waiter.idle();
         waiter.ok(Action::Pay {
             sitting,
             split: domain::Split::Equal { parts: 1 },
@@ -143,7 +144,13 @@ fn times_are_right_on_both_phones(skew: i64) {
     corrected(&waiter);
     corrected(&kitchen);
 
-    waiter.send(T1, &[STEAK], Release::First);
+    let sent = waiter.send(T1, &[STEAK], Release::Hold);
+    waiter.idle();
+    let section = waiter.look(|look| views::table(look, T1)).unwrap().sections[0].id;
+    waiter.ok(Action::March {
+        sitting: sent[0].sitting,
+        section,
+    });
     waiter.idle();
     eventually("the ticket reaches the kitchen", || {
         !kitchen

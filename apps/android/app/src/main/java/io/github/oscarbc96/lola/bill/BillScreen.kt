@@ -200,7 +200,8 @@ internal fun BillScreen(
                                     }
                                 },
                                 Modifier.fillMaxWidth().testTag("bill-close"),
-                                enabled = shown.due == 0L && shown.canClose,
+                                // The second tap of the last payment lands here.
+                                enabled = !locked && shown.due == 0L && shown.canClose,
                                 primary = true,
                                 height = 60,
                             )
@@ -298,7 +299,9 @@ internal fun BillScreen(
         }
         repricing?.let { first ->
             val row = shown?.rows?.find { first in it.units } ?: return@let
-            PriceSheet(repository, row.name, onClose = { repricing = null }) { price ->
+            // The price is set on every unit of the row.
+            val name = if (row.units.size > 1) "${row.units.size} × ${row.name}" else row.name
+            PriceSheet(repository, name, onClose = { repricing = null }) { price ->
                 repricing = null
                 row.units.forEach { act(Action.SetSpecialPrice(sitting, it, price)) }
             }

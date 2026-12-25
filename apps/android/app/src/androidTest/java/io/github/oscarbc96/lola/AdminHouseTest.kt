@@ -1,6 +1,7 @@
 package io.github.oscarbc96.lola
 
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -351,9 +352,22 @@ class AdminHouseTest {
         fun keyboard() = compose.runOnUiThread { insets().getInsets(ime).bottom }
         // The handle of the cursor is a second root.
         fun height() = compose.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().size.height
-        fun leave() = compose.runOnUiThread {
-            compose.activity.currentFocus?.clearFocus()
-            keys.hide(ime)
+        // The hide can land late, over the next keyboard: waited until it stays away.
+        fun leave() {
+            compose.runOnUiThread {
+                compose.activity.currentFocus?.clearFocus()
+                keys.hide(ime)
+            }
+            var gone = 0L
+            compose.waitUntil(30_000) {
+                val now = SystemClock.uptimeMillis()
+                if (keyboard() > 0) gone = 0L else if (gone == 0L) gone = now
+                gone != 0L && now - gone >= 1_000
+            }
+        }
+        fun ask() {
+            compose.onNodeWithTag(field).performClick()
+            compose.runOnUiThread { keys.show(ime) }
         }
         compose.waitForTag(field)
         runCatching { compose.waitUntil(10_000) { compose.activity.hasWindowFocus() } }
@@ -361,8 +375,7 @@ class AdminHouseTest {
         var asked = 0
         do {
             if (asked > 0) leave()
-            compose.onNodeWithTag(field).performClick()
-            compose.runOnUiThread { keys.show(ime) }
+            ask()
             val out = runCatching { compose.waitUntil(10_000) { keyboard() > 0 } }.isSuccess
         } while (!out && ++asked < 3)
         var covered = keyboard()
@@ -381,8 +394,14 @@ class AdminHouseTest {
         // A keyboard that is out can still settle at another height, or leave: read it each time.
         fun over() = if (shown) keyboard() else covered
         fun bottom() = compose.onNodeWithTag(button).fetchSemanticsNode().boundsInRoot.bottom
-        val fits = runCatching {
+        fun waitToFit() = runCatching {
             compose.waitUntil(10_000) { over().let { it > 0 && bottom() <= height() - it } }
+        }
+        var fits = waitToFit()
+        var again = 0
+        while (fits.isFailure && over() == 0 && again++ < 3) {
+            ask()
+            fits = waitToFit()
         }
         fits.exceptionOrNull()?.let {
             compose.screenshot("failed-$button-keyboard")
@@ -392,9 +411,7 @@ class AdminHouseTest {
             )
         }
         leave()
-        if (shown) {
-            compose.waitUntil(30_000) { keyboard() == 0 }
-        } else {
+        if (!shown) {
             compose.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(window.decorView, insets()) }
         }
     }

@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import io.github.oscarbc96.lola.core.ConnectionView
 import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.Role
+import io.github.oscarbc96.lola.core.Station
 import io.github.oscarbc96.lola.network.LocalNetwork
 import io.github.oscarbc96.lola.network.LocalNetworkGate
 import io.github.oscarbc96.lola.pairing.LinkDeviceScreen
@@ -31,6 +32,8 @@ import io.github.oscarbc96.lola.screens.TableScreen
 import io.github.oscarbc96.lola.screens.TablesScreen
 import io.github.oscarbc96.lola.shift.ShiftService
 import io.github.oscarbc96.lola.shift.shiftOn
+import io.github.oscarbc96.lola.station.StationScreen
+import io.github.oscarbc96.lola.theme.LolaTheme
 import io.github.oscarbc96.lola.update.WithUpdate
 
 /** What is open over the start screen of the role. */
@@ -86,8 +89,26 @@ private fun StartScreen(
             LinkDeviceScreen(repository, connection, onRoles)
         }
         Role.WAITER -> Tables(repository, connection, onWaiter)
-        // They have no screen of their own yet.
-        Role.KITCHEN, Role.BAR, null -> Tables(repository, connection, onRoles)
+        Role.KITCHEN -> StationWithUpdate(repository, connection, Station.KITCHEN, onRoles)
+        Role.BAR -> StationWithUpdate(repository, connection, Station.BAR, onRoles)
+        // No role yet.
+        null -> Tables(repository, connection, onRoles)
+    }
+}
+
+@Composable
+private fun StationWithUpdate(
+    repository: LolaRepository,
+    connection: ConnectionView,
+    station: Station,
+    onRoles: () -> Unit,
+) {
+    var ordering by rememberSaveable { mutableStateOf(false) }
+    // The notice and the edge of the system are as dark as the station.
+    LolaTheme(darkTheme = true) {
+        WithUpdate(repository, connection, shown = !ordering) {
+            StationScreen(repository, station, connection.banner, ordering, { ordering = it }, onRoles)
+        }
     }
 }
 

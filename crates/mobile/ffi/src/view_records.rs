@@ -3,12 +3,13 @@
 use client::views as source;
 
 use crate::records::{count, text};
+use crate::station_records::{StationAlert, StationTicket};
 use crate::{
     Allergen, Availability, Clash, Course, LinkState, MenuCourse, NoticeId, Role, SendState,
     SkipReason, Station, TableKind, UnitState, Why,
 };
 
-fn allergies(list: Vec<domain::Allergen>) -> Vec<Allergen> {
+pub(crate) fn allergies(list: Vec<domain::Allergen>) -> Vec<Allergen> {
     list.into_iter().map(Into::into).collect()
 }
 
@@ -280,7 +281,7 @@ fn units(list: Vec<source::UnitView>) -> Vec<UnitView> {
     list.into_iter().map(Into::into).collect()
 }
 
-fn notices(list: Vec<source::NoticeView>) -> Vec<NoticeView> {
+pub(crate) fn notices(list: Vec<source::NoticeView>) -> Vec<NoticeView> {
     list.into_iter().map(Into::into).collect()
 }
 
@@ -582,7 +583,7 @@ pub struct StationItem {
     pub send: SendState,
 }
 
-fn station_items(list: Vec<source::StationItem>) -> Vec<StationItem> {
+pub(crate) fn station_items(list: Vec<source::StationItem>) -> Vec<StationItem> {
     list.into_iter()
         .map(|item| StationItem {
             sitting: text(item.sitting.0),
@@ -608,17 +609,10 @@ pub struct StationView {
     pub queue: Vec<StationItem>,
     pub waiting: Vec<StationItem>,
     pub notices: Vec<NoticeView>,
-}
-
-impl From<source::StationView> for StationView {
-    fn from(value: source::StationView) -> Self {
-        Self {
-            station: value.station.into(),
-            queue: station_items(value.queue),
-            waiting: station_items(value.waiting),
-            notices: notices(value.notices),
-        }
-    }
+    pub tickets: Vec<StationTicket>,
+    pub ready: Vec<StationTicket>,
+    pub upcoming: Vec<StationTicket>,
+    pub alerts: Vec<StationAlert>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -664,27 +658,13 @@ pub struct SoldOutItem {
     pub category: String,
     pub station: Station,
     pub availability: Availability,
+    /// How much is left, in words, unless there is plenty.
+    pub label: Option<String>,
+    /// Says which tables still wait for it.
+    pub warning: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct SoldOutView {
     pub items: Vec<SoldOutItem>,
-}
-
-impl From<source::SoldOutView> for SoldOutView {
-    fn from(value: source::SoldOutView) -> Self {
-        Self {
-            items: value
-                .items
-                .into_iter()
-                .map(|item| SoldOutItem {
-                    article: text(item.article.0),
-                    name: item.name,
-                    category: item.category,
-                    station: item.station.into(),
-                    availability: item.availability.into(),
-                })
-                .collect(),
-        }
-    }
 }

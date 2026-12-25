@@ -20,8 +20,9 @@ use crate::{Draft, LinkState, Pending, Problem, Queue, Session, Why};
 
 pub use admin::{admin_articles, admin_devices, admin_menus, admin_staff, admin_tables};
 pub use kitchen::{
-    ServeItem, ServeView, SoldOutItem, SoldOutView, StationItem, StationView, serve, sold_out,
-    station,
+    AlertKind, PendingState, PendingTable, PendingView, ServeItem, ServeView, SoldOutItem,
+    SoldOutView, StationAlert, StationItem, StationLine, StationTicket, StationView, pending,
+    serve, sold_out, station,
 };
 pub use order::{
     ArticleTile, BillLineView, BillView, DailyMenuTile, DraftLineView, DraftView, MenuCategory,
@@ -39,6 +40,8 @@ pub struct Look<'a> {
     pub problems: &'a [Problem],
     /// What commands without an answer touch.
     pub pending: &'a Pending,
+    /// Since when this device has seen each ready unit ready.
+    pub ready_since: &'a BTreeMap<UnitId, Timestamp>,
     pub now: Timestamp,
 }
 

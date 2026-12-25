@@ -19,12 +19,17 @@ stop_server() {
   fi
 }
 
+collect() {
+  mkdir -p "$shots"
+  adb exec-out run-as "$package" tar -C files -c screenshots 2>/dev/null |
+    tar -C "$shots" -x 2>/dev/null || true
+}
+
 # Whatever happens, keep the screenshots and the logs.
 finish() {
   stop_server
   mkdir -p "$shots"
-  adb exec-out run-as "$package" tar -C files -c screenshots 2>/dev/null |
-    tar -C "$shots" -x 2>/dev/null || true
+  collect
   adb logcat -d >"$shots/logcat.txt" 2>/dev/null || true
   cp "$work/server.log" "$shots/server.log" 2>/dev/null || true
   rm -rf "$work"
@@ -65,3 +70,42 @@ instrument -e class "$package.UpdateNoticeTest"
 stop_server
 adb shell am force-stop "$package"
 instrument -e class "$package.ReopenWithoutServerTest"
+
+# The kitchen and the bar, on a tablet and in the language of the venue, with a
+# demo house just started for them.
+stop_server
+# Clearing the app would take the screenshots with it.
+collect
+adb shell pm clear "$package"
+adb shell cmd locale set-app-locales "$package" --user 0 --locales ca-ES
+adb shell wm size 1600x2560
+adb shell wm density 320
+# A screen that only does portrait, such as the launcher, must not hold it back.
+adb shell wm set-ignore-orientation-request true
+adb shell wm user-rotation lock 1
+# The rotation is not immediate: the station tests must not start before it.
+waited=0
+until adb shell dumpsys window displays | grep -m1 -o 'cur=[0-9]*x[0-9]*' | grep -q '^cur=2560x1600'; do
+  [ "$waited" -lt 60 ] || {
+    echo "the display did not turn to landscape in 60 s:" >&2
+    adb shell dumpsys window displays | grep -m3 'cur=' >&2
+    exit 1
+  }
+  sleep 1
+  waited=$((waited + 1))
+done
+"$cargo_out/debug/examples/demo_house" "$work/station" 7420 "$work/station-code" \
+  >"$work/station-server.log" 2>&1 &
+server=$!
+waited=0
+while [ ! -s "$work/station-code" ]; do
+  kill -0 "$server" 2>/dev/null && [ "$waited" -lt 120 ] || {
+    echo "the demo server did not start:" >&2
+    cat "$work/station-server.log" >&2
+    exit 1
+  }
+  sleep 1
+  waited=$((waited + 1))
+done
+instrument -e class "$package.station.ArrivalsTest,$package.station.BarWithoutTableTest,$package.station.StationTest" \
+  -e lolaCode "$(cat "$work/station-code")"

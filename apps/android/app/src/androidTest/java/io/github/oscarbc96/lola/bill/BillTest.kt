@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
@@ -131,6 +132,21 @@ class BillTest {
         compose.tap("bill-pay")
     }
 
+    /**
+     * Frames by hand, until [done]. The lock after a tap runs on this clock, so
+     * a slow emulator cannot open it between two taps. Only with `autoAdvance` off.
+     */
+    private fun frames(done: () -> Boolean) {
+        repeat(200) {
+            if (done()) return
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(50)
+        }
+        error("not reached in 200 frames")
+    }
+
+    private fun paidParts() = compose.onAllNodesWithTag("bill-part-paid").fetchSemanticsNodes().size
+
     private fun people(n: Int) {
         compose.waitForTag("bill-people")
         compose.onNodeWithTag("bill-people").performTextReplacement("$n")
@@ -145,6 +161,7 @@ class BillTest {
     }
 
     private fun close(asks: Boolean = true) {
+        unlocked("bill-close")
         compose.tap("bill-close")
         if (asks) compose.tap("bill-confirm")
         compose.waitForTables()
@@ -166,6 +183,7 @@ class BillTest {
         pay()
         left(0)
         compose.screenshot("Seu4")
+        unlocked("bill-close")
         compose.tap("bill-close")
         compose.waitForTag("bill-confirm")
         compose.screenshot("Dialeg2")
@@ -332,12 +350,32 @@ class BillTest {
         order(30, CANYA, CREMA)
         openBill(30)
         compose.waitForTag("bill-part")
+        compose.mainClock.autoAdvance = false
         compose.onAllNodesWithTag("bill-part").onFirst().performClick()
-        compose.awaitCount(hasTestTag("bill-part-paid"), 1)
+        frames { paidParts() == 1 }
+        // Longer than the lock in real time: only the screen's clock counts.
+        Thread.sleep(1_000)
         compose.onNodeWithTag("bill-part-paid").performClick()
-        compose.waitForIdle()
+        var after = 0
+        frames { ++after > 5 }
+        compose.mainClock.autoAdvance = true
         settled()
         assertEquals(1, repository.core().bill(sitting(30))!!.payments.size)
+    }
+
+    @Test
+    fun theSecondTapOfTheLastPaymentDoesNotCloseTheTable() {
+        order(33, CANYA)
+        openBill(33)
+        people(1)
+        compose.await(hasTestTag("bill-part") and isEnabled())
+        val part = compose.onAllNodesWithTag("bill-part").onFirst().performScrollTo()
+        compose.mainClock.autoAdvance = false
+        part.performClick()
+        frames { paidParts() == 1 }
+        compose.onNodeWithTag("bill-close").assertIsNotEnabled()
+        compose.mainClock.autoAdvance = true
+        close()
     }
 
     @Test
@@ -353,14 +391,18 @@ class BillTest {
     fun aSpecialPriceCanBeCorrected() {
         compose.waitForTables()
         free(32)
-        act(Action.DraftAddSpecial(DemoHouse.id(32), "Pa torrat", Station.KITCHEN, 12000, Course.MAINS))
+        repeat(2) {
+            act(Action.DraftAddSpecial(DemoHouse.id(32), "Pa torrat", Station.KITCHEN, 12000, Course.MAINS))
+        }
         send(32)
         byItems(32)
         compose.tap("bill-reprice", scroll = true)
         compose.waitForTag("bill-reprice-sheet")
+        // Both units change: the sheet says how many.
+        compose.await(hasText("2 × Pa torrat") and hasAnyAncestor(hasTestTag("bill-reprice-sheet")))
         compose.onNodeWithTag("bill-reprice-price").performTextReplacement("12")
         compose.tap("bill-reprice-go")
-        left(1200)
+        left(2400)
     }
 
     /** Leaves a canya unpaid on table 29 for [BillWithoutServerTest]. */

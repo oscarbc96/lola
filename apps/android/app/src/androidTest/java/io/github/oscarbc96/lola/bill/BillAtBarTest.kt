@@ -46,6 +46,7 @@ class BillAtBarTest {
                 compose.onAllNodesWithTag("bill-part").onFirst().performClick()
                 compose.awaitCount(hasTestTag("bill-part-paid"), paid + 1)
             }
+            compose.await(hasTestTag("bill-close") and isEnabled())
             compose.tap("bill-close")
             compose.tap("bill-confirm")
             compose.waitForTag("bill-closed-undo")

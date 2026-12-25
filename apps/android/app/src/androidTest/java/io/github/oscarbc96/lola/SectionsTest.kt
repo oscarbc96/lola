@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
+import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.LolaCore
 import io.github.oscarbc96.lola.core.Release
@@ -76,12 +77,12 @@ class SectionsTest {
 
     private fun grip(name: String) = hasTestTag("grip") and hasContentDescription(name, substring = true)
 
-    /** Takes the grip of a line to the middle of a section, and holds it there. */
+    /** Takes the grip of a line to the middle of what carries the tag, and holds it there. */
     private fun drag(name: String, to: String): SemanticsNodeInteraction {
         compose.await(grip(name))
         val handle = compose.onNode(grip(name))
         val from = handle.fetchSemanticsNode().boundsInRoot
-        val target = compose.onNode(hasTestTag("section-$to")).fetchSemanticsNode().boundsInRoot
+        val target = compose.onNode(hasTestTag(to)).fetchSemanticsNode().boundsInRoot
         val step: Offset = (target.center - from.center) / 10f
         handle.performTouchInput {
             down(center)
@@ -95,7 +96,7 @@ class SectionsTest {
         review(20, SALAD, STEW)
         compose.await(section("mains", "Vedella"))
         compose.screenshot("Ordre1")
-        val handle = drag("Vedella", to = "starters")
+        val handle = drag("Vedella", to = "section-starters")
         compose.screenshot("Ordre2")
         handle.performTouchInput { up() }
         compose.await(section("starters", "Vedella"))
@@ -183,6 +184,13 @@ class SectionsTest {
         compose.screenshot("Dialeg1")
         compose.tap("confirm-back")
         compose.await(hasTestTag("unit-row") and hasText("Llenties", substring = true))
+
+        // A new section for it asks too, and going back leaves no section.
+        compose.tap(hasTestTag("unit-row") and hasText("Llenties", substring = true), scroll = true)
+        compose.tap("move-new", scroll = true)
+        compose.waitForTag("confirm-cancel")
+        compose.tap("confirm-back")
+        compose.onAllNodes(hasTestTag("section-extra")).assertCountEquals(0)
     }
 
     @Test
@@ -193,6 +201,9 @@ class SectionsTest {
         compose.tap(hasTestTag("unit-row") and hasText("Lluç", substring = true), scroll = true)
         compose.waitForTag("move-sheet")
         compose.screenshot("Ordre5")
+        // Starters have gone out; desserts are there though nobody ordered any.
+        compose.onAllNodes(hasTestTag("move-starters")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("move-desserts")).assertCountEquals(1)
         compose.tap("move-new", scroll = true)
         compose.await(section("extra", "Lluç"))
         compose.screenshot("Ordre6")
@@ -257,6 +268,51 @@ class SectionsTest {
         open(30)
         compose.await(section("first", "Croquetes"))
         compose.screenshot("DosMarxa")
+    }
+
+    @Test
+    fun aMarchStaysWithoutTheNetwork() {
+        compose.waitForTables()
+        send(32, SALAD, STEW, HAKE)
+        open(32)
+        compose.waitForTag("march")
+        network(false)
+        try {
+            compose.tap("march", scroll = false)
+            compose.tap("undo-march", scroll = false)
+            compose.tap(hasTestTag("unit-row") and hasText("Lluç", substring = true), scroll = true)
+            compose.tap("move-new", scroll = true)
+            compose.await(section("extra", "Lluç"))
+            compose.tap("march", scroll = false)
+            compose.waitForTag("undo-march")
+        } finally {
+            network(true)
+        }
+    }
+
+    @Test
+    fun onTheTableADishIsDraggedToANewSection() {
+        compose.waitForTables()
+        send(33, SALAD, STEW, HAKE)
+        open(33)
+        compose.await(section("mains", "Lluç"))
+        drag("Vedella", to = "section-starters").performTouchInput { up() }
+        compose.await(hasText("Primers: ja ha marxat"))
+        compose.await(section("mains", "Vedella"))
+        drag("Lluç", to = "new-section").performTouchInput { up() }
+        compose.await(section("extra", "Lluç"))
+        compose.onAllNodes(hasTestTag("move-sheet")).assertCountEquals(0)
+    }
+
+    @Test
+    fun theTableMarksWhatClashes() {
+        compose.waitForTables()
+        send(34, MACARONI, STEW)
+        val view = DemoHouse.repository.core().table(DemoHouse.id(34))!!
+        act(Action.SetTableAllergies(view.sitting!!, listOf(Allergen.GLUTEN), "", view.shownAllergies))
+        open(34)
+        compose.await(hasTestTag("unit-row") and hasText("Macarrons", substring = true) and hasText("gluten", substring = true))
+        compose.screenshot("TaulaAlergia")
     }
 
     /** A starter, a main and a dessert of the daily menu for one more person. */

@@ -56,6 +56,7 @@ time-days-ago =
 # unused-ok: station-marched station-cancelled-banner station-seen-cancelled
 # unused-ok: bar-no-table
 # unused-ok: station-merged station-skipped allergies-bar
+# unused-ok: allergies-note allergies-note-hint station-allergy-note station-allergy-note-gone
 # unused-ok: allergen-gluten allergen-crustaceans allergen-eggs
 # unused-ok: allergen-fish allergen-peanuts allergen-soybeans
 # unused-ok: allergen-milk allergen-nuts allergen-celery
@@ -169,6 +170,8 @@ allergies-title = Allergies, table { $name }
 allergies-bar = Allergy: { $names }
 allergies-change = Change
 allergies-none = No allergy
+allergies-note = Who or what else
+allergies-note-hint = E.g. menu 2, very serious
 allergens-list = Allergens: { $names }
 allergens-none = Allergens: none
 allergens-traces = { $name } (traces)
@@ -214,6 +217,8 @@ station-changed = { $table }: { $name } changes group
 station-cancelled = { $table }: cancelled, { $name }
 station-undone = { $table }: waiting again, { $name }
 station-allergies = { $table }: allergy added, { $names }
+station-allergy-note = { $table }: allergy note, { $note }
+station-allergy-note-gone = { $table }: allergy note removed
 station-merged = { $table }: orders merged
 station-skipped = { $table }: some lines did not go in
 allergen-gluten = Gluten

@@ -124,6 +124,7 @@ internal fun MenuTab(
                     Modifier.fillMaxWidth().testTag("dish-${dish.name}"),
                     chosen = there,
                     enabled = there || !soldOut,
+                    marks = dish.clashAllergens,
                 )
             }
         }

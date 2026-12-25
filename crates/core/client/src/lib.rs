@@ -44,8 +44,9 @@ pub use views::{
     AlertKind, ArticleTile, BillLineView, BillView, ConnectionView, DailyMenuTile, DraftLineView,
     DraftView, Look, MenuCategory, MenuDishTile, MenuView, NoticeView, PaymentView, PendingState,
     PendingTable, PendingView, ProblemView, ReviewSection, ReviewView, RoundLine, SectionView,
-    SendState, ServeItem, ServeView, SoldOutItem, SoldOutView, StationAlert, StationItem,
-    StationLine, StationTicket, StationView, TableTile, TableView, TablesView, UnitView,
+    SendState, ServeItem, ServeView, ShownAllergies, SoldOutItem, SoldOutView, StationAlert,
+    StationItem, StationLine, StationTicket, StationView, TableTile, TableView, TablesView,
+    UnitView,
 };
 
 /// The clock of the device.
@@ -286,8 +287,9 @@ pub enum Action {
     DraftAllergies {
         table: TableId,
         allergies: Vec<Allergen>,
-        /// What the sheet showed when it opened: only those can be taken away.
-        seen: Vec<Allergen>,
+        note: String,
+        /// What the sheet showed when it opened: only that can be taken away.
+        seen: ShownAllergies,
     },
     SendDraft {
         table: TableId,
@@ -330,8 +332,9 @@ pub enum Action {
     SetTableAllergies {
         sitting: SittingId,
         allergies: Vec<Allergen>,
-        /// What the sheet showed when it opened: only those can be taken away.
-        seen: Vec<Allergen>,
+        note: String,
+        /// What the sheet showed when it opened: only that can be taken away.
+        seen: ShownAllergies,
     },
     MoveSitting {
         sitting: SittingId,

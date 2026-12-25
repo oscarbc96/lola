@@ -137,7 +137,7 @@ class StationTest {
         Devices.waiter.ok(Action.SetTableAllergies(view.sitting!!, listOf(Allergen.GLUTEN), "menú 2", view.shownAllergies))
         wait(hasTestTag("notice"))
         val band = hasTestTag("allergy") and hasAnyAncestor(ticket("10"))
-        wait(band and hasText("Gluten", substring = true) and hasText("menú 2", substring = true))
+        wait(band and hasText("gluten", substring = true) and hasText("menú 2", substring = true))
         // The band heads its ticket, above everything there is to prepare.
         val top = compose.onNode(band).fetchSemanticsNode().positionInRoot.y
         assertTrue(top < compose.onNode(line("10", "Pastís")).fetchSemanticsNode().positionInRoot.y)

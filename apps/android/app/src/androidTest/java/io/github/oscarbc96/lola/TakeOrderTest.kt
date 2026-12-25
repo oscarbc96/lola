@@ -155,7 +155,7 @@ class TakeOrderTest {
         assertTrue(cells[4].y > cells[0].y)
         compose.type("allergy-note", "menú 2, molt greu")
         compose.screenshot("AlTaula")
-        compose.tap("allergy-save", scroll = true)
+        compose.tap("allergy-save")
         compose.await(hasTestTag("allergy-bar") and hasText("menú 2, molt greu", substring = true))
         compose.await(hasTestTag("allergy-bar") and hasText("Gluten", substring = true))
 

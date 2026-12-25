@@ -19,6 +19,39 @@ pub struct CommandEnvelope {
     pub command: Command,
 }
 
+/// An allergy as somebody saw it. Told again since then it has another mark, and
+/// what removes this one leaves it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenAllergy {
+    pub allergen: Allergen,
+    /// The last command that told it, if the sitting has it.
+    pub added_by: Option<CommandId>,
+}
+
+/// Who or what else: "menu 2, very serious".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AllergyNote {
+    pub text: String,
+    /// The note of the table when this one was written. The same as the text
+    /// when it only travels with an order.
+    pub seen: String,
+}
+
+impl AllergyNote {
+    /// The note left where there was `current`. The last one wins, but an empty
+    /// one only erases the note it saw.
+    pub fn over<'a>(&'a self, current: &'a str) -> &'a str {
+        let text = self.text.trim();
+        let erases_unseen = text.is_empty() && self.seen != current;
+        let only_travels = text == self.seen && !current.is_empty();
+        if erases_unseen || only_travels {
+            current
+        } else {
+            text
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
     SendOrder {
@@ -27,6 +60,12 @@ pub enum Command {
         sitting: SittingId,
         /// The allergies of the table travel with every order.
         allergies: Vec<Allergen>,
+        /// Those of them told on this device since its last order: a removal
+        /// that did not know does not take them away.
+        #[serde(default)]
+        told: Vec<Allergen>,
+        #[serde(default)]
+        allergy_note: Option<AllergyNote>,
         /// Sections the lines use and the device does not know as confirmed.
         sections: Vec<NewSection>,
         lines: Vec<OrderLine>,
@@ -71,9 +110,16 @@ pub enum Command {
     AcknowledgeNotice {
         notice: NoticeId,
     },
+    /// What changes, never the whole list: other devices change it too.
     SetTableAllergies {
         sitting: SittingId,
-        allergies: Vec<Allergen>,
+        /// Commands from before the marks carried the whole list: it only adds.
+        #[serde(default, alias = "allergies")]
+        added: Vec<Allergen>,
+        #[serde(default)]
+        removed: Vec<SeenAllergy>,
+        #[serde(default)]
+        note: Option<AllergyNote>,
     },
     /// Moves everybody to a free table.
     MoveSitting {

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -45,8 +47,10 @@ import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.AllergenMark
 import io.github.oscarbc96.lola.core.Clash
 import io.github.oscarbc96.lola.core.Course
+import io.github.oscarbc96.lola.core.ShownAllergies
 import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
+import io.github.oscarbc96.lola.ui.AllergenIcon
 
 internal fun LolaRepository.name(allergen: Allergen): String =
     text("allergen-" + allergen.name.lowercase())
@@ -115,6 +119,7 @@ internal fun Choice(
     enabled: Boolean = true,
     primary: Boolean = false,
     height: Int = LolaMinTouchTarget.value.toInt(),
+    marks: List<Allergen> = emptyList(),
 ) {
     val colors = LolaThemeTokens.colors
     val filled = chosen || primary
@@ -142,16 +147,19 @@ internal fun Choice(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            marks.forEach { AllergenIcon(it, 24.dp, Modifier.padding(end = 4.dp)) }
             if (chosen) Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(18.dp))
             Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
     }
 }
 
-/** The allergies of the table, always in sight while there are any. */
+/** The allergies of the table and their note, always in sight while there are any. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AllergyBar(repository: LolaRepository, allergies: List<Allergen>, onClick: () -> Unit) {
-    if (allergies.isEmpty()) return
+internal fun AllergyBar(repository: LolaRepository, shown: ShownAllergies?, onClick: () -> Unit) {
+    if (shown == null || (shown.allergies.isEmpty() && shown.note.isEmpty())) return
+    val allergies = shown.allergies.map { it.allergen }
     val colors = LolaThemeTokens.colors
     Surface(
         onClick = onClick,
@@ -161,12 +169,20 @@ internal fun AllergyBar(repository: LolaRepository, allergies: List<Allergen>, o
         contentColor = colors.onAllergy,
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Warning, contentDescription = null)
-            Text(
-                repository.text("allergies-bar", "names" to allergies.joinToString { repository.name(it) }),
-                Modifier.weight(1f).padding(horizontal = 8.dp),
-                fontWeight = FontWeight.Bold,
-            )
+            if (allergies.isEmpty()) Icon(Icons.Filled.Warning, contentDescription = null)
+            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    allergies.forEach { AllergenIcon(it, 28.dp, outlined = true) }
+                }
+                if (allergies.isNotEmpty()) {
+                    val names = allergies.joinToString { repository.name(it) }
+                    Text(repository.text("allergies-bar", "names" to names), fontWeight = FontWeight.Bold)
+                }
+                if (shown.note.isNotEmpty()) Text(shown.note, fontWeight = FontWeight.SemiBold)
+            }
             Text(repository.text("allergies-change"))
         }
     }

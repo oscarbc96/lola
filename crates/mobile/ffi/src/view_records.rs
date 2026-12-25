@@ -13,6 +13,37 @@ pub(crate) fn allergies(list: Vec<domain::Allergen>) -> Vec<Allergen> {
     list.into_iter().map(Into::into).collect()
 }
 
+/// An allergy and the command that told it, to give back when saving.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct SeenAllergy {
+    pub allergen: Allergen,
+    pub added_by: Option<String>,
+}
+
+/// What a sheet of allergies shows. It gives this back when it is saved.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ShownAllergies {
+    pub allergies: Vec<SeenAllergy>,
+    /// Who or what else.
+    pub note: String,
+}
+
+impl From<source::ShownAllergies> for ShownAllergies {
+    fn from(value: source::ShownAllergies) -> Self {
+        Self {
+            allergies: value
+                .allergies
+                .into_iter()
+                .map(|seen| SeenAllergy {
+                    allergen: seen.allergen.into(),
+                    added_by: seen.added_by.map(|command| text(command.0)),
+                })
+                .collect(),
+            note: value.note,
+        }
+    }
+}
+
 /// What a table tile shows first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum TileStatus {
@@ -91,6 +122,9 @@ pub enum NoticeKind {
     AllergiesAdded {
         allergies: Vec<Allergen>,
     },
+    AllergyNoteChanged {
+        note: String,
+    },
     OrdersMerged,
     LinesSkipped {
         lines: Vec<SkippedLine>,
@@ -113,6 +147,7 @@ impl From<domain::NoticeKind> for NoticeKind {
             Core::AllergiesAdded { allergies: added } => Self::AllergiesAdded {
                 allergies: allergies(added),
             },
+            Core::AllergyNoteChanged { note } => Self::AllergyNoteChanged { note },
             Core::OrdersMerged => Self::OrdersMerged,
             Core::LinesSkipped { lines } => Self::LinesSkipped {
                 lines: lines.into_iter().map(Into::into).collect(),
@@ -266,6 +301,7 @@ pub struct TableView {
     pub name: String,
     pub sitting: Option<String>,
     pub allergies: Vec<Allergen>,
+    pub shown_allergies: ShownAllergies,
     pub now: Vec<UnitView>,
     /// The last drinks of the table, to repeat them.
     pub last_round: Vec<RoundLine>,
@@ -300,6 +336,7 @@ impl From<source::TableView> for TableView {
             name: value.name,
             sitting: value.sitting.map(|sitting| text(sitting.0)),
             allergies: allergies(value.allergies),
+            shown_allergies: value.shown_allergies.into(),
             now: units(value.now),
             last_round: value
                 .last_round
@@ -375,6 +412,7 @@ pub struct DraftView {
     pub lines: Vec<DraftLineView>,
     pub total: i64,
     pub allergies: Vec<Allergen>,
+    pub shown_allergies: ShownAllergies,
     pub clashes: u32,
     pub can_send: bool,
 }
@@ -386,6 +424,7 @@ impl From<source::DraftView> for DraftView {
             lines: draft_lines(value.lines),
             total: value.total.0,
             allergies: allergies(value.allergies),
+            shown_allergies: value.shown_allergies.into(),
             clashes: count(value.clashes),
             can_send: value.can_send,
         }
@@ -404,6 +443,7 @@ pub struct ReviewView {
     pub sections: Vec<ReviewSection>,
     pub total: i64,
     pub allergies: Vec<Allergen>,
+    pub shown_allergies: ShownAllergies,
     pub clashes: u32,
     pub can_send: bool,
 }
@@ -422,6 +462,7 @@ impl From<source::ReviewView> for ReviewView {
                 .collect(),
             total: value.total.0,
             allergies: allergies(value.allergies),
+            shown_allergies: value.shown_allergies.into(),
             clashes: count(value.clashes),
             can_send: value.can_send,
         }
@@ -437,6 +478,8 @@ pub struct ArticleTile {
     pub course: Option<Course>,
     pub availability: Availability,
     pub clash: Clash,
+    /// The allergens of its mark. Empty when it is only not checked.
+    pub clash_allergens: Vec<Allergen>,
     pub needs_choice: bool,
     /// What it has, without removing anything. `None` if nobody checked.
     pub allergens: Option<Vec<AllergenMark>>,
@@ -461,6 +504,7 @@ impl From<source::ArticleTile> for ArticleTile {
             course: value.course.map(Into::into),
             availability: value.availability.into(),
             clash: value.clash.into(),
+            clash_allergens: allergies(value.clash_allergens),
             needs_choice: value.needs_choice,
             allergens: value.allergens.map(|found| {
                 found
@@ -491,6 +535,8 @@ pub struct MenuDishTile {
     pub supplement: i64,
     pub availability: Availability,
     pub clash: Clash,
+    /// The allergens of its mark. Empty when it is only not checked.
+    pub clash_allergens: Vec<Allergen>,
     pub variations: Vec<Variation>,
     pub components: Vec<Component>,
 }
@@ -539,6 +585,7 @@ impl From<source::MenuView> for MenuView {
                             supplement: dish.supplement.0,
                             availability: dish.availability.into(),
                             clash: dish.clash.into(),
+                            clash_allergens: allergies(dish.clash_allergens),
                             variations: dish.variations.into_iter().map(Into::into).collect(),
                             components: dish.components.into_iter().map(Into::into).collect(),
                         })

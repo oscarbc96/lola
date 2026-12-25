@@ -90,7 +90,7 @@ internal fun OrderScreen(
     if (menus.isNotEmpty()) tabs.add(minOf(MENU_AT, tabs.size), MENU_TAB)
     val current = tab?.takeIf { it in tabs } ?: tabs.firstOrNull()
     val lines = draft?.lines.orEmpty()
-    val allergies = draft?.allergies.orEmpty()
+    val allergies = draft?.shownAllergies
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -270,6 +270,7 @@ private fun Grid(
                         enabled = !soldOut,
                         count = own.size,
                         warning = repository.warning(tile.clash),
+                        clashing = tile.clashAllergens,
                         removeLabel = repository.text("remove-one"),
                         onRemove = { repository.tap(Action.DraftRemove(table, own.last().unit)) },
                     )

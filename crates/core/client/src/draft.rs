@@ -1,6 +1,8 @@
 //! An order being written, saved on the device until it is sent.
 
-use domain::{Allergen, ArticleId, Cents, ComponentId, Course, MenuId, Station, UnitId};
+use domain::{
+    Allergen, AllergyNote, ArticleId, Cents, ComponentId, Course, MenuId, Station, UnitId,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -8,6 +10,9 @@ pub struct Draft {
     pub lines: Vec<DraftLine>,
     /// Allergies told while writing it; `None` keeps those of the table.
     pub allergies: Option<Vec<Allergen>>,
+    /// The note of the allergies, if it changed while writing it.
+    #[serde(default)]
+    pub allergy_note: Option<AllergyNote>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

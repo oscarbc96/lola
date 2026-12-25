@@ -232,6 +232,13 @@ ha fet. **[P]** La barra pot treure o corregir begudes del compte, no plats. **[
   com "Falten al·lèrgens".
 - L'al·lèrgia viatja dins de cada comanda. Si es posa després d'enviar, genera
   un avís.
+- Un canvi d'al·lèrgies diu què s'afegeix i què es treu respecte del que es veia
+  en obrir la pantalla, mai la llista sencera. Així dos mòbils alhora, o un sense
+  connexió, no s'esborren res l'un a l'altre. Si un en treu una i l'altre la torna
+  a posar, es queda.
+- La taula té també una nota lliure ("menú 2, molt greu"). Val l'última que
+  s'escriu, i una de buida d'un mòbil que no l'havia vist no l'esborra. Surt al
+  tiquet de cuina i, si canvia després d'enviar, genera un avís.
 - L'app informa, però no substitueix preguntar a cuina.
 
 ## 8. Compte i cobrament

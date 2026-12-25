@@ -3,11 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    Allergen, Article, ArticleId, Audience, Availability, Cents, Command, CommandEnvelope,
-    CommandId, Course, DailyMenu, DeviceId, Event, InMenu, LineItem, March, NewSection, Notice,
-    NoticeId, NoticeKind, OrderLine, Payment, PaymentId, Rejection, Release, SectionId, Sitting,
-    SittingId, SkipReason, SkippedLine, Split, State, Station, TableId, TakenOff, Timestamp, Unit,
-    UnitId, UnitState, bill,
+    Allergen, AllergyNote, Article, ArticleId, Audience, Availability, Cents, Command,
+    CommandEnvelope, CommandId, Course, DailyMenu, DeviceId, Event, InMenu, LineItem, March,
+    NewSection, Notice, NoticeId, NoticeKind, OrderLine, Payment, PaymentId, Rejection, Release,
+    SectionId, SeenAllergy, Sitting, SittingId, SkipReason, SkippedLine, Split, State, Station,
+    TableId, TakenOff, Timestamp, Unit, UnitId, UnitState, bill,
 };
 
 /// How long a march can be undone.
@@ -27,6 +27,8 @@ pub fn decide(
             table,
             sitting,
             allergies,
+            told,
+            allergy_note,
             sections,
             lines,
             release,
@@ -34,6 +36,8 @@ pub fn decide(
             table: *table,
             sitting: *sitting,
             allergies,
+            told,
+            allergy_note: allergy_note.as_ref(),
             sections,
             lines,
             release: *release,
@@ -143,8 +147,23 @@ pub fn decide(
         }
         Command::CloseSitting { sitting } => close(state, now, *sitting),
         Command::ReopenSitting { sitting } => reopen(state, *sitting),
-        Command::SetTableAllergies { sitting, allergies } => {
-            set_allergies(state, cmd, now, *sitting, allergies)
+        Command::SetTableAllergies {
+            sitting,
+            added,
+            removed,
+            note,
+        } => {
+            let sitting = open_sitting(state, *sitting)?;
+            let change = AllergyChange {
+                joined: &[],
+                told: added,
+                removed,
+                note: note.as_ref(),
+            };
+            let mut notices = Notices::new(cmd, sitting.id, now);
+            let (mut events, warnings) = change.apply(sitting, &mut notices);
+            events.extend(warnings);
+            Ok(events)
         }
     }
 }
@@ -298,38 +317,70 @@ fn upsert_menu(menu: &DailyMenu) -> Result<Vec<Event>, Rejection> {
     Ok(vec![Event::DailyMenuUpserted(menu.clone())])
 }
 
-/// Replaces the allergies of the table.
-fn set_allergies(
-    state: &State,
-    cmd: &CommandEnvelope,
-    now: Timestamp,
-    sitting: SittingId,
-    allergies: &[Allergen],
-) -> Result<Vec<Event>, Rejection> {
-    let sitting = open_sitting(state, sitting)?;
-    let allergies: BTreeSet<Allergen> = allergies.iter().copied().collect();
-    if allergies == sitting.allergies {
-        return Ok(Vec::new());
-    }
-    let added: Vec<_> = allergies.difference(&sitting.allergies).copied().collect();
-    let mut events = vec![Event::AllergiesSet {
-        sitting: sitting.id,
-        allergies: allergies.into_iter().collect(),
-    }];
-    events.extend(warn_allergies(
-        sitting,
-        &added,
-        &mut Notices::new(cmd, sitting.id, now),
-    ));
-    Ok(events)
+/// What changes in the allergies of a sitting and in their note.
+struct AllergyChange<'a> {
+    /// Those that only travel with an order.
+    joined: &'a [Allergen],
+    /// Those told by this command. They get its mark, so whoever removes one
+    /// without having seen it leaves it.
+    told: &'a [Allergen],
+    removed: &'a [SeenAllergy],
+    note: Option<&'a AllergyNote>,
 }
 
-/// Tells every station that still has units of the sitting about the new
-/// allergies.
-fn warn_allergies(sitting: &Sitting, added: &[Allergen], notices: &mut Notices) -> Vec<Event> {
-    if added.is_empty() {
-        return Vec::new();
+impl AllergyChange<'_> {
+    /// The changes, and the notices to the stations that already have units.
+    fn apply(&self, sitting: &Sitting, notices: &mut Notices) -> (Vec<Event>, Vec<Event>) {
+        let mut allergies = sitting.allergies.clone();
+        let mut marks = sitting.allergy_marks.clone();
+        for seen in self.removed {
+            if marks.get(&seen.allergen).copied() == seen.added_by {
+                allergies.remove(&seen.allergen);
+                marks.remove(&seen.allergen);
+            }
+        }
+        for allergen in self.joined {
+            if allergies.insert(*allergen) {
+                marks.insert(*allergen, notices.command);
+            }
+        }
+        for allergen in self.told {
+            allergies.insert(*allergen);
+            marks.insert(*allergen, notices.command);
+        }
+
+        let mut events = Vec::new();
+        let mut warnings = Vec::new();
+        let added: Vec<_> = allergies.difference(&sitting.allergies).copied().collect();
+        if allergies != sitting.allergies || marks != sitting.allergy_marks {
+            events.push(Event::AllergiesSet {
+                sitting: sitting.id,
+                allergies: allergies.into_iter().collect(),
+                marks,
+            });
+        }
+        if !added.is_empty() {
+            let kind = NoticeKind::AllergiesAdded { allergies: added };
+            warnings.extend(warn_stations(sitting, &kind, notices));
+        }
+        let current = sitting.allergy_note.as_str();
+        let note = self.note.map_or(current, |note| note.over(current));
+        if note != current {
+            events.push(Event::AllergyNoteSet {
+                sitting: sitting.id,
+                note: note.to_owned(),
+            });
+            let kind = NoticeKind::AllergyNoteChanged {
+                note: note.to_owned(),
+            };
+            warnings.extend(warn_stations(sitting, &kind, notices));
+        }
+        (events, warnings)
     }
+}
+
+/// Tells every station that still has units of the sitting.
+fn warn_stations(sitting: &Sitting, kind: &NoticeKind, notices: &mut Notices) -> Vec<Event> {
     let stations: BTreeSet<Station> = sitting
         .units
         .values()
@@ -338,14 +389,7 @@ fn warn_allergies(sitting: &Sitting, added: &[Allergen], notices: &mut Notices) 
         .collect();
     stations
         .into_iter()
-        .map(|station| {
-            notices.raise(
-                Audience::Station(station),
-                NoticeKind::AllergiesAdded {
-                    allergies: added.to_vec(),
-                },
-            )
-        })
+        .map(|station| notices.raise(Audience::Station(station), kind.clone()))
         .collect()
 }
 
@@ -679,6 +723,8 @@ struct Order<'a> {
     table: TableId,
     sitting: SittingId,
     allergies: &'a [Allergen],
+    told: &'a [Allergen],
+    allergy_note: Option<&'a AllergyNote>,
     sections: &'a [NewSection],
     lines: &'a [OrderLine],
     release: Release,
@@ -725,26 +771,17 @@ impl Order<'_> {
             }
         };
 
-        let added: Vec<_> = self
-            .allergies
-            .iter()
-            .copied()
-            .collect::<BTreeSet<_>>()
-            .difference(&sitting.allergies)
-            .copied()
-            .collect();
         // The sitting does not hold the units of this order yet: those leave
         // with the allergies.
         let mut notices = Notices::new(cmd, sitting.id, now);
-        let warnings = warn_allergies(&sitting, &added, &mut notices);
-        if !added.is_empty() {
-            let mut allergies = sitting.allergies.clone();
-            allergies.extend(self.allergies);
-            events.push(Event::AllergiesSet {
-                sitting: sitting.id,
-                allergies: allergies.into_iter().collect(),
-            });
-        }
+        let change = AllergyChange {
+            joined: self.allergies,
+            told: self.told,
+            removed: &[],
+            note: self.allergy_note,
+        };
+        let (changes, warnings) = change.apply(&sitting, &mut notices);
+        events.extend(changes);
         for section in self.sections {
             if let Some(event) = add_section(&sitting, section.id, section.course) {
                 sitting.evolve(&event);

@@ -40,6 +40,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+/** Taken by the tests before this one. */
 private const val TABLE = 3
 private const val SCALE = 1.5f
 
@@ -86,6 +87,7 @@ class LargeTextTest {
 
     private fun order() = buildList {
         compose.openTable("$TABLE")
+        compose.tap("table-add")
         compose.await(article("Canya"))
         addAll(wrong("order"))
         compose.tap("allergies")

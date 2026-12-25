@@ -92,8 +92,7 @@ class ServiceTest {
 
     private fun drinksFromTheBar(station: LolaCore) {
         prepare(station, Station.BAR)
-        compose.await(hasTestTag("per-portar") and hasText(TABLE, substring = true))
-        serve()
+        serve("2  Canya")
     }
 
     private fun marchWithTheWifiCut() {
@@ -127,8 +126,7 @@ class ServiceTest {
         station.request(Action.ChangeRole(Role.KITCHEN, null))
         eventually("the device is the kitchen") { station.connection().role == Role.KITCHEN }
         prepare(station, Station.KITCHEN)
-        compose.await(hasTestTag("per-portar") and hasText(TABLE, substring = true))
-        serve()
+        serve("1  Croquetes", "1  Amanida verda", "1  Macarrons", "1  Vedella guisada")
         // The device goes back to what the other tests expect.
         station.request(Action.ChangeRole(Role.BAR, null))
         eventually("the device is the bar again") { station.connection().role == Role.BAR }
@@ -147,9 +145,12 @@ class ServiceTest {
         }
     }
 
-    private fun serve() {
+    /** Takes all of it at once: what is ready reaches the phone dish by dish. */
+    private fun serve(vararg lines: String) {
+        compose.await(hasTestTag("per-portar") and hasText(TABLE, substring = true))
         compose.tap("per-portar")
         compose.waitForTag("serve-card-$TABLE")
+        lines.forEach { compose.await(hasText(it) and hasAnyAncestor(hasTestTag("serve-card-$TABLE"))) }
         compose.screenshot("e2e-serve")
         val served = hasTestTag("served") and hasContentDescription("Portat a la taula $TABLE")
         compose.tap(served, scroll = true)
@@ -159,6 +160,11 @@ class ServiceTest {
     }
 
     private fun splitAndClose() {
+        // Until the seconds to undo it go by, what was taken to the table is not recorded.
+        eventually("all of the table is served") {
+            val view = DemoHouse.repository.core().table(DemoHouse.id(TABLE_ID))!!
+            (view.now + view.sections.flatMap { it.units }).all { it.state == UnitState.SERVED }
+        }
         compose.openTable(TABLE)
         compose.tap("table-bill")
         compose.waitForTag("bill-screen")
@@ -172,8 +178,8 @@ class ServiceTest {
             compose.awaitCount(hasTestTag("bill-part-paid"), paid + 1)
         }
         compose.await(hasTestTag("bill-close") and isEnabled())
+        // All is served and paid: it closes without asking.
         compose.tap("bill-close")
-        compose.tap("bill-confirm")
         compose.waitForTables()
         compose.await(tile(TABLE) and hasText("Lliure"))
     }

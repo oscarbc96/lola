@@ -21,6 +21,7 @@ import io.github.oscarbc96.lola.core.UnitState
 import io.github.oscarbc96.lola.station.eventually
 import io.github.oscarbc96.lola.station.network
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
@@ -146,20 +147,21 @@ class SectionsTest {
         compose.tap(hasTestTag("unit-row") and hasText("Lluç", substring = true), scroll = true)
         compose.waitForTag("move-sheet")
         compose.tap("send-now", scroll = true)
-        eventually("only the hake goes to the kitchen") {
-            val view = DemoHouse.repository.core().table(DemoHouse.id(12))!!
-            view.sections.flatMap { it.units }.filter { it.state == UnitState.TO_PREPARE }.map { it.name }
-                .let { out -> out.size == 1 && out.single().startsWith("Lluç") }
-        }
-        // The rest still waits for its march.
+        // Waits on the clock of the screen: what the tap started runs on it.
         compose.waitForTag("undo-march")
+        val units = DemoHouse.repository.core().table(DemoHouse.id(12))!!.sections.flatMap { it.units }
+        // The rest still waits for its march.
+        assertEquals(listOf("Lluç al forn"), units.filter { it.state != UnitState.WAITING }.map { it.name })
+        assertEquals(3, units.size)
     }
 
     /** [AdminHouseTest] gave the dish its supplement. */
     @Test
     fun theSupplementOfADishFollowsItsName() {
         compose.waitForTables()
+        // Taken since [PairAndSeeTablesTest].
         compose.openTable("3")
+        compose.tap("table-add")
         compose.tap("tab-menu")
         compose.await(hasTestTag("dish-Hamburguesa") and hasText("Hamburguesa +3,00", substring = true))
     }

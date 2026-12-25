@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import io.github.oscarbc96.lola.waiter.serve.Serving
 import io.github.oscarbc96.lola.LolaRepository
@@ -117,10 +118,12 @@ private fun Zone(
         Text(repository.text(name), Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(repository.text("zone-free", "count" to free.toString()))
     }
-    tables.chunked(COLUMNS).forEach { row ->
+    // Large text needs wider tables: the state must not break in the middle of a word.
+    val columns = (COLUMNS / LocalDensity.current.fontScale).toInt().coerceIn(2, COLUMNS)
+    tables.chunked(columns).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { TableTile(it, onClick = { onOpen(it) }, Modifier.weight(1f)) }
-            repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

@@ -174,6 +174,16 @@ class SectionsTest {
         compose.tap("cancel-one", scroll = true)
         compose.tap("confirm-cancel")
         compose.awaitGone(hasTestTag("unit-row") and hasText("Canya", substring = true))
+
+        // The demo house leaves a dish on the stove at table 31.
+        compose.tap("back")
+        compose.waitForTables()
+        open(31)
+        compose.tap(hasTestTag("unit-row") and hasText("Llenties", substring = true), scroll = true)
+        compose.tap("cancel-one", scroll = true)
+        compose.waitForTag("confirm-cancel")
+        compose.tap("confirm-back")
+        compose.await(hasTestTag("unit-row") and hasText("Llenties", substring = true))
     }
 
     @Test

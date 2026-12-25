@@ -15,7 +15,7 @@ use client::{ActResult, Action, Client, LinkState, Options};
 use domain::{
     Allergen, Article, ArticleId, Cents, Command, Component, ComponentId, Course, DailyMenu,
     MenuCourse, MenuDish, MenuId, Presence, Release, Role, Staff, StaffId, Station, Table, TableId,
-    TableKind, Variation, VariationOption,
+    TableKind, UnitState, Variation, VariationOption,
 };
 use protocol::{PairingCode, Secret};
 use server::{Clocks, Config, Server, link_admin, terminal_qr};
@@ -161,6 +161,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         },
     )?;
     wait("the order to be saved", || waiter.queued() == 0)?;
+    // Only the house of the waiter's tests: those of the stations count their tickets.
+    if bar {
+        start_cooking(&data, &admin, &waiter, &address, table(31))?;
+    }
     drop((waiter, admin));
 
     // The QR as text and as the server draws it, for the scanner of the app.
@@ -176,6 +180,64 @@ fn main() -> Result<(), Box<dyn Error>> {
     std::fs::write(out, code.code.expose())?;
     serving.join().map_err(|_| "the server stopped")??;
     Ok(())
+}
+
+/// A dish the kitchen has started, so cancelling it asks first.
+fn start_cooking(
+    data: &std::path::Path,
+    admin: &Client,
+    waiter: &Client,
+    address: &str,
+    table: TableId,
+) -> Result<(), Box<dyn Error>> {
+    request(
+        admin,
+        Action::CreatePairing {
+            role: Role::Kitchen,
+        },
+    )?;
+    let code = admin
+        .look(|look| look.session.pairing.clone())
+        .ok_or("no pairing code")?;
+    let kitchen = device(
+        &data.join("kitchen"),
+        &PairingCode {
+            server: address.to_owned(),
+            ..code
+        },
+    )?;
+    ok(
+        waiter,
+        Action::DraftAdd {
+            table,
+            article: article_id(11),
+            choices: Vec::new(),
+            removed: Vec::new(),
+            note: String::new(),
+        },
+    )?;
+    ok(
+        waiter,
+        Action::SendDraft {
+            table,
+            release: Release::First,
+        },
+    )?;
+    let item = || {
+        kitchen.look(|look| {
+            client::views::station(look, Station::Kitchen)
+                .queue
+                .iter()
+                .find(|item| item.table == table)
+                .map(|item| (item.sitting, item.unit, item.state))
+        })
+    };
+    wait("the dish reaches the kitchen", || item().is_some())?;
+    let (sitting, unit, _) = item().ok_or("no dish")?;
+    ok(&kitchen, Action::Tap { sitting, unit })?;
+    wait("the dish to be cooking", || {
+        matches!(item(), Some((.., UnitState::Preparing))) && kitchen.queued() == 0
+    })
 }
 
 fn article_id(n: u128) -> ArticleId {

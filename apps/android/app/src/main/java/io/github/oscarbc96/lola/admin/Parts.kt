@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +50,7 @@ internal fun Pill(
     color: Color = LolaThemeTokens.colors.chip,
     content: Color = LolaThemeTokens.colors.ink,
     enabled: Boolean = true,
+    icon: ImageVector? = null,
 ) {
     Button(
         onClick = onClick,
@@ -61,6 +63,7 @@ internal fun Pill(
             disabledContentColor = LolaThemeTokens.colors.onDisabled,
         ),
     ) {
+        icon?.let { Icon(it, contentDescription = null, Modifier.padding(end = 8.dp)) }
         Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
 }

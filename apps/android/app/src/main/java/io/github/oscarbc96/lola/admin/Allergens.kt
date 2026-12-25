@@ -26,7 +26,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
@@ -163,11 +170,18 @@ private fun Tile(
     val colors = LolaThemeTokens.colors
     Surface(
         onClick = onTap,
-        modifier = modifier.heightIn(min = 104.dp).testTag("allergen-${glyph.allergen.name}"),
+        // Traces are dashed, so that they do not differ from "contains" by colour alone.
+        modifier = modifier
+            .heightIn(min = 104.dp)
+            .testTag("allergen-${glyph.allergen.name}")
+            .drawWithContent {
+                drawContent()
+                if (presence == Presence.TRACES) dashedBorder(colors.primary)
+            },
         shape = RoundedCornerShape(14.dp),
         color = if (presence == Presence.CONTAINS) colors.chip else colors.ground,
         contentColor = colors.ink,
-        border = presence?.let { BorderStroke(3.dp, colors.primary) },
+        border = if (presence == Presence.CONTAINS) BorderStroke(3.dp, colors.primary) else null,
     ) {
         Column(
             Modifier.padding(horizontal = 2.dp, vertical = 8.dp),
@@ -187,4 +201,15 @@ private fun Tile(
             }
         }
     }
+}
+
+private fun DrawScope.dashedBorder(color: Color) {
+    val width = 3.dp.toPx()
+    drawRoundRect(
+        color,
+        topLeft = Offset(width / 2, width / 2),
+        size = Size(size.width - width, size.height - width),
+        cornerRadius = CornerRadius(14.dp.toPx() - width / 2),
+        style = Stroke(width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))),
+    )
 }

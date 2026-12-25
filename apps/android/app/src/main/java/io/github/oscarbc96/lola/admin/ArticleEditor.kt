@@ -288,6 +288,7 @@ internal fun ArticleEditor(
                         color = colors.dangerContainer,
                         content = colors.onDangerContainer,
                         enabled = !busy,
+                        icon = Icons.Filled.Delete,
                     )
                 }
             }
@@ -470,6 +471,7 @@ private fun Variations(repository: LolaRepository, draft: ArticleDraft, onChange
                 repository.text("article-option-add"),
                 { put(group.copy(options = group.options + OptionDraft())) },
                 Modifier.fillMaxWidth(),
+                icon = Icons.Filled.Add,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(group.required, { put(group.copy(required = it)) })
@@ -481,5 +483,6 @@ private fun Variations(repository: LolaRepository, draft: ArticleDraft, onChange
         repository.text("article-variation-add"),
         { onChange(draft.copy(variations = draft.variations + VariationDraft())) },
         Modifier.fillMaxWidth().testTag("variation-add"),
+        icon = Icons.Filled.Add,
     )
 }

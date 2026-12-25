@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,6 +80,7 @@ internal fun StaffSection(repository: LolaRepository, saver: Saver, host: AdminH
             repository.text("admin-staff-add"),
             { new = repository.newId() },
             Modifier.fillMaxWidth().testTag("staff-add"),
+            icon = Icons.Filled.Add,
             enabled = new == null,
         )
     }

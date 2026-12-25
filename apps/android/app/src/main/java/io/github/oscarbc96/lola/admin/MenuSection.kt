@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -62,7 +64,7 @@ internal fun MenuSection(
     val leave = repository.text("admin-leave-text", "name" to repository.text("admin-menu-title"))
     SideEffect { host.unsaved(leave.takeIf { dirty }) }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -190,6 +192,7 @@ private fun AddDish(
             repository.text("admin-menu-add"),
             { open = true },
             Modifier.fillMaxWidth().testTag("menu-add-${course.name}"),
+            icon = Icons.Filled.Add,
         )
         DropdownMenu(open, onDismissRequest = { open = false }, containerColor = LolaThemeTokens.colors.surface) {
             offered.forEach {

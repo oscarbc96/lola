@@ -12,8 +12,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,8 +81,14 @@ internal fun DevicesSection(
             Modifier.fillMaxWidth().testTag("link-device"),
             color = LolaThemeTokens.colors.primary,
             content = LolaThemeTokens.colors.onPrimary,
+            icon = Icons.Filled.Add,
         )
-        Pill(repository.text("admin-wifi"), onWifi, Modifier.fillMaxWidth().testTag("admin-wifi"))
+        Pill(
+            repository.text("admin-wifi"),
+            onWifi,
+            Modifier.fillMaxWidth().testTag("admin-wifi"),
+            icon = Icons.Filled.Settings,
+        )
         session?.backup?.let { backup ->
             Card(Modifier.testTag("backup-card")) {
                 Text(repository.text("admin-backup"), fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -144,6 +153,7 @@ private fun DeviceCard(repository: LolaRepository, device: Device, own: Boolean,
                     },
                     Modifier.testTag("unlink-${device.name}").semantics { contentDescription = unlink },
                     enabled = !saver.busy,
+                    icon = Icons.Filled.Delete,
                 )
             }
         }

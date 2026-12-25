@@ -461,6 +461,15 @@ goes-kitchen = To the kitchen
 goes-bar = To the bar
 menu-noted = (note)
 
+# unused-ok: bill-button bill-title bill-mode-equal bill-mode-items bill-left
+# unused-ok: bill-no-receipt bill-people bill-people-less bill-people-more bill-per-person
+# unused-ok: bill-uneven bill-items-paid bill-tap-paid bill-person bill-paid
+# unused-ok: bill-tap-items bill-units-left bill-parts-left bill-picked bill-share
+# unused-ok: bill-share-of bill-between bill-charge-next bill-choose bill-only-equal
+# unused-ok: bill-close bill-close-ask bill-unserved bill-close-yes bill-closed-undo
+# unused-ok: bill-was-closed bill-split-ask bill-split-more bill-split-how-many
+# unused-ok: bill-split-none bill-unpriced-title bill-unpriced-hint bill-special
+# unused-ok: bill-continue bill-already-paid bill-changed bill-payments bill-equal-part
 bill-button = Bill
 bill-title = Bill, table { $name }
 bill-mode-equal = Equal parts

@@ -1,0 +1,310 @@
+package io.github.oscarbc96.lola.bill
+
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.oscarbc96.lola.DemoHouse
+import io.github.oscarbc96.lola.MainActivity
+import io.github.oscarbc96.lola.await
+import io.github.oscarbc96.lola.awaitCount
+import io.github.oscarbc96.lola.awaitGone
+import io.github.oscarbc96.lola.core.ActResult
+import io.github.oscarbc96.lola.core.Action
+import io.github.oscarbc96.lola.core.Course
+import io.github.oscarbc96.lola.core.ItemShare
+import io.github.oscarbc96.lola.core.LinkState
+import io.github.oscarbc96.lola.core.Release
+import io.github.oscarbc96.lola.core.Split
+import io.github.oscarbc96.lola.core.Station
+import io.github.oscarbc96.lola.openTable
+import io.github.oscarbc96.lola.screenshot
+import io.github.oscarbc96.lola.station.eventually
+import io.github.oscarbc96.lola.station.network
+import io.github.oscarbc96.lola.station.ok
+import io.github.oscarbc96.lola.tap
+import io.github.oscarbc96.lola.waitForTables
+import io.github.oscarbc96.lola.waitForTag
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val CANYA = 1
+private const val AIGUA = 3
+private const val CROQUETES = 5
+private const val CREMA = 8
+
+/**
+ * The bill, spec section 8, against the demo house; every test uses its own
+ * table. The screenshots carry the names of the screens of the design.
+ */
+@RunWith(AndroidJUnit4::class)
+class BillTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val repository get() = DemoHouse.repository
+
+    private fun act(action: Action) = runBlocking {
+        val result = repository.act(action)
+        check(result !is ActResult.Refused) { "$action: $result" }
+    }
+
+    private fun settled() = eventually("the order is saved") { repository.core().connection().sending == 0u }
+
+    private fun order(table: Int, vararg articles: Int) {
+        compose.waitForTables()
+        articles.forEach {
+            act(Action.DraftAdd(DemoHouse.id(table), DemoHouse.id(it), emptyList(), emptyList(), ""))
+        }
+        act(Action.SendDraft(DemoHouse.id(table), Release.HOLD))
+        settled()
+    }
+
+    private fun sitting(table: Int) = requireNotNull(repository.core().table(DemoHouse.id(table))?.sitting)
+
+    private fun openBill(table: Int) {
+        compose.waitForTables()
+        compose.openTable("$table")
+        compose.tap("table-bill")
+        compose.waitForTag("bill-screen")
+    }
+
+    private fun byItems(table: Int) {
+        openBill(table)
+        compose.tap("bill-mode-items")
+    }
+
+    private fun money(cents: Int) = repository.money(cents.toLong())
+
+    private fun left(cents: Int) =
+        compose.await(hasTestTag("bill-left") and hasText(money(cents), substring = true))
+
+    private fun row(name: String) = hasTestTag("bill-row") and hasText(name, substring = true)
+
+    private fun pick(name: String) = compose.tap(row(name), scroll = true)
+
+    private fun pay() = compose.tap("bill-pay")
+
+    private fun people(n: Int) {
+        compose.waitForTag("bill-people")
+        compose.onNodeWithTag("bill-people").performTextReplacement("$n")
+        compose.onNodeWithTag("bill-people").assertTextContains("$n")
+    }
+
+    private fun payPart(paid: Int) {
+        compose.waitForTag("bill-part")
+        compose.onAllNodesWithTag("bill-part").onFirst().performClick()
+        compose.awaitCount(hasTestTag("bill-part-paid"), paid)
+    }
+
+    private fun close(asks: Boolean = true) {
+        compose.tap("bill-close")
+        if (asks) compose.tap("bill-confirm")
+        compose.waitForTables()
+    }
+
+    @Test
+    fun byItemsToZeroAsksBeforeClosingAndCanBeReopened() {
+        order(20, CANYA, CANYA, CREMA)
+        byItems(20)
+        pick("Canya")
+        pick("Crema")
+        compose.await(hasTestTag("bill-pay") and hasText(money(770), substring = true))
+        compose.screenshot("Seu1")
+        pay()
+        left(220)
+        compose.screenshot("Seu3")
+        pick("Canya")
+        compose.screenshot("PerPlats")
+        pay()
+        left(0)
+        compose.screenshot("Seu4")
+        compose.tap("bill-close")
+        compose.waitForTag("bill-confirm")
+        compose.screenshot("Dialeg2")
+        compose.tap("bill-confirm")
+        compose.waitForTables()
+        compose.waitForTag("bill-closed-undo")
+        compose.screenshot("bill-closed")
+        compose.tap("bill-closed-undo")
+        compose.awaitGone(hasTestTag("bill-closed-undo"))
+        openBill(20)
+        left(0)
+        close()
+    }
+
+    @Test
+    fun equalPartsToZeroAndClose() {
+        order(21, CANYA, CREMA, CROQUETES)
+        openBill(21)
+        people(4)
+        compose.awaitCount(hasTestTag("bill-part"), 4)
+        compose.screenshot("Iguals1")
+        payPart(1)
+        compose.screenshot("PartsIguals")
+        payPart(2)
+        compose.screenshot("Iguals2")
+        payPart(3)
+        payPart(4)
+        left(0)
+        compose.screenshot("Iguals3")
+        close()
+    }
+
+    @Test
+    fun mixedToZeroAndClose() {
+        order(22, CANYA, CREMA, CROQUETES, AIGUA)
+        byItems(22)
+        pick("Canya")
+        pick("Crema")
+        compose.screenshot("Mixt1")
+        pay()
+        left(1030)
+        compose.tap("bill-mode-equal")
+        people(3)
+        compose.screenshot("Mixt2")
+        payPart(1)
+        payPart(2)
+        payPart(3)
+        left(0)
+        compose.screenshot("Mixt3")
+        close()
+    }
+
+    @Test
+    fun aBottleSharedByFour() {
+        order(23, AIGUA)
+        byItems(23)
+        val share = hasTestTag("bill-share") and hasContentDescription("Aigua", substring = true)
+        compose.tap(share)
+        compose.waitForTag("bill-split")
+        compose.screenshot("Seu2")
+        compose.tap("split-more")
+        compose.onNodeWithTag("split-count").performTextReplacement("9")
+        compose.onNodeWithTag("split-count").assertTextContains("9")
+        compose.screenshot("bill-split-typed")
+        compose.tap("split-more-go")
+        compose.await(row("Aigua") and hasText("9", substring = true))
+        compose.tap(share)
+        compose.tap("split-4")
+        for (paid in 1..4) {
+            pick("Aigua")
+            pay()
+            left(180 - 45 * paid)
+        }
+        close()
+    }
+
+    @Test
+    fun aPaymentCanBeUndone() {
+        order(24, CANYA, CREMA)
+        byItems(24)
+        pick("Canya")
+        pay()
+        left(550)
+        compose.tap("bill-payment-undo", scroll = true)
+        left(770)
+        compose.tap("bill-mode-equal")
+        people(2)
+        payPart(1)
+        left(385)
+        compose.tap("bill-part-paid")
+        left(770)
+    }
+
+    @Test
+    fun aSpecialOrderWithoutPriceBlocksPayment() {
+        compose.waitForTables()
+        act(Action.DraftAddSpecial(DemoHouse.id(25), "Arròs negre", Station.KITCHEN, null, Course.MAINS))
+        order(25, CANYA)
+        openBill(25)
+        compose.waitForTag("bill-unpriced")
+        compose.onAllNodesWithTag("bill-pay").assertCountEquals(0)
+        compose.onAllNodesWithTag("bill-part").assertCountEquals(0)
+        compose.onAllNodesWithTag("bill-close").assertCountEquals(0)
+        compose.onNodeWithTag("bill-price-go").assertIsNotEnabled()
+        compose.screenshot("PreuPendent")
+        compose.onNodeWithTag("bill-price").performTextReplacement("12")
+        compose.tap("bill-price-go")
+        compose.waitForTag("bill-mode-items")
+        left(1420)
+    }
+
+    @Test
+    fun whenTwoPhonesPayTheSameTheSecondSeesItIsPaid() {
+        order(26, CANYA, CREMA)
+        byItems(26)
+        pick("Canya")
+        val sitting = sitting(26)
+        DemoHouse.bar().use { bar ->
+            eventually("the bar is on") { bar.connection().link == LinkState.ONLINE }
+            eventually("the bar has the bill") { bar.bill(sitting)?.lines?.size == 2 }
+            val canya = bar.bill(sitting)!!.lines.first { it.name == "Canya" }.unit
+            bar.ok(Action.Pay(sitting, Split.Items(listOf(ItemShare(canya, 1u, 1u)))))
+            compose.await(hasTestTag("bill-message") and hasText("Ja cobrada", substring = true))
+        }
+        left(550)
+        compose.screenshot("bill-already-paid")
+        assertEquals(1, repository.core().bill(sitting)!!.payments.size)
+    }
+
+    @Test
+    fun theScreenSaysNoReceiptOrInvoiceIsIssued() {
+        order(27, CANYA)
+        openBill(27)
+        val says = hasTestTag("bill-no-receipt") and hasText("no emet tiquets ni factures", substring = true)
+        compose.await(says)
+        compose.tap("bill-mode-items")
+        compose.await(says)
+    }
+
+    @Test
+    fun withoutTheServerNothingIsChargedAndTheScreenSaysWhy() {
+        order(28, CANYA)
+        byItems(28)
+        pick("Canya")
+        try {
+            network(false)
+            eventually("offline") { repository.core().connection().link != LinkState.ONLINE }
+            pay()
+            compose.await(
+                hasTestTag("bill-message") and hasText(repository.text("refused-offline"), substring = true),
+            )
+            left(220)
+        } finally {
+            network(true)
+            eventually("online again") { repository.core().connection().link == LinkState.ONLINE }
+        }
+        assertEquals(0, repository.core().bill(sitting(28))!!.payments.size)
+    }
+
+    @Test
+    fun leavingHalfwayAndADishCancelledUnderTheFingerChargeNothing() {
+        order(29, CANYA, CREMA)
+        byItems(29)
+        pick("Crema")
+        compose.tap("back")
+        compose.waitForTag("table-screen")
+        compose.tap("table-bill")
+        compose.tap("bill-mode-items")
+        pick("Crema")
+        val sitting = sitting(29)
+        val crema = repository.core().bill(sitting)!!.lines.first { it.name == "Crema catalana" }.unit
+        act(Action.CancelUnit(sitting, crema))
+        left(220)
+        compose.onNodeWithTag("bill-pay").assertIsNotEnabled()
+        assertEquals(0, repository.core().bill(sitting)!!.payments.size)
+    }
+}

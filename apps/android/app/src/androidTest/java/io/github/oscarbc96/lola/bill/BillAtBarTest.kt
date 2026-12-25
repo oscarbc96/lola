@@ -1,0 +1,52 @@
+package io.github.oscarbc96.lola.bill
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.oscarbc96.lola.MainActivity
+import io.github.oscarbc96.lola.core.Role
+import io.github.oscarbc96.lola.screenshot
+import io.github.oscarbc96.lola.station.BEER
+import io.github.oscarbc96.lola.station.Devices
+import io.github.oscarbc96.lola.station.id
+import io.github.oscarbc96.lola.station.order
+import io.github.oscarbc96.lola.tap
+import io.github.oscarbc96.lola.waitForTag
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The bar opens the same bill, from what is left to charge. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+class BillAtBarTest {
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    @Test
+    fun theBarChargesInPartsAndCanReopen() {
+        Devices.app(Role.BAR)
+        Devices.waiter.order(id(20), BEER, BEER)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.tap("pending-20")
+            compose.tap("pending-bill-open")
+            compose.waitForTag("bill-screen")
+            compose.screenshot("bill-bar")
+            repeat(2) {
+                compose.waitForTag("bill-part")
+                compose.onAllNodesWithTag("bill-part").onFirst().performClick()
+                compose.waitForIdle()
+            }
+            compose.tap("bill-close")
+            compose.tap("bill-confirm")
+            compose.waitForTag("bill-closed-undo")
+            compose.tap("bill-closed-undo")
+            compose.waitForTag("pending-20")
+        }
+    }
+}

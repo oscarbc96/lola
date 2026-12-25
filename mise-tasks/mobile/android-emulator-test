@@ -25,14 +25,26 @@ collect() {
     tar -C "$shots" -x 2>/dev/null || true
 }
 
+# A composition applied off the main thread is only logged: the tests can pass
+# and the app crash later, far from the cause.
+composition_errors() {
+  if grep -m5 -A20 'Error was captured in composition' "$shots/logcat.txt" >&2; then
+    echo "logcat holds a composition error" >&2
+    return 1
+  fi
+}
+
 # Whatever happens, keep the screenshots and the logs.
 finish() {
+  status=$?
   stop_server
   mkdir -p "$shots"
   collect
   adb logcat -d >"$shots/logcat.txt" 2>/dev/null || true
   cp "$work/server.log" "$shots/server.log" 2>/dev/null || true
   rm -rf "$work"
+  composition_errors || status=1
+  exit "$status"
 }
 trap finish EXIT
 
@@ -54,6 +66,9 @@ start_server() {
 }
 start_server "$work/code"
 
+# The whole run fits: the check at the end reads all of it.
+adb logcat -G 16M
+adb logcat -c
 adb install -r "$apks/debug/app-debug.apk"
 adb install -r "$apks/androidTest/debug/app-debug-androidTest.apk"
 # Wifi only, as the server of a venue is: an app started while the wifi is still
@@ -83,6 +98,7 @@ encoded() { base64 <"$1" | tr -d '\n'; }
 instrument -e class "$package.ServerQrTest" \
   -e lolaQr "$(encoded "$work/code.qr")" -e lolaTerminal "$(encoded "$work/code.terminal")"
 instrument -e class "$package.PairAndSeeTablesTest" -e lolaCode "$(cat "$work/code")"
+instrument -e class "$package.AdminPinTest"
 instrument -e class "$package.TakeOrderTest"
 instrument -e class "$package.AdminCartaTest"
 instrument -e class "$package.AdminHouseTest"

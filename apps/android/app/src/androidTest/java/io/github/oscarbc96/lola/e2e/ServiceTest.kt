@@ -65,7 +65,7 @@ class ServiceTest {
             drinksFromTheBar(station)
             marchWithTheWifiCut()
             cookAndServe(station)
-            splitAndClose()
+            splitAndClose(station)
         }
     }
 
@@ -159,7 +159,7 @@ class ServiceTest {
         compose.waitForTables()
     }
 
-    private fun splitAndClose() {
+    private fun splitAndClose(station: LolaCore) {
         // Until the seconds to undo it go by, what was taken to the table is not recorded.
         eventually("all of the table is served") {
             val view = DemoHouse.repository.core().table(DemoHouse.id(TABLE_ID))!!
@@ -182,6 +182,14 @@ class ServiceTest {
         compose.tap("bill-close")
         compose.waitForTables()
         compose.await(tile(TABLE) and hasText("Lliure"))
+        // The phone frees it at once: the server took it if the other device sees it too.
+        eventually("the payments and the closing are sent") {
+            DemoHouse.repository.core().connection().sending == 0u
+        }
+        eventually("the table is free on the other device") {
+            val table = station.table(DemoHouse.id(TABLE_ID))
+            table != null && table.sitting == null
+        }
     }
 
     companion object {

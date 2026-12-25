@@ -261,6 +261,7 @@ fn a_full_service_stays_fast() {
         .iter()
         .map(|(_, tapped, answered)| answered.duration_since(*tapped))
         .collect());
+    println!("send to kitchen: p95 {to_kitchen:?}, answered in p95 {answered:?}");
     assert!(
         to_kitchen < SEND_LIMIT,
         "send to kitchen: p95 {to_kitchen:?}, the sender answered in p95 {answered:?}"
@@ -273,6 +274,7 @@ fn a_full_service_stays_fast() {
         back.look(|look| look.session.link == LinkState::Online && look.session.seq >= now)
     });
     let took = start.elapsed();
+    println!("catch up: {took:?}");
     assert!(took < CATCH_UP_LIMIT, "catch up: {took:?}");
     assert_eq!(dishes(&back), dishes(&kitchen));
     let cooking = kitchen.look(|look| views::station(look, Station::Kitchen).queue.len());

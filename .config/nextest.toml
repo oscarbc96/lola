@@ -14,6 +14,8 @@ threads-required = "num-test-threads"
 [[profile.default.overrides]]
 filter = "package(server) & test(=load::a_full_service_stays_fast)"
 threads-required = "num-test-threads"
+# It tells how far from the limits it is.
+success-output = "immediate"
 
 # CI reports every failing test, not only the first.
 [profile.ci]

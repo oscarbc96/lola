@@ -96,3 +96,50 @@ fn the_last_difference_is_used_after_a_restart_without_the_server() {
     let waiter = waiter.reopen();
     assert!(waiter.look(|look| (look.now.0 - now().0).abs() < 5_000));
 }
+
+fn times_are_right_on_both_phones(skew: i64) {
+    let house = House::new();
+    let admin = house.admin();
+    let waiter = Phone::waiter(&admin, ANNA);
+    let kitchen = Phone::new();
+    kitchen
+        .client
+        .pair_with(&admin.pairing(Role::Kitchen), "Kitchen")
+        .unwrap();
+    kitchen.idle();
+    waiter.skew.store(skew, SeqCst);
+    kitchen.skew.store(-skew, SeqCst);
+    corrected(&waiter);
+    corrected(&kitchen);
+
+    waiter.send(T1, &[STEAK], Release::First);
+    waiter.idle();
+    eventually("the ticket reaches the kitchen", || {
+        !kitchen
+            .look(|look| views::station(look, Station::Kitchen))
+            .tickets
+            .is_empty()
+    });
+    let view = kitchen.look(|look| views::station(look, Station::Kitchen));
+    assert_eq!(view.tickets[0].minutes, 0);
+    // The march can still be undone, and the server stamped the unit once.
+    let table = waiter.look(|look| views::table(look, T1)).unwrap();
+    assert!(table.sections.iter().any(|s| s.marched && s.can_undo));
+    let state = admin.state();
+    let sitting = &state.sittings[&state.occupied[&T1]];
+    for unit in sitting.units.values() {
+        assert!((unit.taken_at.0 - now().0).abs() < 5_000, "{unit:?}");
+    }
+    let shown = waiter.look(|look| units_at(look, T1));
+    assert_eq!(shown.len(), 1);
+}
+
+#[test]
+fn times_are_right_with_the_waiter_behind() {
+    times_are_right_on_both_phones(-FIVE_MINUTES);
+}
+
+#[test]
+fn times_are_right_with_the_waiter_ahead() {
+    times_are_right_on_both_phones(FIVE_MINUTES);
+}

@@ -229,6 +229,7 @@ link-title = Vincular dispositiu
 link-role = Què farà el dispositiu nou
 link-help = Obre Lola al dispositiu nou i escaneja. Es connecta al wifi i queda configurat sol.
 link-no-camera = Sense càmera
+link-address = Adreça
 link-warning = El codi val 10 minuts i un sol dispositiu. El QR porta la contrasenya del wifi: ensenya'l només al teu equip.
 link-new = Codi nou
 refused-offline = Cal connexió amb el servidor. Torna-ho a provar quan torni el wifi.

@@ -42,6 +42,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -285,7 +286,7 @@ internal fun ArticleEditor(
                             )
                         },
                         Modifier.fillMaxWidth().testTag("article-delete"),
-                        color = colors.dangerContainer,
+                        color = Color.Transparent,
                         content = colors.onDangerContainer,
                         enabled = !busy,
                         icon = Icons.Filled.Delete,

@@ -94,19 +94,21 @@ internal fun MenuSection(
                 )
             }
             MenuCourse.entries.forEach { course ->
-                Text(repository.text(course.textId), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                draft.dishes.filter { it.course == course }.forEach { dish ->
-                    Dish(repository, all.find { it.id == dish.article }, dish, saver, host) { changed ->
-                        typed = draft.copy(
-                            dishes = draft.dishes.mapNotNull { if (it === dish) changed else it },
-                        )
+                Card {
+                    Text(repository.text(course.textId), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    draft.dishes.filter { it.course == course }.forEach { dish ->
+                        Dish(repository, all.find { it.id == dish.article }, dish, saver, host) { changed ->
+                            typed = draft.copy(
+                                dishes = draft.dishes.mapNotNull { if (it === dish) changed else it },
+                            )
+                        }
                     }
+                    AddDish(
+                        repository,
+                        course,
+                        all.filter { article -> draft.dishes.none { it.course == course && it.article == article.id } },
+                    ) { typed = draft.copy(dishes = draft.dishes + DishDraft(it.id, course)) }
                 }
-                AddDish(
-                    repository,
-                    course,
-                    all.filter { article -> draft.dishes.none { it.course == course && it.article == article.id } },
-                ) { typed = draft.copy(dishes = draft.dishes + DishDraft(it.id, course)) }
             }
         }
         val title = repository.text("admin-menu-activate-title")
@@ -140,7 +142,7 @@ private fun Dish(
     change: (DishDraft?) -> Unit,
 ) {
     val name = article?.name ?: repository.text("article-none")
-    Card {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(name, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Field(

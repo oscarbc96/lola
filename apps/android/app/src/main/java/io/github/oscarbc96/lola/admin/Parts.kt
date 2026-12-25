@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -99,6 +100,8 @@ internal fun Field(
     hint: String? = null,
     keyboard: KeyboardType = KeyboardType.Text,
     transformation: VisualTransformation = VisualTransformation.None,
+    shape: Shape = OutlinedTextFieldDefaults.shape,
+    icon: ImageVector? = null,
 ) {
     OutlinedTextField(
         value,
@@ -107,11 +110,14 @@ internal fun Field(
         label = { Text(label) },
         placeholder = hint?.let { { Text(it) } },
         singleLine = true,
+        shape = shape,
+        leadingIcon = icon?.let { { Icon(it, contentDescription = null) } },
         visualTransformation = transformation,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = LolaThemeTokens.colors.surface,
             unfocusedContainerColor = LolaThemeTokens.colors.surface,
+            unfocusedBorderColor = LolaThemeTokens.colors.onDisabled,
         ),
     )
 }

@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -142,19 +141,19 @@ private fun DeviceCard(repository: LolaRepository, device: Device, own: Boolean,
             }
             // This one would lock itself out.
             if (!own) {
-                Pill(
-                    repository.text("admin-unlink"),
-                    {
+                IconButton(
+                    onClick = {
                         host.confirm(
                             Confirm(title, text, yes, danger = true) {
                                 saver.write(listOf(Action.UnlinkDevice(device.device), Action.ListDevices))
                             },
                         )
                     },
-                    Modifier.testTag("unlink-${device.name}").semantics { contentDescription = unlink },
+                    modifier = Modifier.testTag("unlink-${device.name}"),
                     enabled = !saver.busy,
-                    icon = Icons.Filled.Delete,
-                )
+                ) {
+                    Icon(Icons.Filled.Delete, unlink)
+                }
             }
         }
     }
@@ -208,7 +207,7 @@ internal fun WifiScreen(repository: LolaRepository, saver: Saver, host: AdminHos
 }
 
 @Composable
-private fun BackTitle(repository: LolaRepository, title: String, onBack: () -> Unit) {
+internal fun BackTitle(repository: LolaRepository, title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack, Modifier.testTag("back")) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, repository.text("back"))

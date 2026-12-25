@@ -1,14 +1,14 @@
 package io.github.oscarbc96.lola.admin
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +31,8 @@ import io.github.oscarbc96.lola.core.Table
 import io.github.oscarbc96.lola.core.TableKind
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.ui.ConnectionBanner
+
+private const val COLUMNS = 5
 
 /** How many tables each zone has, and the one of the bar. */
 @Composable
@@ -82,7 +84,6 @@ internal fun TablesSection(repository: LolaRepository, saver: Saver, host: Admin
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Zone(
     repository: LolaRepository,
@@ -118,11 +119,21 @@ private fun Zone(
                 enabled = !busy,
             )
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            zone.forEach {
-                Surface(shape = RoundedCornerShape(8.dp), color = LolaThemeTokens.colors.chip) {
-                    Text(it.name, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fontWeight = FontWeight.Bold)
+        zone.chunked(COLUMNS).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach {
+                    Surface(
+                        Modifier.weight(1f).heightIn(min = 48.dp),
+                        RoundedCornerShape(10.dp),
+                        LolaThemeTokens.colors.ground,
+                        LolaThemeTokens.colors.ink,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(it.name, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
+                repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

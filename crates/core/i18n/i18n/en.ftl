@@ -233,7 +233,7 @@ search = Search
 # unused-ok: role-admin-detail role-now role-with-pin admin-pin-title
 # unused-ok: admin-pin-help pin-enter who-title who-change-role who-change
 # unused-ok: who-empty who-pin link-title link-role link-help link-no-camera
-# unused-ok: link-warning link-new refused-offline refused-queue
+# unused-ok: link-address link-warning link-new refused-offline refused-queue
 # unused-ok: refused-other shift-channel shift-on ready-title ready-line
 # (linking, the role and the shift: the app chooses these at run time)
 pair-no-address = Type the address of the server.
@@ -294,6 +294,7 @@ link-title = Link a device
 link-role = What the new device is for
 link-help = Open Lola on the new device and scan. It joins the wifi and sets itself up.
 link-no-camera = Without a camera
+link-address = Address
 link-warning = The code lasts 10 minutes and links one device. The QR carries the wifi password: show it only to your team.
 link-new = New code
 refused-offline = This needs the server. Try again when the wifi is back.

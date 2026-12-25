@@ -441,10 +441,9 @@ fn hello(shared: &Shared, conn: &mut dyn Connection) -> Result<(), Greeting> {
     })?;
     match expect(conn, GREETING)? {
         ServerMessage::Hello { server_time, .. } => {
-            let heard = shared.now();
-            // The server stamped its time about halfway through the exchange.
-            let middle = sent.0.saturating_add(heard.millis_since(sent) / 2);
-            let offset = server_time.0.saturating_sub(middle);
+            // The server's own formula, so the times of this device's commands
+            // are corrected the same way here and there.
+            let offset = server_time.0.saturating_sub(sent.0);
             let mut inner = shared.lock();
             // Every connection offers again what there is then.
             inner.session.update = None;

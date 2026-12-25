@@ -2,10 +2,10 @@
 
 use std::sync::atomic::Ordering::SeqCst;
 
-use client::Action;
-use domain::{Release, Role};
+use client::{Action, views};
+use domain::{Release, Role, Station};
 
-use crate::support::{ANNA, BEER, House, Phone, STEAK, T1, eventually, now};
+use crate::support::{ANNA, BEER, BERTA, House, Phone, STEAK, T1, eventually, now, units_at};
 
 const FIVE_MINUTES: i64 = 5 * 60_000;
 
@@ -67,21 +67,52 @@ fn a_phone_ahead_takes_an_order_at_a_table_just_closed() {
 }
 
 #[test]
-fn an_order_taken_before_the_table_closed_is_still_refused() {
+fn an_order_taken_before_somebody_sat_and_left_is_still_refused() {
     let house = House::new();
     let admin = house.admin();
     let waiter = Phone::waiter(&admin, ANNA);
     waiter.skew.store(-FIVE_MINUTES, SeqCst);
     corrected(&waiter);
+    let other = Phone::waiter(&admin, BERTA);
     let bar = bar_phone(&admin);
-    waiter.send(T1, &[BEER], Release::First);
-    waiter.idle();
+    // The table is free for Anna, who takes the order without the server.
     waiter.offline();
     waiter.order(T1, &[STEAK]);
-    close_at_bar(&bar, &waiter);
+    // Meanwhile others sit at the table and leave.
+    other.send(T1, &[BEER], Release::First);
+    other.idle();
+    close_at_bar(&bar, &other);
+    eventually("closed on the other phone", || {
+        other.look(|look| !look.state.occupied.contains_key(&T1))
+    });
     waiter.gate.open();
     waiter.idle();
     assert!(!admin.state().occupied.contains_key(&T1));
+    eventually("gone from the phone", || {
+        waiter.look(|look| !look.state.occupied.contains_key(&T1))
+    });
+}
+
+#[test]
+fn closing_and_ordering_on_one_phone_is_never_refused() {
+    let house = House::new();
+    let admin = house.admin();
+    let waiter = Phone::waiter(&admin, ANNA);
+    waiter.skew.store(-FIVE_MINUTES, SeqCst);
+    corrected(&waiter);
+    for _ in 0..3 {
+        let sent = waiter.order(T1, &[BEER]);
+        let sitting = sent[0].sitting;
+        waiter.ok(Action::Pay {
+            sitting,
+            split: domain::Split::Equal { parts: 1 },
+        });
+        waiter.ok(Action::Charge { sitting });
+        waiter.idle();
+        eventually("closed", || {
+            waiter.look(|look| !look.state.occupied.contains_key(&T1))
+        });
+    }
 }
 
 #[test]

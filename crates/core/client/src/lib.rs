@@ -811,6 +811,12 @@ impl Client {
         result
     }
 
+    /// The time of the server now, by the clock of the device and the
+    /// difference measured at the last hello.
+    pub fn server_now(&self) -> Timestamp {
+        self.shared.lock().corrected(self.shared.now())
+    }
+
     /// Hands the current values to `f`, for the functions of [`views`].
     pub fn look<R>(&self, f: impl FnOnce(&Look) -> R) -> R {
         let mut inner = self.shared.lock();

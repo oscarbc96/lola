@@ -72,7 +72,7 @@ internal fun LinkDeviceScreen(repository: LolaRepository, connection: Connection
     val expires = session?.pairing?.takeIf { it.role == role }?.expiresAt
     LaunchedEffect(expires) {
         if (expires != null) {
-            delay((expires - System.currentTimeMillis()).coerceAtLeast(30_000))
+            delay((expires - repository.serverNow()).coerceAtLeast(30_000))
             round++
         }
     }

@@ -324,9 +324,16 @@ impl LolaCore {
 
     /// How long ago `at`, in milliseconds since 1970, was: "5 minutes ago".
     pub fn ago(&self, at: i64) -> String {
-        let now = jiff::Timestamp::now();
+        let now = jiff::Timestamp::from_millisecond(self.client.server_now().0)
+            .unwrap_or_else(|_| jiff::Timestamp::now());
         let then = jiff::Timestamp::from_millisecond(at).unwrap_or(now);
         self.localizer().relative(then, now)
+    }
+
+    /// The time of the server now, in milliseconds since 1970: the device
+    /// clock corrected by the difference measured at hello.
+    pub fn server_now(&self) -> i64 {
+        self.client.server_now().0
     }
 
     /// The id of this device, once linked.

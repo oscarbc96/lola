@@ -188,6 +188,9 @@ class LolaRepository(
 
     fun ago(at: Long): String = core.ago(at)
 
+    /** The time of the server now: the clock of the device, corrected. */
+    fun serverNow(): Long = core.serverNow()
+
     /** Blocks: not for the thread of the screen. */
     fun deviceId(): String? = core.deviceId()
 

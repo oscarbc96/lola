@@ -104,7 +104,7 @@ private fun TableCard(repository: LolaRepository, items: List<ServeItem>, onServ
                     if (first.station == Station.BAR) {
                         repository.text("serve-bar")
                     } else {
-                        val minutes = since?.let { (System.currentTimeMillis() - it) / 60_000 } ?: 0
+                        val minutes = since?.let { (repository.serverNow() - it) / 60_000 } ?: 0
                         repository.text("serve-kitchen", "minutes" to minutes.coerceAtLeast(0).toString())
                     },
                     fontSize = 15.sp,

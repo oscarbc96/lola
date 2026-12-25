@@ -181,6 +181,7 @@ internal fun Sheet(
     tag: String,
     onClose: () -> Unit,
     buttons: @Composable RowScope.() -> Unit,
+    color: Color = LolaThemeTokens.colors.ground,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = onClose)
@@ -192,7 +193,7 @@ internal fun Sheet(
         Surface(
             Modifier.fillMaxWidth().heightIn(max = maxHeight).testTag(tag),
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-            color = LolaThemeTokens.colors.ground,
+            color = color,
             contentColor = LolaThemeTokens.colors.ink,
         ) {
             Column(Modifier.navigationBarsPadding().padding(16.dp)) {

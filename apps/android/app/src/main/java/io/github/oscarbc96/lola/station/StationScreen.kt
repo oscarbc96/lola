@@ -5,7 +5,6 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.oscarbc96.lola.drawToTheEdges
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.Station
@@ -186,8 +186,8 @@ private fun DarkSystemBars() {
     val activity = LocalContext.current as? ComponentActivity ?: return
     DisposableEffect(activity) {
         val dark = SystemBarStyle.dark(Color.TRANSPARENT)
-        activity.enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
-        onDispose { activity.enableEdgeToEdge() }
+        activity.drawToTheEdges(dark)
+        onDispose { activity.drawToTheEdges() }
     }
 }
 

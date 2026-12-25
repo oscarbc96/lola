@@ -59,7 +59,7 @@ class TakeOrderTest {
     fun aBurgerWithoutOnionMedium() {
         compose.waitForTables()
         compose.openTable("5")
-        compose.tap("tab-Carta", scroll = true)
+        compose.tap("tab-Carta")
         compose.await(article("Hamburguesa"))
         // The point is required: one tap opens the options by itself.
         compose.tap(article("Hamburguesa"))
@@ -121,7 +121,7 @@ class TakeOrderTest {
     fun aDailyMenuForThreeWithANote() {
         compose.waitForTables()
         compose.openTable("6")
-        compose.tap("tab-menu", scroll = true)
+        compose.tap("tab-menu")
         compose.tap("dish-Macarrons", scroll = true)
         compose.tap("dish-Vedella guisada", scroll = true)
         compose.await(hasTestTag("menu-sum") and hasText("16,00", substring = true))
@@ -133,7 +133,7 @@ class TakeOrderTest {
         compose.tap("dish-Llenties", scroll = true)
         compose.await(hasTestTag("menu-sum") and hasText("12,00", substring = true))
         compose.screenshot("MenuTria")
-        compose.tap("menu-notes", scroll = true)
+        compose.tap("menu-notes")
         compose.type("note-Llenties", "sense xoriço")
         compose.tap("notes-done")
         compose.tap("review")
@@ -156,10 +156,10 @@ class TakeOrderTest {
         compose.tap("allergy-save")
         compose.waitForTag("allergy-bar")
 
-        compose.tap("tab-Picar", scroll = true)
+        compose.tap("tab-Picar")
         compose.await(article("Pa amb tomàquet") and hasText("Conté al·lèrgia", substring = true))
         compose.screenshot("AlCarta")
-        compose.tap("tab-Carta", scroll = true)
+        compose.tap("tab-Carta")
         compose.await(article("Hamburguesa") and hasText("Conté al·lèrgia", substring = true))
         compose.await(article("Amanida verda") and hasText("Falten al·lèrgens", substring = true))
         compose.tap(article("Hamburguesa"))
@@ -202,7 +202,7 @@ class TakeOrderTest {
     @Test
     fun theDailyMenuMarksADishThatClashes() {
         glutenAt("14")
-        compose.tap("tab-menu", scroll = true)
+        compose.tap("tab-menu")
         compose.await(hasTestTag("dish-Macarrons") and hasText("Conté al·lèrgia", substring = true))
         compose.screenshot("AlMenu")
     }
@@ -211,7 +211,7 @@ class TakeOrderTest {
     fun theSheetOfAnArticleListsItsAllergens() {
         compose.waitForTables()
         compose.openTable("17")
-        compose.tap("tab-Carta", scroll = true)
+        compose.tap("tab-Carta")
         compose.tap(article("Hamburguesa"))
         compose.waitForTag("options")
         compose.await(hasText("Al·lèrgens: Gluten, Llet"))
@@ -221,7 +221,7 @@ class TakeOrderTest {
     fun picarAndMenuOnOneTable() {
         compose.waitForTables()
         compose.openTable("18")
-        compose.tap("tab-Picar", scroll = true)
+        compose.tap("tab-Picar")
         compose.tap(article("Croquetes"))
         compose.tap(article("Pa amb tomàquet"))
         compose.await(article("Croquetes") and hasText("1"))
@@ -231,7 +231,7 @@ class TakeOrderTest {
         compose.screenshot("PicarRevisar")
         compose.tap("back")
         compose.screenshot("DosPicar")
-        compose.tap("tab-menu", scroll = true)
+        compose.tap("tab-menu")
         compose.tap("dish-Macarrons", scroll = true)
         compose.screenshot("DosMenu")
         compose.tap("review")
@@ -284,7 +284,7 @@ class TakeOrderTest {
     fun theBarOfTheDailyMenuStaysWhileTheDishesScroll() {
         compose.waitForTables()
         compose.openTable("20")
-        compose.tap("tab-menu", scroll = true)
+        compose.tap("tab-menu")
         compose.tap("dish-Macarrons", scroll = true)
         compose.await(hasTestTag("menu-sum") and hasText("12,00", substring = true))
         compose.onNodeWithTag("menu-sum").assertIsDisplayed()

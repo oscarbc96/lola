@@ -11,6 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +36,8 @@ import io.github.oscarbc96.lola.core.Availability
 import io.github.oscarbc96.lola.core.Component
 import io.github.oscarbc96.lola.core.Station
 import io.github.oscarbc96.lola.core.Variation
+import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
+import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Sheet
 import io.github.oscarbc96.lola.waiter.allergenLine
@@ -90,6 +99,27 @@ internal fun ArticleOptions(
     }
 }
 
+/** Marks an article as gone for everyone, or back: at the top, away from adding. */
+@Composable
+private fun SoldOutPill(repository: LolaRepository, soldOut: Boolean, onClick: () -> Unit) {
+    val colors = LolaThemeTokens.colors
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = LolaMinTouchTarget).testTag("sold-out"),
+        shape = RoundedCornerShape(24.dp),
+        color = colors.dangerContainer,
+        contentColor = colors.onDangerContainer,
+    ) {
+        Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+            Text(
+                repository.text(if (soldOut) "available-again" else "sold-out"),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
 /** Variations to choose, components to take out and a note. */
 @Composable
 internal fun OptionsSheet(
@@ -116,8 +146,9 @@ internal fun OptionsSheet(
     Sheet(
         "options",
         onClose,
+        color = LolaThemeTokens.colors.surface,
         buttons = {
-            Choice(repository.text("close"), onClose, Modifier.testTag("sheet-close"), height = 56)
+            Choice(repository.text("close"), onClose, Modifier.testTag("sheet-close"), height = 64)
             Choice(
                 if (missing.isEmpty()) {
                     repository.text("add-priced", "price" to repository.money(price + supplement))
@@ -134,12 +165,18 @@ internal fun OptionsSheet(
                 Modifier.weight(1f).testTag("sheet-add"),
                 enabled = missing.isEmpty() && !soldOut,
                 primary = true,
-                height = 56,
+                height = 64,
             )
         },
     ) {
         ScrollingColumn {
-            SheetTitle(title)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.weight(1f)) { SheetTitle(title) }
+                if (onSoldOut != null) SoldOutPill(repository, soldOut, onSoldOut)
+            }
             warning?.let { Text(it, fontWeight = FontWeight.Bold) }
             allergens?.takeIf { it != warning }?.let { Text(it) }
             variations.forEachIndexed { index, variation ->
@@ -191,13 +228,6 @@ internal fun OptionsSheet(
                     label = { Text(repository.text("note-hint")) },
                 )
             }
-            if (onSoldOut != null) {
-                Choice(
-                    repository.text(if (soldOut) "available-again" else "sold-out"),
-                    onSoldOut,
-                    Modifier.testTag("sold-out"),
-                )
-            }
         }
     }
 }
@@ -213,8 +243,9 @@ internal fun SpecialSheet(repository: LolaRepository, table: String, onClose: ()
     Sheet(
         "special-sheet",
         onClose,
+        color = LolaThemeTokens.colors.surface,
         buttons = {
-            Choice(repository.text("close"), onClose, height = 56)
+            Choice(repository.text("close"), onClose, height = 64)
             Choice(
                 repository.text("add"),
                 {
@@ -224,7 +255,7 @@ internal fun SpecialSheet(repository: LolaRepository, table: String, onClose: ()
                 Modifier.weight(1f).testTag("special-add"),
                 enabled = text.isNotBlank() && !badPrice,
                 primary = true,
-                height = 56,
+                height = 64,
             )
         },
     ) {
@@ -246,12 +277,14 @@ internal fun SpecialSheet(repository: LolaRepository, table: String, onClose: ()
                 singleLine = true,
             )
             if (badPrice) Text(repository.text("special-bad-price"))
-            Chips {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Station.entries.forEach {
                     Choice(
                         repository.text(if (it == Station.BAR) "station-bar" else "station-kitchen"),
                         { station = it },
+                        Modifier.weight(1f),
                         chosen = station == it,
+                        height = 56,
                     )
                 }
             }

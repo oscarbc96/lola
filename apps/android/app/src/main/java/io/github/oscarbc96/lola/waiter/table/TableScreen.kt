@@ -525,7 +525,7 @@ private fun UnitSheet(
             run(line.map { Action.MoveUnit(sitting, it.unit, section) }.toTypedArray())
         }
     }
-    MoveSheet(repository, title, info, targets, cancels, onClose, now)
+    MoveSheet(repository, title, info, targets, cancels, now, onClose)
     // Marched while open: the choices above are read again from the view.
     LaunchedEffect(line.isEmpty()) { if (line.isEmpty()) onClose() }
 }

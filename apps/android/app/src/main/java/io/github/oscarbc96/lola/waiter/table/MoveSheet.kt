@@ -47,9 +47,9 @@ internal fun MoveSheet(
     info: String,
     targets: List<Target>,
     cancels: List<Cancel> = emptyList(),
-    onClose: () -> Unit,
     /** Sending it out at once, over the other choices. */
     urgent: Target? = null,
+    onClose: () -> Unit,
 ) {
     Sheet(
         tag = "move-sheet",

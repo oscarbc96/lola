@@ -66,7 +66,10 @@ pub fn new_table(tables: &[Table], kind: TableKind, id: TableId, bar: &str) -> T
         loop {
             number = number.saturating_add(1);
             let name = format!("{prefix}{number}");
-            if number == u32::MAX || tables.iter().all(|table| table.name != name) {
+            let free = tables
+                .iter()
+                .all(|table| numbered(table).is_none_or(|(other, _)| other != number));
+            if number == u32::MAX || free {
                 break name;
             }
         }

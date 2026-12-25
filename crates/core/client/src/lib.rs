@@ -422,7 +422,8 @@ pub enum Action {
     },
     SetWifi {
         name: String,
-        password: Secret,
+        /// `None` keeps the stored one.
+        password: Option<Secret>,
     },
     /// Asks how the backups of the server go.
     BackupStatus,

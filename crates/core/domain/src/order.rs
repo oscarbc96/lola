@@ -30,6 +30,21 @@ fn upsert_article(state: &State, article: &Article) -> Vec<Event> {
     events
 }
 
+/// The others that keep no colour yet keep the one they show now, so that
+/// setting this one does not move them.
+fn set_category_colour(state: &State, category: &str, colour: u8) -> Vec<Event> {
+    let shown = colour_categories(state.articles.values(), &state.category_colours);
+    shown
+        .into_iter()
+        .filter(|&(other, _)| other != category)
+        .chain([(category, colour % CATEGORY_COLOURS)])
+        .map(|(category, colour)| Event::CategoryColourSet {
+            category: category.to_owned(),
+            colour,
+        })
+        .collect()
+}
+
 /// How long a march can be undone.
 pub const UNDO_MARCH_MILLIS: i64 = 5_000;
 
@@ -124,10 +139,9 @@ pub fn decide(
             }])
         }
         Command::UpsertArticle(article) => Ok(upsert_article(state, article)),
-        Command::SetCategoryColour { category, colour } => Ok(vec![Event::CategoryColourSet {
-            category: category.clone(),
-            colour: colour % CATEGORY_COLOURS,
-        }]),
+        Command::SetCategoryColour { category, colour } => {
+            Ok(set_category_colour(state, category, *colour))
+        }
         Command::RemoveArticle(article) => Ok(vec![Event::ArticleRemoved(*article)]),
         Command::UpsertDailyMenu(menu) => upsert_menu(menu),
         Command::UpsertTable(table) => Ok(vec![Event::TableUpserted(table.clone())]),

@@ -72,10 +72,12 @@ pub enum ClientMessage {
     UnlinkDevice {
         device: DeviceId,
     },
-    /// The wifi that goes in the pairing QR. An open one has an empty password.
+    /// The wifi that goes in the pairing QR. Without a password the stored one
+    /// stays; an open network has an empty one.
     SetWifi {
         name: String,
-        password: Secret,
+        #[serde(default)]
+        password: Option<Secret>,
     },
     /// When the last backup worked, and whether the latest one failed.
     BackupStatus,

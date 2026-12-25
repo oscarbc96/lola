@@ -60,6 +60,10 @@ adb install -r "$apks/androidTest/debug/app-debug-androidTest.apk"
 # the one that is about the keyboard turns it on for itself. Needs an emulator
 # with a hardware keyboard.
 adb shell settings put secure show_ime_with_hard_keyboard 0
+# No "isn't responding" dialog of a slow image: it keeps the focus from the app,
+# which then gets no keyboard.
+adb shell settings put global hide_error_dialogs 1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
 # The language of the venue.
 adb shell cmd locale set-app-locales "$package" --user 0 --locales ca-ES
 

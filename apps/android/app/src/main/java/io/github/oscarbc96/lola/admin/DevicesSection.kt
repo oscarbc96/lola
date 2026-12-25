@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -174,8 +177,11 @@ internal fun WifiScreen(repository: LolaRepository, saver: Saver, host: AdminHos
     val saved = session?.wifi
     var typed by rememberSaveable { mutableStateOf<String?>(null) }
     var password by remember { mutableStateOf("") }
+    var open by rememberSaveable { mutableStateOf(false) }
     val name = typed ?: saved.orEmpty()
-    val dirty = name != saved.orEmpty() || password.isNotEmpty()
+    val dirty = name != saved.orEmpty() || password.isNotEmpty() || open
+    // Nothing typed keeps the stored password; a new wifi needs one, or to be open.
+    val secret = if (open) "" else password.ifEmpty { null }
     val title = repository.text("admin-wifi")
     val leaveText = repository.text("admin-leave-text", "name" to title)
     SideEffect { host.unsaved(leaveText.takeIf { dirty }) }
@@ -198,6 +204,16 @@ internal fun WifiScreen(repository: LolaRepository, saver: Saver, host: AdminHos
             hint = repository.text("admin-wifi-saved").takeIf { saved != null },
             transformation = PasswordVisualTransformation(),
         )
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(open, role = Role.Checkbox) { open = it }
+                .testTag("wifi-open"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Checkbox(open, onCheckedChange = null)
+            Text(repository.text("admin-wifi-open"))
+        }
         Card {
             Text(repository.text("admin-wifi-server"))
             Text(address, fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -206,7 +222,7 @@ internal fun WifiScreen(repository: LolaRepository, saver: Saver, host: AdminHos
         Pill(
             repository.text("admin-save"),
             {
-                saver.write(listOf(Action.SetWifi(name.trim(), password), Action.ListDevices)) {
+                saver.write(listOf(Action.SetWifi(name.trim(), secret), Action.ListDevices)) {
                     host.unsaved(null)
                     onClose()
                 }
@@ -214,7 +230,7 @@ internal fun WifiScreen(repository: LolaRepository, saver: Saver, host: AdminHos
             Modifier.fillMaxWidth().testTag("wifi-save"),
             color = LolaThemeTokens.colors.primary,
             content = LolaThemeTokens.colors.onPrimary,
-            enabled = name.isNotBlank() && dirty && !saver.busy,
+            enabled = name.isNotBlank() && dirty && (saved != null || secret != null) && !saver.busy,
         )
     }
 }

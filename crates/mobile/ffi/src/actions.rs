@@ -233,7 +233,8 @@ pub enum Action {
     },
     SetWifi {
         name: String,
-        password: String,
+        /// `None` keeps the stored one; empty is an open network.
+        password: Option<String>,
     },
     Retake {
         command: String,
@@ -540,7 +541,7 @@ impl TryFrom<Action> for client::Action {
             },
             Action::SetWifi { name, password } => Self::SetWifi {
                 name,
-                password: Secret::new(password),
+                password: password.map(Secret::new),
             },
             Action::Retake { command } => Self::Retake {
                 command: id!(CommandId, command),

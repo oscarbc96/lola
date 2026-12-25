@@ -405,6 +405,7 @@ admin-wifi = Wifi del local
 admin-wifi-help = Escríbelo una vez. Los dispositivos nuevos se conectarán solos al escanear el QR.
 admin-wifi-name = Nombre del wifi
 admin-wifi-saved = Guardada, escribe para cambiarla
+admin-wifi-open = Red abierta, sin contraseña
 admin-wifi-server = Servidor Lola
 admin-wifi-detected = Se detecta solo. No hace falta internet.
 admin-backup = Copia de seguridad

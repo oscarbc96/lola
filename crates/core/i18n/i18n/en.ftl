@@ -10,7 +10,7 @@
 
 # unused-ok: move-gone send-now
 # unused-ok: time-just-now time-minutes-ago time-hours-ago time-days-ago
-# unused-ok: admin-wifi-saved article-usual article-colour article-colour-choice order-usual
+# unused-ok: admin-wifi-saved admin-wifi-open article-usual article-colour article-colour-choice order-usual
 # unused-ok: admin-menu-copy admin-menu-copy-title admin-menu-copy-text admin-menu-copy-yes admin-device-seen
 # (the relative-time ids are chosen at run time in src/format.rs)
 time-just-now = just now
@@ -530,6 +530,7 @@ admin-wifi = Wifi of the venue
 admin-wifi-help = Type it once. New devices will join on their own when they scan the QR.
 admin-wifi-name = Name of the wifi
 admin-wifi-saved = Saved, type to change it
+admin-wifi-open = Open network, no password
 admin-wifi-server = Lola server
 admin-wifi-detected = It is found on its own. No internet needed.
 admin-backup = Backup

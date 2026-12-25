@@ -399,7 +399,7 @@ fn try_answer(
         }
         ClientMessage::SetWifi { name, password } => {
             access.check_admin(device)?;
-            access.set_wifi(&name, &password)?;
+            access.set_wifi(&name, password.as_ref())?;
         }
         ClientMessage::BackupStatus => {
             access.check_admin(device)?;

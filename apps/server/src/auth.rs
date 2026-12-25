@@ -469,7 +469,17 @@ impl Access {
         Ok(())
     }
 
-    pub fn set_wifi(&self, name: &str, password: &Secret) -> Result<(), Error> {
+    /// Without a password the stored one stays; with none stored, the network
+    /// is open.
+    pub fn set_wifi(&self, name: &str, password: Option<&Secret>) -> Result<(), Error> {
+        let open = Secret::new(String::new());
+        let password = match password {
+            Some(password) => password,
+            None if lock(&self.conn).execute("UPDATE wifi SET name = ?1", [name])? > 0 => {
+                return Ok(());
+            }
+            None => &open,
+        };
         let sealed = self.wifi_key.seal(password)?;
         lock(&self.conn).execute(
             "INSERT OR REPLACE INTO wifi (one, name, password) VALUES (1, ?1, ?2)",

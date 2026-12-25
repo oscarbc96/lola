@@ -97,6 +97,9 @@ pub enum Action {
         /// What the sheet showed when it opened.
         seen: ShownAllergies,
     },
+    DraftKeep {
+        table: String,
+    },
     SendDraft {
         table: String,
         release: Release,
@@ -398,6 +401,9 @@ impl TryFrom<Action> for client::Action {
                 note,
                 seen: shown(seen)?,
             },
+            Action::DraftKeep { table } => Self::DraftKeep {
+                table: id!(TableId, table),
+            },
             Action::SendDraft { table, release } => Self::SendDraft {
                 table: id!(TableId, table),
                 release: release.into(),
@@ -642,6 +648,7 @@ pub enum Refusal {
     NotAllowed,
     Unknown,
     EmptyDraft,
+    TableChanged,
     Storage,
 }
 
@@ -659,6 +666,7 @@ impl From<client::Refusal> for Refusal {
             Core::NotAllowed => Self::NotAllowed,
             Core::Unknown => Self::Unknown,
             Core::EmptyDraft => Self::EmptyDraft,
+            Core::TableChanged => Self::TableChanged,
             Core::Storage => Self::Storage,
         }
     }

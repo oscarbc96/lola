@@ -331,15 +331,18 @@ pub fn connection(look: &Look) -> ConnectionView {
         problems: look
             .problems
             .iter()
-            .map(|problem| ProblemView {
+            .map(|problem| (problem, held(look, &problem.envelope.command)))
+            .map(|(problem, held)| ProblemView {
                 command: problem.envelope.id,
-                table: table_of(look.state, &problem.envelope.command).or_else(|| {
-                    let sitting = sitting_of(&problem.envelope.command)?;
-                    table_at(look.state, look.problems, sitting)
-                }),
+                table: held
+                    .or_else(|| table_of(look.state, &problem.envelope.command))
+                    .or_else(|| {
+                        let sitting = sitting_of(&problem.envelope.command)?;
+                        table_at(look.state, look.problems, sitting)
+                    }),
                 why: problem.why,
                 taken_at: problem.envelope.taken_at,
-                held: held(look, &problem.envelope.command),
+                held: held.is_some(),
                 stayed_at: stayed_at(look, &problem.envelope.command),
                 allergies_refused: matches!(
                     problem.envelope.command,
@@ -351,16 +354,9 @@ pub fn connection(look: &Look) -> ConnectionView {
     }
 }
 
-fn held(look: &Look, command: &Command) -> bool {
-    let Command::SendOrder { table, lines, .. } = command else {
-        return false;
-    };
-    look.drafts.get(table).is_some_and(|draft| {
-        draft
-            .lines
-            .iter()
-            .any(|written| lines.iter().any(|line| line.unit == written.unit))
-    })
+/// The table whose draft has what was refused.
+fn held(look: &Look, command: &Command) -> Option<TableId> {
+    crate::act::holding(look.drafts, &crate::act::units_of(command))
 }
 
 /// Where the people of a refused move are, while they are still there to see.

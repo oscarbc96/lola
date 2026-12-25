@@ -19,8 +19,8 @@ use client::{
     Options, TimedTls, Tls, Transport, UnitView, views,
 };
 use domain::{
-    Article, ArticleId, Cents, Command, CommandId, Course, Release, Role, Staff, StaffId, State,
-    Station, Table, TableId, TableKind, Timestamp,
+    Article, ArticleId, Cents, Command, CommandId, Course, Release, Role, SittingId, Staff,
+    StaffId, State, Station, Table, TableId, TableKind, Timestamp,
 };
 use protocol::{ClientMessage, CommandOutcome, ErrorCode, PairingCode, Secret, ServerMessage};
 use server::{Clocks, Config, Server, link_admin};
@@ -517,8 +517,14 @@ impl Phone {
         self.client.act(action)
     }
 
-    /// Something that goes in the queue.
+    /// Something that goes in the queue. Another device may have opened the
+    /// sitting: like a person, it waits until it is on this screen.
     pub fn ok(&self, action: Action) -> CommandId {
+        if let Some(sitting) = sitting_of(&action) {
+            eventually("the device has the sitting", || {
+                self.look(|look| look.state.sitting(sitting).is_some())
+            });
+        }
         match self.act(action) {
             ActResult::Queued(id) => id,
             other => panic!("{other:?}"),
@@ -617,6 +623,30 @@ fn options(gate: &Gate, skew: &Arc<AtomicI64>, backoff: Backoff) -> Options {
         backoff,
         app_version: "0.0.1".to_owned(),
         vault: None,
+    }
+}
+
+fn sitting_of(action: &Action) -> Option<SittingId> {
+    match action {
+        Action::March { sitting, .. }
+        | Action::UndoMarch { sitting, .. }
+        | Action::AddSection { sitting, .. }
+        | Action::MoveUnit { sitting, .. }
+        | Action::CancelUnit { sitting, .. }
+        | Action::Tap { sitting, .. }
+        | Action::MarkServed { sitting, .. }
+        | Action::SetTableAllergies { sitting, .. }
+        | Action::MoveSitting { sitting, .. }
+        | Action::SetSpecialPrice { sitting, .. }
+        | Action::RemoveServed { sitting, .. }
+        | Action::Pay { sitting, .. }
+        | Action::UndoPayment { sitting, .. }
+        | Action::CloseSitting { sitting }
+        | Action::ReopenSitting { sitting }
+        | Action::Charge { sitting }
+        | Action::UndoCharge { sitting }
+        | Action::Ready { sitting, .. } => Some(*sitting),
+        _ => None,
     }
 }
 

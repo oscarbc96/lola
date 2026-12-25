@@ -410,6 +410,49 @@ class BillTest {
         assertEquals(1, repository.core().bill(sitting)!!.payments.size)
     }
 
+    /** Writes a lemonade and, before it is sent, the bar charges the table. */
+    private fun leftUnsent(table: Int) {
+        order(table, CANYA)
+        val id = DemoHouse.id(table)
+        val sitting = sitting(table)
+        act(Action.DraftAdd(id, DemoHouse.id(CANYA), emptyList(), emptyList(), ""))
+        DemoHouse.bar().use { bar ->
+            eventually("the bar is on") { bar.connection().link == LinkState.ONLINE }
+            eventually("the bar has the order") { bar.bill(sitting)?.lines?.size == 1 }
+            bar.ok(Action.Charge(sitting))
+            eventually("the charge is saved") { bar.connection().sending == 0u }
+        }
+        eventually("table $table is free") { repository.core().table(id)?.sitting == null }
+        compose.waitForTables()
+        compose.openTable("$table")
+        compose.tap("send")
+        compose.waitForTag("order-send-anyway")
+    }
+
+    @Test
+    fun anOrderForPeopleWhoLeftAsksBeforeItIsSent() {
+        val id = DemoHouse.id(35)
+        leftUnsent(35)
+        await(hasText("s'ha tancat des que has començat", substring = true))
+        compose.screenshot("order-table-changed")
+        assertEquals(1, repository.core().draft(id)?.lines?.size)
+        compose.tap("order-discard")
+        compose.awaitGone(hasTestTag("order-discard"))
+        eventually("the draft is gone") { repository.core().draft(id)?.lines.orEmpty().isEmpty() }
+        assertEquals(null, repository.core().table(id)?.sitting)
+    }
+
+    @Test
+    fun anOrderSentAnywayGoesToTheTable() {
+        val id = DemoHouse.id(2)
+        leftUnsent(2)
+        compose.tap("order-send-anyway")
+        compose.waitForTables()
+        eventually("the order is at the table") { repository.core().table(id)?.sitting != null }
+        assertEquals(0, repository.core().draft(id)?.lines.orEmpty().size)
+        free(2)
+    }
+
     @Test
     fun theScreenSaysNoReceiptOrInvoiceIsIssued() {
         order(27, CANYA)

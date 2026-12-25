@@ -10,6 +10,7 @@ mod sections;
 mod send_state;
 mod silence;
 mod speed;
+mod stale;
 mod station;
 mod support;
 mod sync;

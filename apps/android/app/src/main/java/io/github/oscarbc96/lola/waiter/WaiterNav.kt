@@ -14,7 +14,8 @@ import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.waiter.order.OrderScreen
 import io.github.oscarbc96.lola.waiter.review.ReviewScreen
-import io.github.oscarbc96.lola.waiter.tables.TableScreen
+import io.github.oscarbc96.lola.waiter.serve.ServeScreen
+import io.github.oscarbc96.lola.waiter.table.TableScreen
 import io.github.oscarbc96.lola.waiter.tables.TablesScreen
 import kotlinx.coroutines.launch
 
@@ -33,6 +34,7 @@ internal fun WaiterNav(
     // Whether the order was opened from what the table already has.
     var fromTable by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf<String?>(null) }
+    var serving by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Why the last thing asked was not done. It goes with the next step.
     var refused by remember(table, step) { mutableStateOf<String?>(null) }
@@ -51,9 +53,14 @@ internal fun WaiterNav(
     val actThenLeave = { action: Action -> actThen(action) { table = null } }
     val told = refused ?: banner
     val open = table
-    frame(open == null) {
+    frame(open == null && !serving) {
+        if (open == null && serving) {
+            BackHandler { serving = false }
+            ServeScreen(repository, banner) { serving = false }
+            return@frame
+        }
         if (open == null) {
-            TablesScreen(repository, banner, who) { tile ->
+            TablesScreen(repository, banner, who, onServe = { serving = true }) { tile ->
                 table = tile.id
                 step = if (tile.sitting == null) Step.ORDER else Step.TABLE
                 fromTable = tile.sitting != null

@@ -27,8 +27,8 @@ pub use kitchen::{
 };
 pub use order::{
     ArticleTile, BillLineView, BillView, DailyMenuTile, DraftLineView, DraftView, MenuCategory,
-    MenuDishTile, MenuView, PaymentView, ReviewSection, ReviewView, RoundLine, SectionView,
-    ShownAllergies, TableView, UnitView, bill, draft, menu, review, search, table,
+    MenuDishTile, MenuView, MoveTarget, PaymentView, ReviewSection, ReviewView, RoundLine,
+    SectionView, ShownAllergies, TableView, UnitView, bill, draft, menu, review, search, table,
 };
 pub(crate) use order::{both_allergies, order_allergies, table_note};
 
@@ -68,6 +68,11 @@ impl Look<'_> {
     /// The send state of a sitting as a whole: allergies, a move, a payment.
     pub(crate) fn sitting_send(&self, sitting: SittingId) -> SendState {
         self.state_of(self.pending.sittings.contains(&sitting))
+    }
+
+    /// Whether an order of the sitting has not reached the server.
+    pub(crate) fn order_pending(&self, sitting: SittingId) -> bool {
+        self.pending.orders.contains(&sitting)
     }
 
     pub(crate) fn section_send(&self, section: SectionId) -> SendState {

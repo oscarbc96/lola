@@ -3,10 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use domain::{
-    Allergen, AllergenInfo, ArticleId, Availability, Cents, Clash, Command, Component, Course,
-    MenuCourse, MenuId, MenuPick, PaymentId, Presence, SectionId, SeenAllergy, Sitting, SittingId,
-    Split, StaffId, Station, TableId, Timestamp, UNDO_MARCH_MILLIS, Unit, UnitId, UnitState,
-    Variation, allergens, menu_price,
+    Allergen, AllergenInfo, ArticleId, Availability, Cents, Clash, Command, CommandEnvelope,
+    CommandId, Component, Course, MenuCourse, MenuId, MenuPick, PaymentId, Presence, Release,
+    SectionId, SeenAllergy, Sitting, SittingId, Split, StaffId, Station, TableId, Timestamp,
+    UNDO_MARCH_MILLIS, Unit, UnitId, UnitState, Variation, allergens, decide, menu_price,
 };
 
 use super::{Look, NoticeView, SendState};
@@ -45,8 +45,11 @@ pub struct SectionView {
     pub id: SectionId,
     pub course: Course,
     pub marched: bool,
+    /// Not while an order of the table has not reached the server.
     pub can_march: bool,
     pub can_undo: bool,
+    /// It has gone out: nothing can be moved there to wait.
+    pub gone: bool,
     pub send: SendState,
     pub units: Vec<UnitView>,
 }
@@ -69,7 +72,19 @@ pub struct UnitView {
     /// The name of its daily menu.
     pub menu: Option<String>,
     pub clash: Clash,
+    /// Which of the table's menus it belongs to, counting from one.
+    pub menu_person: Option<u32>,
     pub can_cancel: bool,
+    /// Somebody is already making it, or has: cancelling is hard to undo.
+    pub confirm_cancel: bool,
+    pub can_move: bool,
+    /// Where it can go to wait, besides a new section.
+    pub targets: Vec<MoveTarget>,
+    /// The last section already out: moving a waiting unit there sends it at
+    /// once. `None` if it is not waiting or nothing has gone out.
+    pub send_now: Option<SectionId>,
+    /// Which allergies of the table `clash` is about.
+    pub clash_allergens: Vec<Allergen>,
     pub can_serve: bool,
     pub can_price: bool,
 }
@@ -139,11 +154,13 @@ pub fn table(look: &Look, table: TableId) -> Option<TableView> {
             course: section.course,
             marched: section.march.is_some(),
             can_march: sitting.is_waiting(section.id)
+                && !look.order_pending(sitting.id)
                 && look.allowed(Command::March {
                     sitting: sitting.id,
                     section: section.id,
                 }),
             can_undo,
+            gone: !takes_waiting(sitting, section.id),
             send: worst(&units).max(look.section_send(section.id)),
             units,
         });
@@ -215,6 +232,15 @@ fn worst(units: &[UnitView]) -> SendState {
 fn unit_view(look: &Look, sitting: &Sitting, unit: &Unit, allergies: &[Allergen]) -> UnitView {
     let removed: Vec<_> = unit.removed.iter().map(|component| component.id).collect();
     let id = (sitting.id, unit.id);
+    let clash = look.clash(unit.article, &removed, allergies);
+    let (contains, traces) = look.clashing(unit.article, &removed, allergies);
+    let can_move = unit.state != UnitState::Served
+        && !sitting.is_paid(unit.id)
+        && look.allowed(Command::MoveUnit {
+            sitting: id.0,
+            unit: id.1,
+            section: unit.section,
+        });
     UnitView {
         unit: unit.id,
         sitting: sitting.id,
@@ -236,14 +262,90 @@ fn unit_view(look: &Look, sitting: &Sitting, unit: &Unit, allergies: &[Allergen]
         send: look.send(unit.id),
         staff: unit.staff,
         menu: unit.menu.as_ref().map(|menu| menu.name.clone()),
-        clash: look.clash(unit.article, &removed, allergies),
+        clash,
+        clash_allergens: match clash {
+            Clash::Contains => contains,
+            Clash::Traces => traces,
+            Clash::None | Clash::Unknown => Vec::new(),
+        },
+        menu_person: menu_person(sitting, unit),
         can_cancel: look.allowed(Command::CancelUnit {
             sitting: id.0,
             unit: id.1,
         }),
+        confirm_cancel: matches!(unit.state, UnitState::Preparing | UnitState::Ready),
+        can_move,
+        targets: if can_move {
+            targets(sitting, unit)
+        } else {
+            Vec::new()
+        },
+        send_now: (can_move && unit.state == UnitState::Waiting)
+            .then(|| last_gone(sitting))
+            .flatten(),
         can_serve: unit.state == UnitState::Ready,
         can_price: unit.article.is_none() && unit.price.is_none(),
     }
+}
+
+/// A section a unit can be moved to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MoveTarget {
+    /// `None` for one the order does not have yet.
+    pub section: Option<SectionId>,
+    pub course: Course,
+}
+
+/// Whether what is moved there waits: something in it waits, or nothing is in
+/// it yet.
+fn takes_waiting(sitting: &Sitting, section: SectionId) -> bool {
+    sitting.is_waiting(section) || sitting.section_units(section).next().is_none()
+}
+
+fn last_gone(sitting: &Sitting) -> Option<SectionId> {
+    sitting
+        .sections
+        .iter()
+        .rev()
+        .find(|section| !takes_waiting(sitting, section.id))
+        .map(|section| section.id)
+}
+
+/// Every section but its own that takes what waits, and the desserts even if
+/// the order has none.
+fn targets(sitting: &Sitting, unit: &Unit) -> Vec<MoveTarget> {
+    let here = unit
+        .section
+        .map(|id| sitting.section(id).map_or(id, |found| found.id));
+    let mut targets: Vec<_> = sitting
+        .sections
+        .iter()
+        .filter(|section| Some(section.id) != here && takes_waiting(sitting, section.id))
+        .map(|section| MoveTarget {
+            section: Some(section.id),
+            course: section.course,
+        })
+        .collect();
+    let desserts = |section: &domain::Section| section.course == Course::Desserts;
+    if !sitting.sections.iter().any(desserts) {
+        targets.push(MoveTarget {
+            section: None,
+            course: Course::Desserts,
+        });
+    }
+    targets
+}
+
+fn menu_person(sitting: &Sitting, unit: &Unit) -> Option<u32> {
+    let group = unit.menu.as_ref()?.group;
+    let groups: BTreeSet<(Timestamp, UnitId)> = sitting
+        .units
+        .values()
+        .filter(|other| other.state != UnitState::Cancelled)
+        .filter_map(|other| Some((other.taken_at, other.menu.as_ref()?.group)))
+        .collect();
+    let before = groups.iter().take_while(|(_, found)| *found != group);
+    u32::try_from(before.count() + 1).ok()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -276,6 +378,8 @@ pub struct DraftLineView {
     pub sold_out: bool,
     /// `None` for a special order.
     pub article: Option<ArticleId>,
+    /// Only what the bar makes can go out with no section.
+    pub station: Station,
     /// On the line that carries the price of a menu: whether it is half a menu.
     pub half: Option<bool>,
 }
@@ -463,6 +567,10 @@ fn line_view(
         clash: look.clash(article, &removed, allergies),
         sold_out: article.is_some_and(|id| look.state.is_sold_out(id) || found.is_none()),
         article,
+        station: match &line.item {
+            DraftItem::Special { station, .. } => *station,
+            _ => found.map_or(Station::Kitchen, |a| a.station),
+        },
         half: groups.get(&line.unit).map(|(_, half)| *half),
     }
 }
@@ -484,6 +592,8 @@ pub struct ReviewView {
 pub struct ReviewSection {
     pub course: Option<Course>,
     pub lines: Vec<DraftLineView>,
+    /// Sending without holding anything sends it out at once.
+    pub goes_out: bool,
 }
 
 /// The order before it is sent, grouped as it will go out.
@@ -493,11 +603,16 @@ pub fn review(look: &Look, table: TableId) -> ReviewView {
     for line in view.lines {
         sections.entry(line.course).or_default().push(line);
     }
+    let out = goes_out(look, table);
     ReviewView {
         table,
         sections: sections
             .into_iter()
-            .map(|(course, lines)| ReviewSection { course, lines })
+            .map(|(course, lines)| ReviewSection {
+                course,
+                goes_out: course.is_none() || out.contains(&course),
+                lines,
+            })
             .collect(),
         total: view.total,
         allergies: view.allergies,
@@ -505,6 +620,45 @@ pub fn review(look: &Look, table: TableId) -> ReviewView {
         clashes: view.clashes,
         can_send: view.can_send,
     }
+}
+
+/// The courses of the draft that would not wait if it were sent now.
+fn goes_out(look: &Look, table: TableId) -> BTreeSet<Option<Course>> {
+    let none = BTreeSet::new();
+    let (Some(draft), Some(device)) = (look.drafts.get(&table), look.session.device) else {
+        return none;
+    };
+    let Some(command) = crate::act::order(look.state, table, draft, Release::First, look.now)
+    else {
+        return none;
+    };
+    let envelope = CommandEnvelope {
+        id: CommandId(uuid::Uuid::nil()),
+        device,
+        staff: look.staff(),
+        taken_at: look.now,
+        command,
+    };
+    let Ok(events) = decide(look.state, &envelope, look.now) else {
+        return none;
+    };
+    let mut state = look.state.clone();
+    for event in &events {
+        state.evolve(event);
+    }
+    let out: BTreeSet<UnitId> = state
+        .sittings
+        .values()
+        .flat_map(|sitting| sitting.units.values())
+        .filter(|unit| unit.state != UnitState::Waiting)
+        .map(|unit| unit.id)
+        .collect();
+    draft
+        .lines
+        .iter()
+        .filter(|line| out.contains(&line.unit))
+        .map(|line| line.course)
+        .collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

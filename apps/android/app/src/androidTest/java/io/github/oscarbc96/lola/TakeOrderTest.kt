@@ -51,7 +51,7 @@ class TakeOrderTest {
         compose.waitForTables()
         compose.await(tile("4") and hasText("Ocupada"))
         compose.openTable("4")
-        compose.awaitCount(hasTestTag("unit-row"), 4)
+        compose.awaitCount(hasTestTag("unit-row"), 3)
     }
 
     @Test
@@ -148,7 +148,9 @@ class TakeOrderTest {
         compose.tap("send")
         compose.waitForTables()
         compose.openTable("6")
-        compose.awaitCount(hasTestTag("unit-row"), 5)
+        // Equal dishes of the menus share a line, with how many there are.
+        compose.awaitCount(hasTestTag("unit-row"), 3)
+        compose.await(hasTestTag("unit-row") and hasText("Macarrons") and hasText("2"))
         compose.await(hasTestTag("unit-row") and hasText("sense xoriço", substring = true))
     }
 
@@ -271,7 +273,7 @@ class TakeOrderTest {
 
         compose.openTable("15")
         compose.tap("repeat-round")
-        compose.awaitCount(hasTestTag("unit-row"), 2)
+        compose.await(hasTestTag("unit-row") and hasText("Canya") and hasText("2"))
         compose.tap("edit-round")
         compose.await(article("Canya") and hasText("1"))
         compose.tap("back")
@@ -283,7 +285,7 @@ class TakeOrderTest {
         compose.await(tile("16") and hasText("A mitges"))
         compose.await(tile("15") and hasText("Lliure"))
         compose.openTable("16")
-        compose.awaitCount(hasTestTag("unit-row"), 2)
+        compose.await(hasTestTag("unit-row") and hasText("Canya") and hasText("2"))
     }
 
     @Test

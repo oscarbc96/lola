@@ -4,6 +4,7 @@ mod backoff;
 mod chaos;
 mod moving;
 mod order;
+mod sections;
 mod send_state;
 mod speed;
 mod station;

@@ -70,6 +70,15 @@ pub struct PairingOffer {
     pub role: Role,
 }
 
+/// How the backups of the server go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct BackupView {
+    /// The last time a backup worked, in milliseconds since 1970.
+    pub last_ok: Option<i64>,
+    /// Set while the latest backup failed, in milliseconds since 1970.
+    pub failed_at: Option<i64>,
+}
+
 #[derive(Clone, uniffi::Record)]
 pub struct SessionView {
     /// How many requests have been answered, well or not.
@@ -77,4 +86,6 @@ pub struct SessionView {
     pub error: Option<RequestFailure>,
     /// The last pairing code asked for.
     pub pairing: Option<PairingOffer>,
+    /// The state of the backups, once asked for.
+    pub backup: Option<BackupView>,
 }

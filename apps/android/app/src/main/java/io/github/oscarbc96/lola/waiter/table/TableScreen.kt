@@ -415,7 +415,7 @@ private fun RowScope.UnitRow(repository: LolaRepository, line: Line, onPick: () 
 /** The allergy of the table this dish clashes with, by icon and name. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ClashLine(label: String, allergens: List<Allergen>) {
+internal fun ClashLine(label: String, allergens: List<Allergen>) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         itemVerticalAlignment = Alignment.CenterVertically,

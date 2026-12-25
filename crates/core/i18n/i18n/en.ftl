@@ -1,3 +1,13 @@
+# unused-ok: admin-remove admin-menu-full admin-menu-half admin-menu-extra-dish admin-menu-starter
+# unused-ok: admin-menu-main admin-menu-dessert admin-menu-drink admin-menu-add admin-menu-supplement
+# unused-ok: admin-menu-activate admin-menu-active admin-menu-activate-title admin-menu-activate-text admin-bar-help
+# unused-ok: admin-bar-add admin-bar-remove admin-bar-remove-title admin-table-count admin-table-add
+# unused-ok: admin-table-remove admin-table-remove-title admin-table-remove-text admin-staff-add admin-staff-pin
+# unused-ok: admin-staff-pin-hint admin-staff-remove-title admin-staff-remove-text admin-link-device admin-wifi
+# unused-ok: admin-wifi-help admin-wifi-name admin-wifi-server admin-wifi-detected admin-backup admin-backup-last
+# unused-ok: admin-backup-never admin-backup-failed admin-device-connected admin-device-away admin-device-clock
+# unused-ok: admin-device-this admin-unlink admin-unlink-label admin-unlink-title admin-unlink-text
+
 # unused-ok: move-gone send-now
 # unused-ok: time-just-now time-minutes-ago time-hours-ago time-days-ago
 # (the relative-time ids are chosen at run time in src/format.rs)
@@ -37,7 +47,7 @@ time-days-ago =
 # unused-ok: remove-hint hint-choose hint-options sold-out available-again left
 # unused-ok: search search-hint search-empty special special-what special-price
 # unused-ok: special-bad-price station-kitchen station-bar allergies allergies-title
-# unused-ok: allergies-bar allergies-change allergies-none clash-contains clash-traces
+# unused-ok: allergies-bar allergies-change allergies-none allergens-option clash-traces
 # unused-ok: clash-unknown allergen-gluten allergen-crustaceans allergen-eggs allergen-fish
 # unused-ok: allergen-peanuts allergen-soybeans allergen-milk allergen-nuts allergen-celery
 # unused-ok: allergen-mustard allergen-sesame allergen-sulphites allergen-lupin
@@ -51,7 +61,7 @@ time-days-ago =
 # unused-ok: station-preparing station-ready station-finish
 # unused-ok: station-ready-title station-waiting-title
 # unused-ok: station-not-yet station-just-now station-seen
-# unused-ok: station-contains station-traces station-unreviewed
+# unused-ok: station-contains station-traces station-options station-unreviewed
 # unused-ok: station-removed station-moved station-changed
 # unused-ok: station-cancelled station-undone station-allergies
 # unused-ok: station-marched station-cancelled-banner station-seen-cancelled
@@ -174,7 +184,7 @@ allergies-note = Who or what else
 allergies-note-hint = E.g. menu 2, very serious
 allergens-contains = Allergens
 allergens-none = Allergens: none
-clash-contains = Has allergen
+allergens-option = Depending on the option
 clash-traces = Traces
 clash-unknown = Allergens missing
 station-summary =
@@ -209,6 +219,7 @@ station-seen-cancelled = Seen, cancelled
 bar-no-table = There is no bar table. Administration has to add it.
 station-contains = Contains { $names }
 station-traces = Traces of { $names }
+station-options = Depending on the option: { $names }
 station-unreviewed = Allergens not reviewed
 station-removed = No { $name }
 station-moved = { $table }: { $name } moves from { $from } to { $to }
@@ -297,7 +308,7 @@ sold-out-left =
 # unused-ok: role-admin-detail role-now role-with-pin admin-pin-title
 # unused-ok: admin-pin-help pin-enter who-title who-change-role who-change
 # unused-ok: who-empty who-pin link-title link-role link-help link-no-camera
-# unused-ok: link-warning link-new refused-offline refused-queue
+# unused-ok: link-address link-warning link-new refused-offline refused-queue
 # unused-ok: refused-other shift-channel shift-on ready-title ready-line
 # (linking, the role and the shift: the app chooses these at run time)
 pair-no-address = Type the address of the server.
@@ -358,6 +369,7 @@ link-title = Link a device
 link-role = What the new device is for
 link-help = Open Lola on the new device and scan. It joins the wifi and sets itself up.
 link-no-camera = Without a camera
+link-address = Address
 link-warning = The code lasts 10 minutes and links one device. The QR carries the wifi password: show it only to your team.
 link-new = New code
 refused-offline = This needs the server. Try again when the wifi is back.
@@ -390,6 +402,139 @@ update-storage = Could not save it. Free some space on the phone.
 update-permission = To update, Android has to let Lola install apps. Turn it on in the settings and come back: Android will ask you to confirm.
 update-permission-open = Open settings
 update-later = Not now
+
+# Administration on Android.
+# unused-ok: nav-role admin-nav-articles admin-nav-menu admin-nav-staff admin-nav-devices
+# unused-ok: admin-menu-title article-search article-all article-none article-add
+# unused-ok: article-available article-sold-out article-left article-missing-allergens
+# unused-ok: article-new article-edit article-name article-price article-units
+# unused-ok: article-no-limit article-family article-goes-to article-goes-bar
+# unused-ok: article-goes-first article-goes-second article-goes-third article-components
+# unused-ok: article-component-new article-component-hint article-component-add
+# unused-ok: article-component-allergens article-component-remove article-allergens
+# unused-ok: article-allergens-change article-allergens-unreviewed article-allergens-none
+# unused-ok: article-variations article-variation-name article-variation-hint
+# unused-ok: article-variation-remove article-variation-add article-variation-required
+# unused-ok: article-option article-option-supplement article-option-add
+# unused-ok: article-option-remove article-delete article-delete-title article-delete-text
+# unused-ok: article-delete-yes admin-save admin-cancel admin-leave-title admin-leave-text
+# unused-ok: admin-leave-new admin-leave-yes admin-not-saved admin-understood
+# unused-ok: allergen-help allergen-close allergen-done allergen-contains allergen-traces
+# unused-ok: allergen-gluten allergen-milk allergen-eggs allergen-nuts allergen-peanuts
+# unused-ok: allergen-fish allergen-crustaceans allergen-molluscs allergen-soybeans
+# unused-ok: allergen-celery allergen-mustard allergen-sesame allergen-sulphites
+# unused-ok: allergen-lupin
+nav-role = Role
+admin-nav-articles = Carte
+admin-nav-menu = Menu
+admin-nav-staff = Staff
+admin-nav-devices = Devices
+admin-menu-title = Menu of the day
+article-search = Search article
+article-all = All
+article-none = No article with that name.
+article-add = Article
+article-available = { $name } available
+article-sold-out = Sold out
+article-left = { $count } left
+article-missing-allergens = Allergens missing
+article-new = New article
+article-edit = Edit article
+article-name = Name
+article-price = Price (€)
+article-units = Units today
+article-no-limit = No limit
+article-family = Family
+article-goes-to = Goes out at
+article-goes-bar = Bar
+article-goes-first = Kitchen, 1st
+article-goes-second = Kitchen, 2nd
+article-goes-third = Kitchen, 3rd
+article-components = Components
+article-component-new = New component
+article-component-hint = E.g. onion, tomato
+article-component-add = Add component
+article-component-allergens = Allergens of { $name }
+article-component-remove = Remove { $name } from the components
+article-allergens = Allergens
+article-allergens-change = Change
+article-allergens-unreviewed = Not checked
+article-allergens-none = None
+article-variations = Variations
+article-variation-name = Name of the variation
+article-variation-hint = E.g. Doneness
+article-variation-remove = Remove the variation { $name }
+article-variation-add = Add variation
+article-variation-required = Required, only one
+article-option = Option { $number }
+article-option-supplement = Extra price of option { $number }
+article-option-add = Add option
+article-option-remove = Remove option { $number }
+article-delete = Delete article
+article-delete-title = Delete { $name }?
+article-delete-text = It will leave the carta. If it only ran out today, mark it as sold out.
+article-delete-yes = Delete
+admin-save = Save
+admin-cancel = Cancel
+admin-leave-title = Leave without saving?
+admin-leave-text = You will lose the changes to { $name }.
+admin-leave-new = You will lose the changes to the new article.
+admin-leave-yes = Leave without saving
+admin-not-saved = The server did not save a change. Make it again.
+admin-understood = OK
+allergen-help = One tap: contains. Two: traces. Three: nothing.
+allergen-close = Close without saving
+allergen-done = Done
+allergen-contains = Contains
+allergen-traces = Traces
+admin-remove = Remove
+admin-menu-full = Full (€)
+admin-menu-half = Half (€)
+admin-menu-extra-dish = Extra dish (€)
+admin-menu-starter = Starters
+admin-menu-main = Mains
+admin-menu-dessert = Desserts
+admin-menu-drink = Drinks
+admin-menu-add = Add a dish
+admin-menu-supplement = + €
+admin-menu-activate = Activate for today
+admin-menu-active = ✓ Active today
+admin-menu-activate-title = Activate the menu?
+admin-menu-activate-text = Waiters will offer it from now on.
+admin-bar-help = For customers without a table. The bar takes orders only here.
+admin-bar-add = Add the bar table
+admin-bar-remove = Remove the bar table
+admin-bar-remove-title = Remove the bar table?
+admin-table-count = { $count } tables
+admin-table-add = Add a table: { $zone }
+admin-table-remove = Remove a table: { $zone }
+admin-table-remove-title = Remove table { $name }?
+admin-table-remove-text = It leaves the screens of the waiters.
+admin-staff-add = Add a waiter
+admin-staff-pin = New PIN
+admin-staff-pin-hint = 4 to 8 digits
+admin-staff-remove-title = Remove { $name }?
+admin-staff-remove-text = Their PIN stops working now. Their open tables go on.
+admin-link-device = Link a device
+admin-wifi = Wifi of the venue
+admin-wifi-help = Type it once. New devices will join on their own when they scan the QR.
+admin-wifi-name = Name of the wifi
+admin-wifi-server = Lola server
+admin-wifi-detected = It is found on its own. No internet needed.
+admin-backup = Backup
+admin-backup-last = Last copy: { $when }
+admin-backup-never = No copy yet.
+admin-backup-failed = The copy failed { $when }.
+admin-device-connected = Connected
+admin-device-away = Not connected
+admin-device-clock = Clock off by { $count } min
+admin-device-this = This device
+admin-unlink = Unlink
+admin-unlink-label = Unlink { $name }
+admin-unlink-title = Unlink { $name }?
+admin-unlink-text = It will stop receiving and sending orders. To use it again, link it again.
+
+
 section-empty-tag = Empty
 section-next = Next
 section-wait = On hold

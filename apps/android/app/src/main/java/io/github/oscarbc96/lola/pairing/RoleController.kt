@@ -7,6 +7,12 @@ import kotlinx.coroutines.flow.StateFlow
 
 internal enum class RoleOutcome { CHANGED, NEEDS_PIN, REFUSED }
 
+/** The ids of the words on the right of the card of `role`. */
+internal fun roleTags(role: Role, current: Role?): List<String> = listOfNotNull(
+    "role-now".takeIf { role == current },
+    "role-with-pin".takeIf { role == Role.ADMIN },
+)
+
 /** Changes what the device is for. `ask` gives back why not, in words. */
 internal class RoleController(private val ask: suspend (Action) -> String?) {
     private val current = MutableStateFlow<String?>(null)

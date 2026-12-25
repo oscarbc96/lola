@@ -21,9 +21,9 @@ pub use actions::*;
 pub use linking::{KeyVault, LinkedServer, ScannedCode, VaultError};
 pub use records::{
     AllergenLevel, Article, Component, DailyMenu, Device, MenuDish, Staff, Table, Variation,
-    VariationOption,
+    VariationOption, merged_allergens,
 };
-pub use session::{PairingOffer, RequestError, RequestFailure, SessionView};
+pub use session::{BackupView, PairingOffer, RequestError, RequestFailure, SessionView};
 pub use station_records::*;
 pub use types::*;
 pub use update::UpdateDownload;
@@ -322,6 +322,19 @@ impl LolaCore {
         text(client::new_id())
     }
 
+    /// How long ago `at`, in milliseconds since 1970, was: "5 minutes ago".
+    pub fn ago(&self, at: i64) -> String {
+        let now = jiff::Timestamp::now();
+        let then = jiff::Timestamp::from_millisecond(at).unwrap_or(now);
+        self.localizer().relative(then, now)
+    }
+
+    /// The id of this device, once linked.
+    pub fn device_id(&self) -> Option<String> {
+        self.client
+            .look(|look| look.session.device.map(|device| text(device.0)))
+    }
+
     /// `cents` of euro as the locale writes it.
     pub fn money(&self, cents: i64) -> String {
         let mut amount = Decimal::from(cents.unsigned_abs());
@@ -429,6 +442,10 @@ impl LolaCore {
                     qr: pairing.to_qr(),
                     role: pairing.role.into(),
                 }),
+            backup: session.backup.map(|backup| BackupView {
+                last_ok: backup.last_ok.map(|at| at.0),
+                failed_at: backup.failed_at.map(|at| at.0),
+            }),
         }
     }
 
@@ -453,7 +470,7 @@ impl LolaCore {
     pub fn table(&self, table: String) -> Option<TableView> {
         let table = domain::TableId(uuid(&table).ok()?);
         let view = self.client.look(|look| views::table(look, table))?;
-        let mut view = TableView::from(view);
+        let mut view = TableView::new(view, &self.waiter_words());
         view.send_label = self.send_label(view.send);
         let sections = view
             .sections
@@ -461,7 +478,6 @@ impl LolaCore {
             .flat_map(|section| &mut section.units);
         for unit in view.now.iter_mut().chain(sections) {
             unit.send_label = self.send_label(unit.send);
-            unit.clash_label = self.clash_label(unit.clash, &unit.clash_allergens, "clash-unknown");
         }
         Some(view)
     }
@@ -469,15 +485,8 @@ impl LolaCore {
     /// The menu for a table, with what clashes with its allergies.
     pub fn menu(&self, table: String) -> Option<MenuView> {
         let table = domain::TableId(uuid(&table).ok()?);
-        let mut view = MenuView::from(self.client.look(|look| views::menu(look, table)));
-        let label = |clash, list: &[Allergen]| self.clash_label(clash, list, "clash-unknown");
-        for tile in view.categories.iter_mut().flat_map(|c| &mut c.articles) {
-            tile.clash_label = label(tile.clash, &tile.clash_allergens);
-        }
-        for dish in view.menus.iter_mut().flat_map(|menu| &mut menu.dishes) {
-            dish.clash_label = label(dish.clash, &dish.clash_allergens);
-        }
-        Some(view)
+        let view = self.client.look(|look| views::menu(look, table));
+        Some(MenuView::new(view, &self.waiter_words()))
     }
 
     /// The articles found by what was typed.
@@ -487,25 +496,22 @@ impl LolaCore {
         };
         let list = self.client.look(|look| views::search(look, table, &query));
         list.into_iter()
-            .map(|tile| {
-                let mut tile = ArticleTile::from(tile);
-                tile.clash_label =
-                    self.clash_label(tile.clash, &tile.clash_allergens, "clash-unknown");
-                tile
-            })
+            .map(|tile| ArticleTile::new(tile, &self.waiter_words()))
             .collect()
     }
 
     /// The order being written on this device.
     pub fn draft(&self, table: String) -> Option<DraftView> {
         let table = domain::TableId(uuid(&table).ok()?);
-        Some(self.client.look(|look| views::draft(look, table)).into())
+        let view = self.client.look(|look| views::draft(look, table));
+        Some(DraftView::new(view, &self.waiter_words()))
     }
 
     /// The order before it is sent, grouped as it will go out.
     pub fn review(&self, table: String) -> Option<ReviewView> {
         let table = domain::TableId(uuid(&table).ok()?);
-        Some(self.client.look(|look| views::review(look, table)).into())
+        let view = self.client.look(|look| views::review(look, table));
+        Some(ReviewView::new(view, &self.waiter_words()))
     }
 
     pub fn bill(&self, sitting: String) -> Option<BillView> {
@@ -558,6 +564,16 @@ impl LolaCore {
     pub fn admin_articles(&self) -> Vec<Article> {
         let list = self.client.look(views::admin_articles);
         list.into_iter().map(Into::into).collect()
+    }
+
+    /// What each reviewed article holds, by article id. One nobody reviewed is
+    /// not there.
+    pub fn admin_allergens(&self) -> HashMap<String, Vec<AllergenLevel>> {
+        let found = self.client.look(views::admin_allergens);
+        found
+            .into_iter()
+            .map(|(article, held)| (records::text(article.0), records::levels(&held)))
+            .collect()
     }
 
     pub fn admin_tables(&self) -> Vec<Table> {

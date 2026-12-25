@@ -17,6 +17,7 @@ use crate::support::{
 };
 
 const BREAD: ArticleId = ArticleId(Uuid::from_u128(20));
+const PANCAKES: ArticleId = ArticleId(Uuid::from_u128(21));
 const ONION: ComponentId = ComponentId(Uuid::from_u128(1));
 const MENU: MenuId = MenuId(Uuid::from_u128(1));
 
@@ -47,6 +48,7 @@ fn restaurant_and_admin(house: &House) -> (Phone, Phone) {
             options: vec![VariationOption {
                 name: "Toasted".to_owned(),
                 supplement: Cents(0),
+                allergens: BTreeMap::new(),
             }],
         }],
         components: vec![Component {
@@ -886,4 +888,167 @@ fn a_refused_allergy_change_stays_in_sight_and_says_so() {
 #[test]
 fn a_refused_allergy_change_survives_the_refusal_of_the_order_before_it() {
     kept_and_told(&refused_change(true));
+}
+
+#[test]
+fn administration_sees_what_components_and_additions_hold() {
+    let house = House::new();
+    let admin = house.admin();
+    let levels = |held: &[Allergen]| -> BTreeMap<Allergen, Presence> {
+        held.iter().map(|&a| (a, Presence::Contains)).collect()
+    };
+    let cases = [
+        (21, true, levels(&[Allergen::Milk]), levels(&[])),
+        (
+            22,
+            true,
+            levels(&[Allergen::Milk]),
+            levels(&[Allergen::Gluten]),
+        ),
+        (23, true, levels(&[]), levels(&[])),
+        (24, false, levels(&[Allergen::Milk]), levels(&[])),
+    ];
+    let id = |n: u128| ArticleId(Uuid::from_u128(n));
+    for (n, reviewed, component, added_allergens) in cases {
+        admin.ok(Action::Admin(Command::UpsertArticle(Article {
+            id: id(n),
+            name: format!("Dish {n}"),
+            category: "Snacks".to_owned(),
+            position: 0,
+            price: Cents(350),
+            station: Station::Kitchen,
+            course: Some(Course::Starters),
+            variations: Vec::new(),
+            components: vec![Component {
+                id: ONION,
+                name: "Cheese".to_owned(),
+                allergens: component,
+            }],
+            reviewed,
+            added_allergens,
+        })));
+    }
+    admin.idle();
+    let seen = admin.look(views::admin_allergens);
+    assert_eq!(seen.get(&id(21)), Some(&levels(&[Allergen::Milk])));
+    assert_eq!(
+        seen.get(&id(22)),
+        Some(&levels(&[Allergen::Gluten, Allergen::Milk]))
+    );
+    assert_eq!(seen.get(&id(23)), Some(&levels(&[])));
+    assert_eq!(seen.get(&id(24)), None);
+}
+
+/// Pancakes that hold gluten, with traces of eggs, and a sauce to choose: one
+/// of them has milk.
+fn pancakes(admin: &Phone) {
+    let option = |name: &str, allergens: &[(Allergen, Presence)]| VariationOption {
+        name: name.to_owned(),
+        supplement: Cents(0),
+        allergens: allergens.iter().copied().collect(),
+    };
+    let Command::UpsertArticle(steak) = article(STEAK) else {
+        unreachable!()
+    };
+    admin.ok(Action::Admin(Command::UpsertArticle(Article {
+        id: PANCAKES,
+        name: "Pancakes".to_owned(),
+        station: Station::Kitchen,
+        reviewed: true,
+        added_allergens: [
+            (Allergen::Gluten, Presence::Contains),
+            (Allergen::Eggs, Presence::Traces),
+        ]
+        .into(),
+        variations: vec![Variation {
+            name: "Sauce".to_owned(),
+            required: true,
+            options: vec![
+                option("Honey", &[]),
+                option("Cream", &[(Allergen::Milk, Presence::Contains)]),
+            ],
+        }],
+        ..steak
+    })));
+    admin.idle();
+}
+
+fn marks(contains: &[Allergen], traces: &[Allergen], options: &[Allergen]) -> views::Marks {
+    views::Marks {
+        contains: contains.to_vec(),
+        traces: traces.to_vec(),
+        options: options.to_vec(),
+    }
+}
+
+#[test]
+fn the_mark_of_an_article_counts_the_options_to_choose() {
+    use Allergen::{Eggs, Gluten, Milk};
+    let house = House::new();
+    let (admin, waiter) = restaurant_and_admin(&house);
+    pancakes(&admin);
+    let tile = |told: &[Allergen]| {
+        allergies(&waiter, T1, told);
+        waiter
+            .look(|look| views::search(look, T1, "pancakes"))
+            .remove(0)
+    };
+    eventually("the pancakes", || {
+        waiter.look(|look| views::search(look, T1, "pancakes").len()) == 1
+    });
+    let milk = tile(&[Milk]);
+    assert_eq!(milk.clash, domain::Clash::Contains);
+    assert_eq!(milk.marks, marks(&[], &[], &[Milk]));
+    let all = tile(&[Gluten, Eggs, Milk]);
+    assert_eq!(all.marks, marks(&[Gluten], &[Eggs], &[Milk]));
+    assert_eq!(all.option_allergens, [Milk]);
+}
+
+#[test]
+fn a_line_warns_of_the_option_it_has_until_the_kitchen() {
+    use Allergen::Milk;
+    let house = House::new();
+    let (admin, waiter) = restaurant_and_admin(&house);
+    pancakes(&admin);
+    eventually("the pancakes", || {
+        waiter.look(|look| views::search(look, T1, "pancakes").len()) == 1
+    });
+    allergies(&waiter, T1, &[Milk]);
+    for choices in [vec!["Cream".to_owned()], vec!["Honey".to_owned()], vec![]] {
+        done(
+            &waiter,
+            Action::DraftAdd {
+                table: T1,
+                article: PANCAKES,
+                choices,
+                removed: Vec::new(),
+                note: String::new(),
+            },
+        );
+    }
+    let expected = |choices: &[String]| match choices.first().map(String::as_str) {
+        Some("Cream") => (domain::Clash::Contains, marks(&[Milk], &[], &[])),
+        Some(_) => (domain::Clash::None, marks(&[], &[], &[])),
+        // Nobody chose the sauce: it may be the one with milk.
+        None => (domain::Clash::Contains, marks(&[], &[], &[Milk])),
+    };
+    let lines = waiter.look(|look| views::draft(look, T1)).lines;
+    assert_eq!(lines.len(), 3);
+    for line in lines {
+        assert_eq!((line.clash, line.marks), expected(&line.choices));
+    }
+
+    send(&waiter);
+    let view = waiter.look(|look| views::table(look, T1)).unwrap();
+    let units: Vec<_> = view.sections.into_iter().flat_map(|s| s.units).collect();
+    assert_eq!(units.len(), 3);
+    for unit in units {
+        assert_eq!((unit.clash, unit.marks), expected(&unit.choices));
+    }
+    let view = waiter.look(|look| views::station(look, Station::Kitchen));
+    let lines: Vec<_> = view.tickets.into_iter().flat_map(|t| t.lines).collect();
+    assert_eq!(lines.len(), 3);
+    for line in lines {
+        assert_eq!((line.clash, line.marks), expected(&line.choices));
+    }
 }

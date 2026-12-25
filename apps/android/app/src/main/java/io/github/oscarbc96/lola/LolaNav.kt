@@ -8,16 +8,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import io.github.oscarbc96.lola.admin.AdminScreen
 import io.github.oscarbc96.lola.core.ConnectionView
 import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.core.Station
 import io.github.oscarbc96.lola.network.LocalNetwork
 import io.github.oscarbc96.lola.network.LocalNetworkGate
-import io.github.oscarbc96.lola.pairing.LinkDeviceScreen
 import io.github.oscarbc96.lola.pairing.PairViewModel
 import io.github.oscarbc96.lola.pairing.PairingScreen
 import io.github.oscarbc96.lola.pairing.PairingStep
@@ -83,8 +84,12 @@ private fun StartScreen(
     onWaiter: () -> Unit,
 ) {
     when (connection.role) {
-        Role.ADMIN -> WithUpdate(repository, connection) {
-            LinkDeviceScreen(repository, connection, onRoles)
+        Role.ADMIN -> {
+            // Installing a new app closes this one: not while something is not saved.
+            var unsaved by remember { mutableStateOf(false) }
+            WithUpdate(repository, connection, shown = !unsaved) {
+                AdminScreen(repository, connection, onRoles) { unsaved = it }
+            }
         }
         Role.WAITER -> Tables(repository, connection, onWaiter)
         Role.KITCHEN -> StationWithUpdate(repository, connection, Station.KITCHEN, onRoles)

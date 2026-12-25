@@ -34,6 +34,7 @@ client.path = "../../core/client"
 domain.path = "../../core/domain"
 fixed_decimal.workspace = true
 i18n.path = "../../core/i18n"
+jiff.workspace = true
 protocol.path = "../../core/protocol"
 uuid.workspace = true
 thiserror.workspace = true

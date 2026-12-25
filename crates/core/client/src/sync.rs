@@ -27,7 +27,9 @@ use rustls::{
 };
 use tungstenite::{HandshakeError, Message, WebSocket};
 
-use crate::{Inner, LinkState, PairError, Pairing, Problem, RequestError, Shared, Topic, Why};
+use crate::{
+    BackupState, Inner, LinkState, PairError, Pairing, Problem, RequestError, Shared, Topic, Why,
+};
 
 /// How long to wait for the server to answer the greeting.
 const GREETING: Duration = Duration::from_secs(10);
@@ -756,10 +758,12 @@ fn handle(shared: &Shared, message: ServerMessage, asked: &mut usize) -> Next {
                 end_requests(&mut inner, 1, RequestError::Server(code));
             }
         }
-        // This app does not ask for the state of the backups yet.
-        ServerMessage::Hello { .. }
-        | ServerMessage::Authenticated { .. }
-        | ServerMessage::BackupStatus { .. } => {}
+        ServerMessage::BackupStatus { last_ok, failed_at } => {
+            if answered(&mut inner, asked) {
+                inner.session.backup = Some(BackupState { last_ok, failed_at });
+            }
+        }
+        ServerMessage::Hello { .. } | ServerMessage::Authenticated { .. } => {}
     }
     shared.notify(inner);
     next

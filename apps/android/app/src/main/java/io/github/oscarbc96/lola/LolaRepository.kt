@@ -2,6 +2,7 @@ package io.github.oscarbc96.lola
 
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
+import io.github.oscarbc96.lola.core.AllergenLevel
 import io.github.oscarbc96.lola.core.Article
 import io.github.oscarbc96.lola.core.ArticleTile
 import io.github.oscarbc96.lola.core.BillView
@@ -38,7 +39,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -58,6 +58,7 @@ class LolaRepository(
     private val scope: CoroutineScope,
 ) : AutoCloseable {
     private val changes = MutableStateFlow(0L)
+    private val answers = Answers(changes, { core.session() }, { it.answers.toLong() })
 
     init {
         useLocale()
@@ -79,6 +80,8 @@ class LolaRepository(
     val soldOut: StateFlow<SoldOutView?> = view { soldOut() }
     val pending: StateFlow<PendingView?> = view { pending() }
     val adminArticles: StateFlow<List<Article>?> = view { adminArticles() }
+    /** What each reviewed article holds, by article id, merged by the core. */
+    val adminAllergens: StateFlow<Map<String, List<AllergenLevel>>?> = view { adminAllergens() }
     val adminTables: StateFlow<List<Table>?> = view { adminTables() }
     val adminStaff: StateFlow<List<Staff>?> = view { adminStaff() }
     val adminMenus: StateFlow<List<DailyMenu>?> = view { adminMenus() }
@@ -138,16 +141,14 @@ class LolaRepository(
 
     /** [ask], with the reason of the server too. */
     internal suspend fun request(action: Action): Refused? = withContext(Dispatchers.IO) {
-        val before = core.session().answers
-        when (val result = core.act(action)) {
-            is ActResult.Refused -> Refused(text(refusalText(result.refusal)))
-            is ActResult.Requested ->
-                changes.map { core.session() }.first { it.answers > before }.error?.let {
-                    Refused(it.message, (it.error as? RequestError.Server)?.reason)
-                }
-
-            else -> null
+        var refusal: Refusal? = null
+        val answer = answers.ask {
+            val result = core.act(action)
+            refusal = (result as? ActResult.Refused)?.refusal
+            result is ActResult.Requested
         }
+        refusal?.let { Refused(text(refusalText(it))) }
+            ?: answer?.error?.let { Refused(it.message, (it.error as? RequestError.Server)?.reason) }
     }
 
     /** What a scanned QR says. Throws `PairingException`. It holds the wifi password: never log it. */
@@ -181,7 +182,15 @@ class LolaRepository(
 
     fun money(cents: Long): String = core.money(cents)
 
+    /** Why the core would not take an action, in words. */
+    internal fun refusal(refusal: Refusal): String = text(refusalText(refusal))
+
     fun newId(): String = core.newId()
+
+    fun ago(at: Long): String = core.ago(at)
+
+    /** Blocks: not for the thread of the screen. */
+    fun deviceId(): String? = core.deviceId()
 
     /** Reads the views again: what counts minutes changes with no event. */
     fun refresh() = changed()

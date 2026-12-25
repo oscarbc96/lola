@@ -33,6 +33,7 @@ import io.github.oscarbc96.lola.screens.TablesScreen
 import io.github.oscarbc96.lola.shift.ShiftService
 import io.github.oscarbc96.lola.shift.shiftOn
 import io.github.oscarbc96.lola.station.StationScreen
+import io.github.oscarbc96.lola.theme.LolaTheme
 import io.github.oscarbc96.lola.update.WithUpdate
 
 /** What is open over the start screen of the role. */
@@ -88,14 +89,26 @@ private fun StartScreen(
             LinkDeviceScreen(repository, connection, onRoles)
         }
         Role.WAITER -> Tables(repository, connection, onWaiter)
-        Role.KITCHEN -> WithUpdate(repository, connection) {
-            StationScreen(repository, Station.KITCHEN, connection.banner, onRoles)
-        }
-        Role.BAR -> WithUpdate(repository, connection) {
-            StationScreen(repository, Station.BAR, connection.banner, onRoles)
-        }
+        Role.KITCHEN -> StationWithUpdate(repository, connection, Station.KITCHEN, onRoles)
+        Role.BAR -> StationWithUpdate(repository, connection, Station.BAR, onRoles)
         // No role yet.
         null -> Tables(repository, connection, onRoles)
+    }
+}
+
+@Composable
+private fun StationWithUpdate(
+    repository: LolaRepository,
+    connection: ConnectionView,
+    station: Station,
+    onRoles: () -> Unit,
+) {
+    var ordering by rememberSaveable { mutableStateOf(false) }
+    // The notice and the edge of the system are as dark as the station.
+    LolaTheme(darkTheme = true) {
+        WithUpdate(repository, connection, shown = !ordering) {
+            StationScreen(repository, station, connection.banner, ordering, { ordering = it }, onRoles)
+        }
     }
 }
 

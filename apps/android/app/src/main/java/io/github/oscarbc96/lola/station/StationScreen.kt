@@ -56,6 +56,8 @@ internal fun StationScreen(
     repository: LolaRepository,
     station: Station,
     banner: String?,
+    barOrder: Boolean,
+    onBarOrder: (Boolean) -> Unit,
     onRoles: () -> Unit,
 ) {
     KeepScreenOn()
@@ -70,7 +72,6 @@ internal fun StationScreen(
     val view by flow.collectAsState()
     Chime(view?.queue?.map { it.unit }?.toSet())
     var soldOut by rememberSaveable { mutableStateOf(false) }
-    var barOrder by rememberSaveable { mutableStateOf(false) }
 
     // Dark whatever the phone says: it is read from across the kitchen.
     LolaTheme(darkTheme = true) {
@@ -79,7 +80,7 @@ internal fun StationScreen(
             when {
                 soldOut -> SoldOutScreen(repository, station, page, onDone = { soldOut = false })
 
-                barOrder -> BarOrder(repository, page, onDone = { barOrder = false })
+                barOrder -> BarOrder(repository, page, onDone = { onBarOrder(false) })
 
                 else -> Row(page) {
                     Column(
@@ -90,7 +91,7 @@ internal fun StationScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         banner?.let { ConnectionBanner(it) }
-                        view?.let { Board(repository, station, it, onBarOrder = { barOrder = true }) }
+                        view?.let { Board(repository, station, it, onBarOrder = { onBarOrder(true) }) }
                     }
                     Column(Modifier.width(260.dp).fillMaxHeight().padding(12.dp)) {
                         SoldOutList(

@@ -661,6 +661,8 @@ pub struct Client {
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
     dir: PathBuf,
+    /// Held while the new app downloads.
+    downloading: Mutex<()>,
 }
 
 impl Client {
@@ -726,6 +728,7 @@ impl Client {
             shared,
             thread: Some(thread),
             dir: dir.to_owned(),
+            downloading: Mutex::new(()),
         })
     }
 

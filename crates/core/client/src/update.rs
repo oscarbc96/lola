@@ -4,6 +4,7 @@ use std::{
     fs::{self, File},
     io::{ErrorKind, Read, Write},
     path::{Path, PathBuf},
+    sync::PoisonError,
 };
 
 use crate::{Client, ConnectError, Download};
@@ -29,6 +30,11 @@ impl Client {
     /// Downloads the offered app and gives back the file to install.
     /// The file is only there when it is whole. Waits for the server.
     pub fn download_update(&self) -> Result<PathBuf, DownloadError> {
+        // One at a time: a second one would take the file of the first from it.
+        let _one = self
+            .downloading
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let (server, fingerprint) = self.server().ok_or(DownloadError::NotPaired)?;
         let folder = self.dir.join("update");
         // Nothing of an earlier time is left to install.

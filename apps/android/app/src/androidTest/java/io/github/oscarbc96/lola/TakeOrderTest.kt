@@ -5,7 +5,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -144,9 +146,18 @@ class TakeOrderTest {
         compose.openTable("9")
         compose.tap("allergies")
         compose.tap("allergy-GLUTEN", scroll = true)
+        // Four in a row, the fifth under the first.
+        val cells = listOf("GLUTEN", "MILK", "EGGS", "NUTS", "PEANUTS").map {
+            compose.onNodeWithTag("allergy-$it").fetchSemanticsNode().positionInRoot
+        }
+        assertEquals(1, cells.take(4).map { it.y }.distinct().size)
+        assertEquals(cells[0].x, cells[4].x, 1f)
+        assertTrue(cells[4].y > cells[0].y)
+        compose.type("allergy-note", "menú 2, molt greu")
         compose.screenshot("AlTaula")
-        compose.tap("allergy-save")
-        compose.waitForTag("allergy-bar")
+        compose.tap("allergy-save", scroll = true)
+        compose.await(hasTestTag("allergy-bar") and hasText("menú 2, molt greu", substring = true))
+        compose.await(hasTestTag("allergy-bar") and hasText("Gluten", substring = true))
 
         compose.tap("tab-Picar", scroll = true)
         compose.await(article("Pa amb tomàquet") and hasText("Conté al·lèrgia", substring = true))

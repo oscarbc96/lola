@@ -134,9 +134,14 @@ class StationTest {
         Devices.waiter.order(id(10), CAKE, STEAK, release = Release.ALL)
         wait(ticket("10"))
         val view = Devices.waiter.table(id(10))!!
-        Devices.waiter.ok(Action.SetTableAllergies(view.sitting!!, listOf(Allergen.GLUTEN), emptyList()))
+        Devices.waiter.ok(Action.SetTableAllergies(view.sitting!!, listOf(Allergen.GLUTEN), "menú 2", view.shownAllergies))
         wait(hasTestTag("notice"))
-        wait(hasTestTag("allergy") and hasAnyAncestor(ticket("10")))
+        val band = hasTestTag("allergy") and hasAnyAncestor(ticket("10"))
+        wait(band and hasText("Gluten", substring = true) and hasText("menú 2", substring = true))
+        // The band heads its ticket, above everything there is to prepare.
+        val top = compose.onNode(band).fetchSemanticsNode().positionInRoot.y
+        assertTrue(top < compose.onNode(line("10", "Pastís")).fetchSemanticsNode().positionInRoot.y)
+        assertTrue(top < compose.onNode(line("10", "Entrecot")).fetchSemanticsNode().positionInRoot.y)
         compose.onNode(line("10", "Pastís")).assertTextContains("Conté gluten", substring = true)
         compose.screenshot("11-kitchen")
 

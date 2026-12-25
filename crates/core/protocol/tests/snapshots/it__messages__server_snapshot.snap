@@ -28,6 +28,8 @@ expression: "json(&ServerMessage::Snapshot { seq: 1234, epoch: \"epoch-a\".to_ow
         "closed_at": null,
         "freed_before": null,
         "allergies": [],
+        "allergy_marks": {},
+        "allergy_note": "",
         "sections": [],
         "merged_sections": {},
         "units": {},

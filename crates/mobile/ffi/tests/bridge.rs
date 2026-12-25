@@ -305,11 +305,8 @@ fn what_is_done_offline_is_unsent_until_the_server_has_it() {
     );
     special(&core, &table, "one");
     eventually("sent", || core.connection().sending == 0);
-    let sitting = core
-        .table(table.clone())
-        .expect("table")
-        .sitting
-        .expect("sitting");
+    let view = core.table(table.clone()).expect("table");
+    let sitting = view.sitting.expect("sitting");
     house.stop();
     eventually("offline", || core.connection().link != LinkState::Online);
 
@@ -318,7 +315,8 @@ fn what_is_done_offline_is_unsent_until_the_server_has_it() {
         Action::SetTableAllergies {
             sitting,
             allergies: vec![Allergen::Gluten],
-            seen: Vec::new(),
+            note: "menú 2".into(),
+            seen: view.shown_allergies,
         },
     );
     let view = core.table(table.clone()).expect("table");
@@ -351,6 +349,10 @@ fn what_is_done_offline_is_unsent_until_the_server_has_it() {
     assert_eq!(view.send_label, None);
     assert!(view.now.iter().all(|unit| unit.send == SendState::Sent));
     assert_eq!(view.allergies, vec![Allergen::Gluten]);
+    assert_eq!(view.shown_allergies.note, "menú 2");
+    let mark = &view.shown_allergies.allergies[0];
+    assert_eq!(mark.allergen, Allergen::Gluten);
+    assert!(mark.added_by.is_some());
     assert_eq!(core.tables().tables[0].send, SendState::Sent);
 }
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -87,7 +88,8 @@ internal fun StationScreen(
                 soldOut -> SoldOutScreen(repository, station, page, onDone = { soldOut = false })
 
                 billing != null -> billing?.let { sitting ->
-                    Box(page) {
+                    // Said to be used, or the bill would leave their space again over the keyboard.
+                    Box(page.consumeWindowInsets(padding)) {
                         BillScreen(repository, sitting, banner, onBack = { billing = null }, onClosed = {
                             closed = sitting
                             billing = null

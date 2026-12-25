@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -94,9 +95,10 @@ internal fun EqualParts(
             "−",
             { onTyped(split.fewer.toString()) },
             Modifier
+                .width(64.dp)
                 .testTag("bill-people-less")
                 .semantics { contentDescription = repository.text("bill-people-less") },
-            height = 56,
+            height = 64,
         )
         OutlinedTextField(
             value = text,
@@ -111,9 +113,10 @@ internal fun EqualParts(
             "+",
             { onTyped(split.more.toString()) },
             Modifier
+                .width(64.dp)
                 .testTag("bill-people-more")
                 .semantics { contentDescription = repository.text("bill-people-more") },
-            height = 56,
+            height = 64,
         )
     }
     parts.firstOrNull()?.let { first ->
@@ -168,6 +171,8 @@ internal fun EqualParts(
                 Modifier.weight(1f).testTag("bill-part"),
             ) { onPay(parts.size.toUInt(), parts.first(), split.due) }
         }
+        // The last row keeps the columns of the others.
+        repeat((3 - (paid.size + parts.size) % 3) % 3) { Spacer(Modifier.weight(1f)) }
     }
 }
 
@@ -218,7 +223,7 @@ internal fun Items(
             if (together.isEmpty()) emptyList() else listOf(row.copy(units = together))
     }
     fun openOf(row: BillRowView, unit: String): Int = open(row.shares, row.sharesPaid, shared[unit])
-    if (view.due > 0 && rows.all { row -> row.units.all { openOf(row, it) == 0 } }) {
+    if (view.onlyEqual) {
         Message(repository.text("bill-only-equal"))
         Choice(
             repository.text("bill-mode-equal"),
@@ -236,6 +241,8 @@ internal fun Items(
         val name = if (row.units.size > 1) "${row.units.size} × ${row.name}" else row.name
         val info = when {
             left == 0 -> repository.text("bill-paid")
+            taken > 0 && of > 1 ->
+                repository.text("bill-picked-parts", "taken" to taken.toString(), "count" to left.toString())
             taken > 0 -> repository.text("bill-picked", "taken" to taken.toString(), "left" to left.toString())
             of > 1 -> repository.text("bill-parts-left", "count" to left.toString())
             else -> repository.text("bill-units-left", "count" to left.toString())

@@ -361,7 +361,16 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
             online_queue(inner, Command::UndoPayment { sitting, payment }, now)
         }
         Action::CloseSitting { sitting } => {
-            online_queue(inner, Command::CloseSitting { sitting }, now)
+            let table = inner.state.sitting(sitting).map(|found| found.table);
+            let result = online_queue(inner, Command::CloseSitting { sitting }, now);
+            // What was half written leaves with the people who asked for it.
+            if let (ActResult::Queued(_), Some(table)) = (&result, table) {
+                inner.drafts.remove(&table);
+                // Gone from memory either way; a failing disk only brings it back on restart.
+                let _ = inner.store.delete_draft(table);
+                inner.touch(&[Topic::Drafts]);
+            }
+            result
         }
         Action::ReopenSitting { sitting } => {
             online_queue(inner, Command::ReopenSitting { sitting }, now)

@@ -526,6 +526,10 @@ bill-parts-left = { $count ->
    *[other] { $count } partes pendientes
     }
 bill-picked = { $taken } de { $left }
+bill-picked-parts = { $taken } de { $count ->
+    [one] 1 parte
+   *[other] { $count } partes
+}
 bill-share = Compartir
 bill-share-of = Compartir { $name }
 bill-between = Entre { $number }
@@ -535,6 +539,7 @@ bill-only-equal = Lo que falta solo se puede cobrar a partes iguales.
 bill-close = Cerrar la mesa
 bill-close-ask = ¿Cerrar la mesa { $name }?
 bill-unserved = Aún falta servir: { $items }.
+bill-unsent = Hay artículos a medias que no se han enviado.
 bill-close-yes = Sí, cerrar
 bill-closed-undo = Deshacer: mesa { $name } cerrada
 bill-was-closed = Esta mesa ya está cerrada.
@@ -545,6 +550,7 @@ bill-split-none = No compartir
 bill-unpriced-title = Falta un precio para poder cobrar
 bill-unpriced-hint = Pon 0 si invita la casa.
 bill-special = Pedido especial
+bill-special-each = Especial, precio de cada uno
 bill-continue = Continuar a la cuenta
 bill-already-paid = Ya cobrada.
 bill-changed = La cuenta ha cambiado. Vuelve a mirarla.

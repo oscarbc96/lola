@@ -58,25 +58,36 @@ internal fun PriceSheet(repository: LolaRepository, name: String, onClose: () ->
     }
 }
 
-/** The special orders without a price: nothing is charged before they all have one. */
+/**
+ * The special orders without a price: nothing is charged before they all have
+ * one. The units of a row share theirs.
+ */
 @Composable
-internal fun PriceStep(repository: LolaRepository, view: BillView, onPrice: (String, Long) -> Unit) {
-    var typed by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
-    val missing = view.lines.filter { it.price == null }
-    val prices = missing.map { line -> line.unit to typed[line.unit]?.let(repository::parseMoney) }
+internal fun PriceStep(
+    repository: LolaRepository,
+    view: BillView,
+    typed: Map<String, String>,
+    onTyped: (unit: String, text: String) -> Unit,
+) {
     Box(Modifier.testTag("bill-unpriced")) { Message(repository.text("bill-unpriced-title")) }
-    missing.forEach { line ->
+    view.rows.filter { it.price == null }.forEach { row ->
+        val first = row.units.first()
+        val several = row.units.size > 1
         Surface(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
             color = LolaThemeTokens.colors.surface,
         ) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(line.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text(repository.text("bill-special"))
+                Text(
+                    if (several) "${row.units.size} × ${row.name}" else row.name,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(repository.text(if (several) "bill-special-each" else "bill-special"))
                 OutlinedTextField(
-                    value = typed[line.unit].orEmpty(),
-                    onValueChange = { typed = typed + (line.unit to it) },
+                    value = typed[first].orEmpty(),
+                    onValueChange = { onTyped(first, it) },
                     modifier = Modifier.fillMaxWidth().testTag("bill-price"),
                     placeholder = { Text(repository.text("special-price-example")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -86,12 +97,4 @@ internal fun PriceStep(repository: LolaRepository, view: BillView, onPrice: (Str
         }
     }
     Text(repository.text("bill-unpriced-hint"))
-    Choice(
-        repository.text("bill-continue"),
-        { prices.forEach { (unit, price) -> price?.let { onPrice(unit, it) } } },
-        Modifier.fillMaxWidth().testTag("bill-price-go"),
-        enabled = prices.all { it.second != null },
-        primary = true,
-        height = 56,
-    )
 }

@@ -538,6 +538,10 @@ bill-parts-left = { $count ->
    *[other] { $count } parts pendents
     }
 bill-picked = { $taken } de { $left }
+bill-picked-parts = { $taken } de { $count ->
+    [one] 1 part
+   *[other] { $count } parts
+}
 bill-share = Compartir
 bill-share-of = Compartir { $name }
 bill-between = Entre { $number }
@@ -547,6 +551,7 @@ bill-only-equal = El que falta només es pot cobrar a parts iguals.
 bill-close = Tancar la taula
 bill-close-ask = Tancar la taula { $name }?
 bill-unserved = Encara falta servir: { $items }.
+bill-unsent = Hi ha articles a mitges que no s'han enviat.
 bill-close-yes = Sí, tanca
 bill-closed-undo = Desfer: taula { $name } tancada
 bill-was-closed = Aquesta taula ja està tancada.
@@ -557,6 +562,7 @@ bill-split-none = No compartir
 bill-unpriced-title = Falta un preu per poder cobrar
 bill-unpriced-hint = Posa 0 si convida la casa.
 bill-special = Comanda especial
+bill-special-each = Especial, preu de cada un
 bill-continue = Continuar al compte
 bill-already-paid = Ja cobrada.
 bill-changed = El compte ha canviat. Torna-ho a mirar.

@@ -627,7 +627,7 @@ menu-noted = (note)
 # unused-ok: bill-close bill-close-ask bill-unserved bill-close-yes bill-closed-undo
 # unused-ok: bill-was-closed bill-split-ask bill-split-more bill-split-how-many
 # unused-ok: bill-split-none bill-unpriced-title bill-unpriced-hint bill-special
-# unused-ok: bill-reprice
+# unused-ok: bill-reprice bill-unsent bill-picked-parts bill-special-each
 # unused-ok: bill-continue bill-already-paid bill-changed bill-payments bill-equal-part
 bill-reprice = Change the price
 bill-button = Bill
@@ -658,6 +658,10 @@ bill-parts-left = { $count ->
    *[other] { $count } parts left
     }
 bill-picked = { $taken } of { $left }
+bill-picked-parts = { $taken } of { $count ->
+    [one] 1 part
+   *[other] { $count } parts
+}
 bill-share = Share
 bill-share-of = Share { $name }
 bill-between = Between { $number }
@@ -667,6 +671,7 @@ bill-only-equal = What is left can only be charged in equal parts.
 bill-close = Close the table
 bill-close-ask = Close table { $name }?
 bill-unserved = Still to serve: { $items }.
+bill-unsent = Some items are half written and were not sent.
 bill-close-yes = Yes, close
 bill-closed-undo = Undo: table { $name } closed
 bill-was-closed = This table is already closed.
@@ -677,6 +682,7 @@ bill-split-none = Do not share
 bill-unpriced-title = A price is missing before charging
 bill-unpriced-hint = Put 0 if it is on the house.
 bill-special = Special order
+bill-special-each = Special, price of each one
 bill-continue = Continue to the bill
 bill-already-paid = Already paid.
 bill-changed = The bill changed. Look again.

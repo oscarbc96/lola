@@ -745,6 +745,8 @@ pub struct BillView {
     pub unserved: Vec<UnservedItem>,
     pub closed: bool,
     pub can_reopen: bool,
+    pub unsent: bool,
+    pub only_equal: bool,
 }
 
 impl From<source::BillView> for BillView {
@@ -806,6 +808,8 @@ impl From<source::BillView> for BillView {
                 .collect(),
             closed: value.closed,
             can_reopen: value.can_reopen,
+            unsent: value.unsent,
+            only_equal: value.only_equal,
         }
     }
 }

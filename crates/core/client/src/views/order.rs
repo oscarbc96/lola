@@ -1031,8 +1031,14 @@ pub fn bill(look: &Look, sitting: SittingId) -> BillView {
             .collect(),
         closed: found.is_some_and(|found| found.closed_at.is_some()),
         can_reopen: look.allowed(Command::ReopenSitting { sitting }),
-        unsent: false,
-        only_equal: false,
+        unsent: table
+            .and_then(|table| look.drafts.get(&table))
+            .is_some_and(|draft| !draft.lines.is_empty()),
+        only_equal: shown.due.0 > 0
+            && shown.lines.iter().all(|line| {
+                line.shares_paid >= line.shares
+                    || line.price.is_some_and(|price| price <= line.paid)
+            }),
     }
 }
 

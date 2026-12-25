@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.ActResult
+import io.github.oscarbc96.lola.core.BillView
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.ItemShare
 import io.github.oscarbc96.lola.core.Refusal
@@ -88,6 +90,8 @@ internal fun BillScreen(
     // second tap of a double tap would pay or undo whatever moved under it.
     var locked by remember { mutableStateOf(false) }
     var repricing by rememberSaveable { mutableStateOf<String?>(null) }
+    // The prices typed for special orders, by the first unit of their row.
+    var prices by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
     val scope = rememberCoroutineScope()
 
     fun act(action: Action, refused: () -> Unit = {}, done: () -> Unit = {}) {
@@ -124,17 +128,17 @@ internal fun BillScreen(
         val before = picks
         // Cleared first: paying them must not read as somebody else paying them.
         picks = emptyMap()
-        once(Action.Pay(sitting, split, amount, due), refused = { picks = before })
+        // Refused: what was chosen comes back, less what has been paid meanwhile.
+        once(Action.Pay(sitting, split, amount, due), refused = {
+            picks = view?.let { payable(before, it, shared) } ?: before
+        })
     }
 
     // What somebody else paid or took off while it was chosen here.
     LaunchedEffect(view) {
         val shown = view ?: return@LaunchedEffect
         val lines = shown.lines.associateBy { it.unit }
-        val gone = picks.filter { (unit, taken) ->
-            val line = lines[unit] ?: return@filter true
-            taken > open(line.shares, line.sharesPaid, shared[unit])
-        }
+        val gone = picks - payable(picks, shown, shared).keys
         if (gone.isEmpty()) return@LaunchedEffect
         if (gone.keys.any { (lines[it]?.sharesPaid ?: 0u) > 0u }) message = "bill-already-paid"
         picks = picks - gone.keys
@@ -156,12 +160,33 @@ internal fun BillScreen(
     Box(Modifier.fillMaxSize()) {
         val shown = view
         Scaffold(
-            Modifier.testTag("bill-screen"),
+            // Nothing of the bill stays under the keyboard.
+            Modifier.imePadding().testTag("bill-screen"),
             bottomBar = {
                 Column(
                     Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (shown != null && !shown.closed && shown.unpriced != null) {
+                        val asked = shown.rows.filter { it.price == null }
+                        val typed = asked.map { row ->
+                            row to prices[row.units.first()]?.let(repository::parseMoney)
+                        }
+                        Choice(
+                            repository.text("bill-continue"),
+                            {
+                                typed.forEach { (row, price) ->
+                                    price?.let {
+                                        row.units.forEach { unit -> act(Action.SetSpecialPrice(sitting, unit, price)) }
+                                    }
+                                }
+                            },
+                            Modifier.fillMaxWidth().testTag("bill-price-go"),
+                            enabled = typed.all { it.second != null },
+                            primary = true,
+                            height = 56,
+                        )
+                    }
                     if (shown != null && !shown.closed && shown.unpriced == null) {
                         Text(
                             repository.text("bill-left", "amount" to repository.money(shown.due)),
@@ -192,7 +217,7 @@ internal fun BillScreen(
                             Choice(
                                 repository.text("bill-close"),
                                 {
-                                    if (shown.unserved.isNotEmpty()) {
+                                    if (shown.unserved.isNotEmpty() || shown.unsent) {
                                         asking = true
                                     } else {
                                         closing = true
@@ -239,9 +264,7 @@ internal fun BillScreen(
                     return@Column
                 }
                 if (shown.unpriced != null) {
-                    PriceStep(repository, shown) { unit, price ->
-                        act(Action.SetSpecialPrice(sitting, unit, price))
-                    }
+                    PriceStep(repository, shown, prices) { unit, typed -> prices = prices + (unit to typed) }
                     return@Column
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -329,10 +352,22 @@ internal fun BillScreen(
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                 )
-                val items = shown.unserved.joinToString { "${it.count} ${it.name}" }
-                Text(repository.text("bill-unserved", "items" to items), fontSize = 18.sp)
+                if (shown.unserved.isNotEmpty()) {
+                    val items = shown.unserved.joinToString { "${it.count} ${it.name}" }
+                    Text(repository.text("bill-unserved", "items" to items), fontSize = 18.sp)
+                }
+                if (shown.unsent) Text(repository.text("bill-unsent"), fontSize = 18.sp)
             }
         }
+    }
+}
+
+/** What of the picks can still be paid. */
+private fun payable(picks: Map<String, Int>, view: BillView, shared: Map<String, Int>): Map<String, Int> {
+    val lines = view.lines.associateBy { it.unit }
+    return picks.filter { (unit, taken) ->
+        val line = lines[unit] ?: return@filter false
+        taken <= open(line.shares, line.sharesPaid, shared[unit])
     }
 }
 

@@ -53,6 +53,7 @@ import io.github.oscarbc96.lola.theme.LolaLight
 import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 import io.github.oscarbc96.lola.ui.AllergenIcon
+import io.github.oscarbc96.lola.ui.columns
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Sheet
 
@@ -123,12 +124,13 @@ internal fun MenuTab(
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            val across = columns(2)
             MenuCourse.entries.forEach { course ->
                 val dishes = menu.dishes.filter { it.course == course }
                 if (dishes.isEmpty()) return@forEach
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(repository.text(courseKey(course)), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    dishes.chunked(2).forEach { row ->
+                    dishes.chunked(across).forEach { row ->
                         Row(
                             Modifier.height(IntrinsicSize.Min),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -160,7 +162,7 @@ internal fun MenuTab(
                                     }
                                 }
                             }
-                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                            if (row.size < across) Spacer(Modifier.weight(1f))
                         }
                     }
                 }

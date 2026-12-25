@@ -72,6 +72,7 @@ import io.github.oscarbc96.lola.theme.categoryTint
 import io.github.oscarbc96.lola.ui.ArticleTile
 import io.github.oscarbc96.lola.ui.ConnectionBanner
 import io.github.oscarbc96.lola.ui.collectOnMain
+import io.github.oscarbc96.lola.ui.columns
 import io.github.oscarbc96.lola.waiter.AllergyBar
 import io.github.oscarbc96.lola.waiter.Header
 import kotlinx.coroutines.Dispatchers
@@ -402,7 +403,8 @@ private fun Grid(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        cells.chunked(2).forEach { row ->
+        val across = columns(2)
+        cells.chunked(across).forEach { row ->
             Row(
                 Modifier.height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -437,7 +439,7 @@ private fun Grid(
                         onRemove = { repository.tap(Action.DraftRemove(table, own.last().unit)) },
                     )
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                if (row.size < across) Spacer(Modifier.weight(1f))
             }
         }
         Spacer(Modifier.padding(4.dp))

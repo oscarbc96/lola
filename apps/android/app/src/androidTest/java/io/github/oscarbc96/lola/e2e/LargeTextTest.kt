@@ -99,7 +99,7 @@ class LargeTextTest {
         compose.tap("tab-Carta")
         compose.await(article("Hamburguesa"))
         addAll(wrong("card"))
-        compose.tap(article("Hamburguesa"))
+        compose.tap(article("Hamburguesa"), scroll = true)
         compose.waitForTag("options")
         addAll(wrong("options"))
         compose.tap("sheet-close")
@@ -182,12 +182,19 @@ class LargeTextTest {
             .any { it in 1 until text.length && text[it - 1].isLetterOrDigit() && text[it].isLetterOrDigit() }
         val hidden = !scrolls(node) && node.boundsInRoot.height + 1 < node.size.height
         return when {
-            layout.hasVisualOverflow || (0 until layout.lineCount).any(layout::isLineEllipsized) -> "'$text' is cut"
+            overflows(layout) || (0 until layout.lineCount).any(layout::isLineEllipsized) -> "'$text' is cut"
             split -> "'$text' breaks a word"
             hidden -> "'$text' is partly hidden"
             else -> null
         }
     }
+
+    /**
+     * The layout that semantics gives is as wide as the text could be, so its
+     * `hasVisualOverflow` is true for text that is whole: this measures the lines.
+     */
+    private fun overflows(layout: TextLayoutResult) = layout.didOverflowHeight ||
+        (0 until layout.lineCount).any { layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 1 }
 
     private fun scrolls(node: SemanticsNode): Boolean = generateSequence(node) { it.parent }.any {
         it.config.contains(SemanticsProperties.VerticalScrollAxisRange) ||

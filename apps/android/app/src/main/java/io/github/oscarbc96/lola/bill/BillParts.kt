@@ -47,6 +47,7 @@ import io.github.oscarbc96.lola.core.Split
 import io.github.oscarbc96.lola.theme.LolaLight
 import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
+import io.github.oscarbc96.lola.ui.columns
 import io.github.oscarbc96.lola.waiter.Choice
 import io.github.oscarbc96.lola.waiter.Look
 import io.github.oscarbc96.lola.waiter.Sheet
@@ -294,6 +295,8 @@ internal fun Items(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val colors = LolaThemeTokens.colors
+            // Beside large text there is no room for the price.
+            val stacked = columns(2) == 1
             Surface(
                 onClick = {
                     val next = row.units.firstOrNull { (picks[it] ?: 0) < openOf(row, it) }
@@ -324,8 +327,9 @@ internal fun Items(
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         Text(name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         Text(info, fontSize = 14.sp)
+                        if (stacked) price?.let { Text(repository.money(it), fontSize = 18.sp) }
                     }
-                    price?.let { Text(repository.money(it), fontSize = 18.sp) }
+                    if (!stacked) price?.let { Text(repository.money(it), fontSize = 18.sp) }
                 }
             }
             if (left > 0) {

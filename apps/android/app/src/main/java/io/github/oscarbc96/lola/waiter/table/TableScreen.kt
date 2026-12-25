@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -52,6 +53,7 @@ import io.github.oscarbc96.lola.core.TileStatus
 import io.github.oscarbc96.lola.core.UnitState
 import io.github.oscarbc96.lola.core.UnitView
 import io.github.oscarbc96.lola.refusalText
+import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
 import io.github.oscarbc96.lola.ui.AllergenIcon
 import io.github.oscarbc96.lola.ui.ConnectionBanner
 import io.github.oscarbc96.lola.ui.collectOnMain
@@ -375,6 +377,7 @@ private fun RowScope.UnitRow(repository: LolaRepository, line: Line, onPick: () 
             .weight(1f)
             .testTag("unit-row")
             .clickable(enabled = changes, onClick = onPick)
+            .heightIn(min = LolaMinTouchTarget)
             .semantics(mergeDescendants = true) {}
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -410,6 +413,7 @@ private fun RowScope.UnitRow(repository: LolaRepository, line: Line, onPick: () 
             repository.text("line-serve"),
             Modifier
                 .clickable { ready.forEach { run(Action.MarkServed(it.sitting, it.unit)) } }
+                .heightIn(min = LolaMinTouchTarget)
                 .padding(12.dp),
         )
     }

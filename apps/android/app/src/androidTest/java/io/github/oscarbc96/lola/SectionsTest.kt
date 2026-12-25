@@ -306,6 +306,8 @@ class SectionsTest {
         try {
             compose.tap("march", scroll = false)
             compose.tap("undo-march", scroll = false)
+            // The rows lose their "not sent" and move up: a tap before that lands beside the dish.
+            compose.waitForTag("march")
             compose.tap(hasTestTag("unit-row") and hasText("Lluç", substring = true), scroll = true)
             compose.tap("move-new", scroll = true)
             compose.await(section("extra", "Lluç"))

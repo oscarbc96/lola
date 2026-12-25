@@ -10,7 +10,10 @@ use std::{
     },
 };
 
-use domain::{CommandEnvelope, CommandId, Role, Timestamp};
+use domain::{
+    Cents, Command, CommandEnvelope, CommandId, DailyMenu, MenuCourse, MenuDish, MenuId, Role,
+    Timestamp,
+};
 use protocol::CommandOutcome;
 use server::{Actor, Engine, Error};
 use uuid::Uuid;
@@ -175,4 +178,43 @@ fn a_panic_while_writing_ends_the_program() {
 
     server.restart();
     server.ok(steak(S1, 1));
+}
+
+#[test]
+fn colours_and_the_replaced_menu_survive_a_restart() {
+    let menu = |dishes| {
+        Command::UpsertDailyMenu(DailyMenu {
+            id: MenuId(Uuid::from_u128(1)),
+            name: "Demo".to_owned(),
+            full: Cents(1_500),
+            half: Cents(1_000),
+            extra_dish: Cents(300),
+            dishes,
+        })
+    };
+    let dish = MenuDish {
+        article: STEAK,
+        course: MenuCourse::Main,
+        supplement: Cents(0),
+    };
+    let mut server = Server::new();
+    for command in [
+        article(STEAK, 600),
+        menu(vec![dish]),
+        menu(Vec::new()),
+        Command::SetCategoryColour {
+            category: "Demo".to_owned(),
+            colour: 7,
+        },
+    ] {
+        let envelope = server.envelope(PHONE, command);
+        assert!(matches!(
+            server.submit(envelope),
+            CommandOutcome::Accepted { .. }
+        ));
+    }
+    server.restart();
+    let state = server.state();
+    assert_eq!(state.category_colours["Demo"], 7);
+    assert_eq!(state.replaced_menus.len(), 1);
 }

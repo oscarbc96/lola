@@ -742,9 +742,10 @@ fn handle(shared: &Shared, message: ServerMessage, asked: &mut usize) -> Next {
                 inner.session.pairing_expires = Some(expires_at);
             }
         }
-        ServerMessage::Devices { devices } => {
+        ServerMessage::Devices { devices, wifi } => {
             if answered(&mut inner, asked) {
                 inner.session.devices = devices;
+                inner.session.wifi = wifi;
             }
         }
         ServerMessage::Done => {
@@ -807,6 +808,7 @@ fn topics_of(event: &Event) -> &'static [Topic] {
         Event::ArticleUpserted(_)
         | Event::ArticleRemoved(_)
         | Event::DailyMenuUpserted(_)
+        | Event::CategoryColourSet { .. }
         | Event::StockSet { .. } => &[Topic::Menu, Topic::Admin, Topic::Station],
         Event::TableUpserted(_) | Event::TableRemoved(_) => &[Topic::Tables, Topic::Admin],
         Event::StaffUpserted(_) | Event::StaffRemoved(_) => &[Topic::Admin, Topic::Session],

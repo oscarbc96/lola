@@ -3,7 +3,7 @@
 use std::{sync::Arc, time::Duration};
 
 use axum::extract::ws::{Message, WebSocket};
-use domain::{DeviceId, Role};
+use domain::{DeviceId, Role, Timestamp};
 use protocol::{
     ClientMessage, CommandOutcome, DeviceStatus, ErrorCode, PROTOCOL_VERSION, ServerMessage,
     is_accepted,
@@ -62,12 +62,27 @@ pub(super) async fn serve(core: Arc<Core>, mut socket: WebSocket) {
         cut = cut => cut.ok(),
         _ = pump(&core, &mut socket, entry, clock_offset, &mut ticket, update) => None,
     };
+    // Before it shows as away, so that the time is there when it does.
+    left(&core, device, ticket.heard.elapsed()).await;
     drop(ticket);
     if cut == Some(Cut::Unlinked) {
         tracing::info!(device = %device.0, "connection cut: unlinked");
         let _ = send(&mut socket, &error(ErrorCode::Unlinked)).await;
     }
     close(socket).await;
+}
+
+/// Keeps when a device left: not when the server noticed, but when it last gave
+/// a sign of life.
+async fn left(core: &Arc<Core>, device: DeviceId, silent: Duration) {
+    let silent = i64::try_from(silent.as_millis()).unwrap_or(i64::MAX);
+    let _ = blocking(core, move |core| {
+        let at = Timestamp((core.clocks.wall)().0.saturating_sub(silent));
+        if let Err(refused) = core.access.seen(device, at) {
+            tracing::warn!("last seen not saved: {}", refused.code());
+        }
+    })
+    .await;
 }
 
 /// Says goodbye and lets the last frames arrive.
@@ -369,10 +384,12 @@ fn try_answer(
                     role: linked.role,
                     connected,
                     clock_drift,
+                    last_seen: linked.last_seen,
                 }
             });
             return Ok(ServerMessage::Devices {
                 devices: devices.collect(),
+                wifi: access.wifi_name()?,
             });
         }
         ClientMessage::UnlinkDevice { device: other } => {
@@ -382,7 +399,7 @@ fn try_answer(
         }
         ClientMessage::SetWifi { name, password } => {
             access.check_admin(device)?;
-            access.set_wifi(&name, &password)?;
+            access.set_wifi(&name, password.as_ref())?;
         }
         ClientMessage::BackupStatus => {
             access.check_admin(device)?;

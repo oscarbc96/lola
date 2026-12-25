@@ -53,6 +53,7 @@ internal fun MenuSection(
 ) {
     val colors = LolaThemeTokens.colors
     val menus by repository.adminMenus.collectAsState()
+    val replaced by repository.adminReplacedMenus.collectAsState()
     val articles by repository.adminArticles.collectAsState()
     val held by repository.adminAllergens.collectAsState()
     var typed by rememberSaveable { mutableStateOf<MenuDraft?>(null) }
@@ -66,6 +67,12 @@ internal fun MenuSection(
     val active = stored != null && !dirty
     val leave = repository.text("admin-leave-text", "name" to repository.text("admin-menu-title"))
     SideEffect { host.unsaved(leave.takeIf { dirty }) }
+    // The last one saved: the stored one while this screen differs from it, else
+    // the one the stored one replaced.
+    val last = stored?.let { if (dirty) it else replaced.orEmpty().find { old -> old.id == it.id } }
+    val lastDishes = last?.let { MenuDraft.from(it, decimal).dishes }
+        .orEmpty()
+        .filter { dish -> all.any { it.id == dish.article } }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         Column(
@@ -73,6 +80,21 @@ internal fun MenuSection(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             saver.problem?.let { ConnectionBanner(it) }
+            val copyTitle = repository.text("admin-menu-copy-title")
+            val copyText = repository.text("admin-menu-copy-text")
+            val copyYes = repository.text("admin-menu-copy-yes")
+            Pill(
+                repository.text("admin-menu-copy"),
+                {
+                    host.confirm(
+                        Confirm(copyTitle, copyText, copyYes, danger = false) {
+                            typed = draft.copy(dishes = lastDishes)
+                        },
+                    )
+                },
+                Modifier.fillMaxWidth().testTag("menu-copy"),
+                enabled = lastDishes.isNotEmpty(),
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Field(
                     repository.text("admin-menu-full"),

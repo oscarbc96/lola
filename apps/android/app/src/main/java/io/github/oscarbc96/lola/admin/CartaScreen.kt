@@ -51,16 +51,11 @@ import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.Article
 import io.github.oscarbc96.lola.core.Availability
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
+import io.github.oscarbc96.lola.theme.categoryTint
 import io.github.oscarbc96.lola.ui.ConnectionBanner
+import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
 import java.text.Normalizer
-import kotlinx.coroutines.launch
-
-/** The strip of each family, in the order of the families. */
-private val TINTS = listOf(
-    0xFFFFE9A8, 0xFFCFE6F5, 0xFFF9D3C4, 0xFFE3D3C2, 0xFFE5D6F2, 0xFFFFE0B8,
-    0xFFD3EBC4, 0xFFF5CCCB, 0xFFC9E3F0, 0xFFF0D3E6, 0xFFE6C3CF, 0xFFF3EDB8,
-).map(::Color)
 
 private val MARKS = Regex("\\p{Mn}+")
 
@@ -75,6 +70,7 @@ internal val decimal: Char get() = DecimalFormatSymbols.getInstance().decimalSep
 internal fun CartaScreen(repository: LolaRepository, onOpen: (Editing) -> Unit) {
     val articles by repository.adminArticles.collectAsState()
     val soldOut by repository.soldOut.collectAsState()
+    val colours by repository.adminCategoryColours.collectAsState()
     var search by rememberSaveable { mutableStateOf("") }
     var family by rememberSaveable { mutableStateOf<String?>(null) }
     var problem by rememberSaveable { mutableStateOf<String?>(null) }
@@ -133,7 +129,7 @@ internal fun CartaScreen(repository: LolaRepository, onOpen: (Editing) -> Unit) 
                         repository,
                         article,
                         availability,
-                        TINTS[families.indexOf(article.category) % TINTS.size],
+                        categoryTint(colours?.get(article.category)?.toInt() ?: -1) ?: Color.Transparent,
                         onOpen = { onOpen(Editing.of(article, availability, decimal)) },
                         onToggle = { toggle(article, it) },
                     )

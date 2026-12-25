@@ -55,6 +55,7 @@ internal data class ArticleDraft(
     val variations: List<VariationDraft> = emptyList(),
     val reviewed: Boolean = false,
     val added: Map<Allergen, Presence> = emptyMap(),
+    val usual: Boolean = false,
 ) : Serializable {
     val valid: Boolean
         get() = name.isNotBlank() &&
@@ -116,6 +117,7 @@ internal data class ArticleDraft(
         components = components.map { it.toComponent() },
         reviewed = reviewed,
         addedAllergens = added.levels(),
+        usual = usual,
     )
 
     companion object {
@@ -144,6 +146,7 @@ internal data class ArticleDraft(
             },
             reviewed = article.reviewed,
             added = article.addedAllergens.byAllergen(),
+            usual = article.usual,
         )
     }
 }

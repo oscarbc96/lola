@@ -21,6 +21,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_init.sql"),
     include_str!("migrations/0002_access.sql"),
     include_str!("migrations/0003_meta.sql"),
+    include_str!("migrations/0004_conveniences.sql"),
 ];
 
 /// A connection that writes: one for the commands and one for the devices, each

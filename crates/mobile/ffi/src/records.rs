@@ -92,6 +92,8 @@ pub struct Article {
     pub components: Vec<Component>,
     pub reviewed: bool,
     pub added_allergens: Vec<AllergenLevel>,
+    /// Shown among the usual ones when taking an order.
+    pub usual: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -133,6 +135,7 @@ pub struct Device {
     pub connected: bool,
     /// Milliseconds its clock is ahead of the server, when that is too much.
     pub clock_drift: Option<i64>,
+    pub last_seen: Option<i64>,
 }
 
 impl From<protocol::DeviceStatus> for Device {
@@ -143,6 +146,7 @@ impl From<protocol::DeviceStatus> for Device {
             role: value.role.into(),
             connected: value.connected,
             clock_drift: value.clock_drift,
+            last_seen: value.last_seen.map(|at| at.0),
         }
     }
 }
@@ -189,6 +193,7 @@ impl From<domain::Article> for Article {
             components: value.components.into_iter().map(Into::into).collect(),
             reviewed: value.reviewed,
             added_allergens: levels(&value.added_allergens),
+            usual: value.usual,
         }
     }
 }
@@ -235,6 +240,7 @@ impl TryFrom<Article> for domain::Article {
                 .collect::<Result<_, BadId>>()?,
             reviewed: value.reviewed,
             added_allergens: level_map(value.added_allergens),
+            usual: value.usual,
         })
     }
 }

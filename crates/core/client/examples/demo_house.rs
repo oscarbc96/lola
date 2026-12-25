@@ -282,6 +282,7 @@ fn articles() -> Vec<Article> {
         components: Vec::new(),
         reviewed: true,
         added_allergens: BTreeMap::new(),
+        usual: false,
     };
     let starter = Some(Course::Starters);
     // What is picked at goes out before the starters.

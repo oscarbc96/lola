@@ -173,7 +173,7 @@ fn logs_have_no_secrets() {
     });
     admin.done(&ClientMessage::SetWifi {
         name: WIFI.to_owned(),
-        password: Secret::new(WIFI_PASSWORD),
+        password: Some(Secret::new(WIFI_PASSWORD)),
     });
     // A PIN sent as a number: the error of the parser repeats it.
     let bad_pin = 73_519_264;

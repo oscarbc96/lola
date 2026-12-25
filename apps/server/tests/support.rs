@@ -58,6 +58,7 @@ pub fn article(id: ArticleId, price: i64) -> Command {
         components: Vec::new(),
         reviewed: false,
         added_allergens: BTreeMap::new(),
+        usual: false,
     })
 }
 
@@ -103,7 +104,8 @@ pub fn role_for(command: &Command) -> Role {
         | Command::UpsertTable(_)
         | Command::RemoveTable(_)
         | Command::UpsertStaff(_)
-        | Command::RemoveStaff(_) => Role::Admin,
+        | Command::RemoveStaff(_)
+        | Command::SetCategoryColour { .. } => Role::Admin,
         _ => Role::Waiter,
     }
 }

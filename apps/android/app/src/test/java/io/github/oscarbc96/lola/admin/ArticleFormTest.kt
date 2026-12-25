@@ -30,6 +30,7 @@ class ArticleFormTest {
         components = listOf(Component("c", "Ceba", emptyList())),
         reviewed = false,
         addedAllergens = emptyList(),
+        usual = false,
     )
 
     @Test

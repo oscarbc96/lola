@@ -10,6 +10,7 @@ mod bill;
 mod catalog;
 mod command;
 mod event;
+mod house;
 mod ids;
 mod menu;
 mod money;
@@ -28,6 +29,7 @@ pub use command::{
     RemovedComponent, SeenAllergy, Split,
 };
 pub use event::Event;
+pub use house::{CATEGORY_COLOURS, colour_categories, new_table};
 pub use ids::{
     ArticleId, CommandId, ComponentId, DeviceId, MenuId, PaymentId, SectionId, SittingId, StaffId,
     TableId, Timestamp, UnitId,

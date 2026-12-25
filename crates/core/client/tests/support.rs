@@ -210,6 +210,7 @@ pub fn article(id: ArticleId) -> Command {
         components: Vec::new(),
         reviewed: false,
         added_allergens: BTreeMap::new(),
+        usual: false,
     })
 }
 

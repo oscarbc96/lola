@@ -10,14 +10,17 @@ expression: "server_devices"
       "name": "Phone 1",
       "role": "Waiter",
       "connected": true,
-      "clock_drift": -180000
+      "clock_drift": -180000,
+      "last_seen": null
     },
     {
       "device": "00000000-0000-0000-0000-000000000008",
       "name": "Kitchen",
       "role": "Kitchen",
       "connected": false,
-      "clock_drift": null
+      "clock_drift": null,
+      "last_seen": 1800000000000
     }
-  ]
+  ],
+  "wifi": "Demo wifi"
 }

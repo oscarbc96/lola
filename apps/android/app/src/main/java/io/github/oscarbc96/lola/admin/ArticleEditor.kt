@@ -2,6 +2,7 @@ package io.github.oscarbc96.lola.admin
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,13 +15,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Checkbox
@@ -37,14 +43,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -61,9 +68,11 @@ import io.github.oscarbc96.lola.core.Course
 import io.github.oscarbc96.lola.core.Station
 import io.github.oscarbc96.lola.core.mergedAllergens
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
+import io.github.oscarbc96.lola.theme.categoryColourCount
+import io.github.oscarbc96.lola.theme.categoryTint
 import io.github.oscarbc96.lola.ui.ConnectionBanner
-import java.io.Serializable
 import kotlinx.coroutines.launch
+import java.io.Serializable
 
 /** An article open in the editor: as it was and as it is typed. */
 internal data class Editing(
@@ -118,6 +127,7 @@ internal fun ArticleEditor(
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val articles by repository.adminArticles.collectAsState()
+    val colours by repository.adminCategoryColours.collectAsState()
     var busy by remember { mutableStateOf(false) }
     var problem by rememberSaveable { mutableStateOf<String?>(null) }
     var grid by rememberSaveable { mutableStateOf<String?>(null) }
@@ -152,6 +162,18 @@ internal fun ArticleEditor(
         )
     }
 
+    // The colour is of the category, for every phone: it does not wait for "save".
+    fun paint(number: Int) {
+        val action = Action.SetCategoryColour(current.draft.category, number.toUByte())
+        scope.launch {
+            when (val written = writes.write(action)) {
+                Written.Done -> problem = null
+                Written.NeedsPin -> askPin { paint(number) }
+                is Written.No -> problem = written.message
+            }
+        }
+    }
+
     fun leave() {
         focus.clearFocus()
         if (editing.draft == editing.original) return onClose()
@@ -171,6 +193,7 @@ internal fun ArticleEditor(
     BackHandler { leave() }
     Box(Modifier.fillMaxSize()) {
         Scaffold(
+            Modifier.imePadding(),
             bottomBar = {
                 Surface(color = colors.surface) {
                     Pill(
@@ -188,7 +211,6 @@ internal fun ArticleEditor(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -245,7 +267,23 @@ internal fun ArticleEditor(
                         )
                     }
                 }
+                val colour = colours?.get(draft.category)
+                if (colour != null) {
+                    CategoryColours(repository, draft.category, colour.toInt(), ::paint)
+                }
                 Destination(repository, draft, onChange)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .toggleable(draft.usual, role = Role.Checkbox) { onChange(draft.copy(usual = it)) }
+                        .testTag("article-usual"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Checkbox(draft.usual, onCheckedChange = null)
+                    Text(repository.text("article-usual"), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
                 Components(repository, draft, onChange, onGrid = { grid = it })
                 Surface(
                     onClick = {
@@ -327,6 +365,31 @@ internal fun ArticleEditor(
             )
         }
         confirm?.let { ConfirmDialog(it, repository.text("admin-cancel")) { confirm = null } }
+    }
+}
+
+/** The colours a category can have, with the one it has marked. */
+@Composable
+private fun CategoryColours(repository: LolaRepository, category: String, colour: Int, onPick: (Int) -> Unit) {
+    val colors = LolaThemeTokens.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(repository.text("article-colour", "category" to category), fontWeight = FontWeight.Bold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(categoryColourCount) { number ->
+                val label = repository.text("article-colour-choice", "number" to (number + 1).toString())
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .background(categoryTint(number) ?: colors.surface, CircleShape)
+                        .selectable(selected = number == colour, role = Role.RadioButton) { onPick(number) }
+                        .semantics { contentDescription = label }
+                        .testTag("colour-$number"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (number == colour) Icon(Icons.Filled.Check, contentDescription = null, tint = colors.ink)
+                }
+            }
+        }
     }
 }
 

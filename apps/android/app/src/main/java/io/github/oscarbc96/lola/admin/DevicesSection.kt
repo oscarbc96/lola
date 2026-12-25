@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +90,7 @@ internal fun DevicesSection(
             onWifi,
             Modifier.fillMaxWidth().testTag("admin-wifi"),
             icon = Icons.Filled.Settings,
+            detail = session?.wifi,
         )
         session?.backup?.let { backup ->
             Card(Modifier.testTag("backup-card")) {
@@ -128,7 +132,14 @@ private fun DeviceCard(repository: LolaRepository, device: Device, own: Boolean,
                 Text(repository.text(device.role.nameId))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(if (device.connected) Icons.Filled.Check else Icons.Filled.Close, contentDescription = null)
-                    Text(repository.text(if (device.connected) "admin-device-connected" else "admin-device-away"))
+                    val seen = device.lastSeen.takeUnless { device.connected }
+                    Text(
+                        when {
+                            device.connected -> repository.text("admin-device-connected")
+                            seen != null -> repository.text("admin-device-seen", "ago" to repository.ago(seen))
+                            else -> repository.text("admin-device-away")
+                        },
+                    )
                 }
                 device.clockDrift?.let {
                     val minutes = (kotlin.math.abs(it) / 60_000).coerceAtLeast(1).toString()
@@ -159,12 +170,18 @@ private fun DeviceCard(repository: LolaRepository, device: Device, own: Boolean,
     }
 }
 
-/** The wifi the QR carries. Nothing reads the stored one, and what is typed is not saved away. */
+/** The wifi the QR carries. Only its name comes back, and what is typed is not saved away. */
 @Composable
 internal fun WifiScreen(repository: LolaRepository, saver: Saver, host: AdminHost, onClose: () -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
+    val session by repository.session.collectAsState()
+    val saved = session?.wifi
+    var typed by rememberSaveable { mutableStateOf<String?>(null) }
     var password by remember { mutableStateOf("") }
-    val dirty = name.isNotEmpty() || password.isNotEmpty()
+    var open by rememberSaveable { mutableStateOf(false) }
+    val name = typed ?: saved.orEmpty()
+    val dirty = name != saved.orEmpty() || password.isNotEmpty() || open
+    // Nothing typed keeps the stored password; a new wifi needs one, or to be open.
+    val secret = if (open) "" else password.ifEmpty { null }
     val title = repository.text("admin-wifi")
     val leaveText = repository.text("admin-leave-text", "name" to title)
     SideEffect { host.unsaved(leaveText.takeIf { dirty }) }
@@ -178,14 +195,25 @@ internal fun WifiScreen(repository: LolaRepository, saver: Saver, host: AdminHos
         BackTitle(repository, title, leave)
         saver.problem?.let { ConnectionBanner(it) }
         Text(repository.text("admin-wifi-help"))
-        Field(repository.text("admin-wifi-name"), name, { name = it }, Modifier.testTag("wifi-name"))
+        Field(repository.text("admin-wifi-name"), name, { typed = it }, Modifier.testTag("wifi-name"))
         Field(
             repository.text("wifi-password"),
             password,
             { password = it },
             Modifier.testTag("wifi-password"),
+            hint = repository.text("admin-wifi-saved").takeIf { saved != null },
             transformation = PasswordVisualTransformation(),
         )
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(open, role = Role.Checkbox) { open = it }
+                .testTag("wifi-open"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Checkbox(open, onCheckedChange = null)
+            Text(repository.text("admin-wifi-open"))
+        }
         Card {
             Text(repository.text("admin-wifi-server"))
             Text(address, fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -194,7 +222,7 @@ internal fun WifiScreen(repository: LolaRepository, saver: Saver, host: AdminHos
         Pill(
             repository.text("admin-save"),
             {
-                saver.write(listOf(Action.SetWifi(name.trim(), password))) {
+                saver.write(listOf(Action.SetWifi(name.trim(), secret), Action.ListDevices)) {
                     host.unsaved(null)
                     onClose()
                 }
@@ -202,7 +230,7 @@ internal fun WifiScreen(repository: LolaRepository, saver: Saver, host: AdminHos
             Modifier.fillMaxWidth().testTag("wifi-save"),
             color = LolaThemeTokens.colors.primary,
             content = LolaThemeTokens.colors.onPrimary,
-            enabled = name.isNotBlank() && !saver.busy,
+            enabled = name.isNotBlank() && dirty && (saved != null || secret != null) && !saver.busy,
         )
     }
 }

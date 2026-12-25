@@ -240,6 +240,46 @@ fn a_backup_is_made_before_migrating() {
 }
 
 #[test]
+fn a_store_with_rows_from_before_opens_and_reads() {
+    let mut server = Server::new();
+    let state = server.state();
+    let path = server.path();
+    server.stop();
+    // The rows as they were before migration 0004: no `usual` in an article.
+    let old = path.with_file_name("old.db");
+    let conn = Connection::open(&old).unwrap();
+    for migration in [
+        include_str!("../src/store/migrations/0001_init.sql"),
+        include_str!("../src/store/migrations/0002_access.sql"),
+        include_str!("../src/store/migrations/0003_meta.sql"),
+    ] {
+        conn.execute_batch(migration).unwrap();
+    }
+    for (id, article) in &state.articles {
+        let mut data = serde_json::to_value(article).unwrap();
+        assert!(data.as_object_mut().unwrap().remove("usual").is_some());
+        conn.execute(
+            "INSERT INTO articles (id, data) VALUES (?1, ?2)",
+            [id.0.to_string(), data.to_string()],
+        )
+        .unwrap();
+    }
+    conn.execute(
+        "INSERT INTO devices (id, name, role, key_digest, linked_at) VALUES (?1, 'Demo', 'waiter', 'x', 0)",
+        [Uuid::from_u128(7).to_string()],
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 3).unwrap();
+    drop(conn);
+    fs::rename(&old, &path).unwrap();
+
+    server.restart();
+    let read = server.state();
+    assert_eq!(read.articles, state.articles);
+    assert!(read.category_colours.is_empty() && read.replaced_menus.is_empty());
+}
+
+#[test]
 fn a_failed_backup_is_told_to_the_admin() {
     let mut house = House::new();
     let not_a_folder = tempfile::NamedTempFile::new().unwrap();

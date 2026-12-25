@@ -149,8 +149,23 @@ class AdminHouseTest {
 
     private fun devicesAndWifi() {
         compose.tap("admin-nav-DEVICES")
+        // Saved first: the QR carries it.
+        compose.tap("admin-wifi")
+        type("wifi-name", "Demo")
+        type("wifi-password", "invented")
+        compose.screenshot("28-wifi")
+        compose.tap("back")
+        compose.waitForTag("dialog-confirm")
+        compose.tap("dialog-cancel")
+        compose.tap("wifi-save")
+        compose.waitForTag("admin-wifi")
+
         compose.tap("link-device")
         compose.waitForTag("link-code")
+        // The arrow of the header, and what to type without a camera.
+        compose.onAllNodes(hasText("Enrere")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Demo")).assertCountEquals(1)
+        compose.onAllNodes(hasText("Adreça")).assertCountEquals(1)
         compose.screenshot("25-qr")
         compose.waitUntil(60_000) { DemoHouse.repository.session.value?.pairing != null }
         val code = requireNotNull(DemoHouse.repository.session.value?.pairing).code
@@ -166,16 +181,6 @@ class AdminHouseTest {
         compose.waitUntil(60_000) {
             compose.onAllNodes(hasTestTag("unlink-Demo extra")).fetchSemanticsNodes().isEmpty()
         }
-
-        compose.tap("admin-wifi")
-        type("wifi-name", "Demo")
-        type("wifi-password", "invented")
-        compose.screenshot("28-wifi")
-        compose.tap("back")
-        compose.waitForTag("dialog-confirm")
-        compose.tap("dialog-cancel")
-        compose.tap("wifi-save")
-        compose.waitForTag("admin-wifi")
     }
 
     /** The PIN that was typed here opens a shift on another device. */

@@ -300,8 +300,9 @@ impl LolaCore {
         *self.localizer() = localizer(&pref);
     }
 
-    /// Format the message `id`. A numeric `count` selects plural forms; every
-    /// other argument is text, such as a name. An unknown id comes back as is.
+    /// Format the message `id`. A numeric `count`, `first` or `second` selects
+    /// plural forms; every other argument is text, such as a name. An unknown id
+    /// comes back as is.
     pub fn localize(&self, id: String, args: HashMap<String, String>) -> String {
         let localizer = self.localizer();
         if !localizer.has(CATALOG, &id) {
@@ -310,7 +311,12 @@ impl LolaCore {
         let mut fluent = i18n::FluentArgs::new();
         for (name, value) in args {
             match value.parse::<f64>() {
-                Ok(number) if name == "count" && number.is_finite() => fluent.set(name, number),
+                Ok(number)
+                    if matches!(name.as_str(), "count" | "first" | "second")
+                        && number.is_finite() =>
+                {
+                    fluent.set(name, number)
+                }
                 _ => fluent.set(name, value),
             }
         }

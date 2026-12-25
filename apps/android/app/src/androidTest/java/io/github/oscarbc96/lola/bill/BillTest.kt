@@ -78,14 +78,24 @@ class BillTest {
         settled()
     }
 
+    /**
+     * An order taken before the table's last close is refused, and the emulator's
+     * clock can run a little behind the server's: send until it is after.
+     */
+    private fun send(table: Int) {
+        eventually("the order of table $table is sent") {
+            runBlocking { repository.act(Action.SendDraft(DemoHouse.id(table), Release.HOLD)) } !is ActResult.Refused
+        }
+        settled()
+    }
+
     private fun order(table: Int, vararg articles: Int) {
         compose.waitForTables()
         free(table)
         articles.forEach {
             act(Action.DraftAdd(DemoHouse.id(table), DemoHouse.id(it), emptyList(), emptyList(), ""))
         }
-        act(Action.SendDraft(DemoHouse.id(table), Release.HOLD))
-        settled()
+        send(table)
     }
 
     private fun sitting(table: Int) = requireNotNull(repository.core().table(DemoHouse.id(table))?.sitting)
@@ -246,8 +256,7 @@ class BillTest {
         free(25)
         act(Action.DraftAddSpecial(DemoHouse.id(25), "Arròs negre", Station.KITCHEN, null, Course.MAINS))
         act(Action.DraftAdd(DemoHouse.id(25), DemoHouse.id(CANYA), emptyList(), emptyList(), ""))
-        act(Action.SendDraft(DemoHouse.id(25), Release.HOLD))
-        settled()
+        send(25)
         openBill(25)
         compose.waitForTag("bill-unpriced")
         compose.onAllNodesWithTag("bill-pay").assertCountEquals(0)

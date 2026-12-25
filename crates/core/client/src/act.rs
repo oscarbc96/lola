@@ -185,7 +185,11 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
             inner.touch(&[Topic::Drafts]);
             ActResult::Done
         }
-        Action::DraftAllergies { table, allergies } => edit_draft(inner, table, |draft| {
+        Action::DraftAllergies {
+            table,
+            allergies,
+            seen: _,
+        } => edit_draft(inner, table, |draft| {
             draft.allergies = Some(allergies);
             true
         }),
@@ -264,7 +268,11 @@ pub(crate) fn act(inner: &mut Inner, action: Action, now: Timestamp) -> ActResul
         Action::AcknowledgeNotice { notice } => {
             queue(inner, Command::AcknowledgeNotice { notice }, now)
         }
-        Action::SetTableAllergies { sitting, allergies } => {
+        Action::SetTableAllergies {
+            sitting,
+            allergies,
+            seen: _,
+        } => {
             let table = inner.state.sitting(sitting).map(|found| found.table);
             let command = Command::SetTableAllergies { sitting, allergies };
             let result = queue(inner, command, now);

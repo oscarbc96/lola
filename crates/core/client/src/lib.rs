@@ -285,6 +285,8 @@ pub enum Action {
     DraftAllergies {
         table: TableId,
         allergies: Vec<Allergen>,
+        /// What the sheet showed when it opened: only those can be taken away.
+        seen: Vec<Allergen>,
     },
     SendDraft {
         table: TableId,
@@ -327,6 +329,8 @@ pub enum Action {
     SetTableAllergies {
         sitting: SittingId,
         allergies: Vec<Allergen>,
+        /// What the sheet showed when it opened: only those can be taken away.
+        seen: Vec<Allergen>,
     },
     MoveSitting {
         sitting: SittingId,

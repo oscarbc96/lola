@@ -252,6 +252,8 @@ pub struct ProblemView {
     pub held: bool,
     /// It was a move, and the people are still at this table.
     pub stayed_at: Option<TableId>,
+    /// It was a change of allergies: they are kept in the draft of the table.
+    pub allergies_refused: bool,
 }
 
 pub fn connection(look: &Look) -> ConnectionView {
@@ -280,6 +282,7 @@ pub fn connection(look: &Look) -> ConnectionView {
                 taken_at: problem.envelope.taken_at,
                 held: held(look, &problem.envelope.command),
                 stayed_at: stayed_at(look, &problem.envelope.command),
+                allergies_refused: false,
             })
             .collect(),
         update: look.session.update.clone(),

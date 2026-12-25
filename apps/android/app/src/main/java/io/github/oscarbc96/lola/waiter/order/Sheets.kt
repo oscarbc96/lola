@@ -270,12 +270,14 @@ internal fun AllergySheet(
     onClose: () -> Unit,
 ) {
     var chosen by remember { mutableStateOf(current.toSet()) }
+    // What arrives while the sheet is open is not taken away by saving it.
+    val seen = remember { current }
     val save = { list: List<Allergen> ->
         repository.tap(
             if (sitting == null) {
-                Action.DraftAllergies(table, list)
+                Action.DraftAllergies(table, list, seen)
             } else {
-                Action.SetTableAllergies(sitting, list)
+                Action.SetTableAllergies(sitting, list, seen)
             },
         )
         onClose()

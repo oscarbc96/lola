@@ -92,6 +92,7 @@ pub enum Action {
     DraftAllergies {
         table: String,
         allergies: Vec<Allergen>,
+        seen: Vec<Allergen>,
     },
     SendDraft {
         table: String,
@@ -132,6 +133,7 @@ pub enum Action {
     SetTableAllergies {
         sitting: String,
         allergies: Vec<Allergen>,
+        seen: Vec<Allergen>,
     },
     MoveSitting {
         sitting: String,
@@ -340,9 +342,14 @@ impl TryFrom<Action> for client::Action {
             Action::DraftClear { table } => Self::DraftClear {
                 table: id!(TableId, table),
             },
-            Action::DraftAllergies { table, allergies } => Self::DraftAllergies {
+            Action::DraftAllergies {
+                table,
+                allergies,
+                seen,
+            } => Self::DraftAllergies {
                 table: id!(TableId, table),
                 allergies: allergen_list(allergies),
+                seen: allergen_list(seen),
             },
             Action::SendDraft { table, release } => Self::SendDraft {
                 table: id!(TableId, table),
@@ -390,9 +397,14 @@ impl TryFrom<Action> for client::Action {
                     index: notice.index,
                 },
             },
-            Action::SetTableAllergies { sitting, allergies } => Self::SetTableAllergies {
+            Action::SetTableAllergies {
+                sitting,
+                allergies,
+                seen,
+            } => Self::SetTableAllergies {
                 sitting: id!(SittingId, sitting),
                 allergies: allergen_list(allergies),
+                seen: allergen_list(seen),
             },
             Action::MoveSitting { sitting, table } => Self::MoveSitting {
                 sitting: id!(SittingId, sitting),

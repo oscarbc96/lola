@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use domain::{
     Allergen, AllergenInfo, Article, ArticleId, DailyMenu, Presence, Staff, Table, allergens,
+    merged, options_may_hold,
 };
 use protocol::DeviceStatus;
 
@@ -16,12 +17,15 @@ pub fn admin_articles(look: &Look) -> Vec<Article> {
     articles
 }
 
-/// What each reviewed article holds. One nobody reviewed is not there.
+/// What each reviewed article holds, whatever option is chosen. One nobody reviewed is not there.
 pub fn admin_allergens(look: &Look) -> BTreeMap<ArticleId, BTreeMap<Allergen, Presence>> {
     let articles = look.state.articles.values();
     articles
-        .filter_map(|article| match allergens(article, &[]) {
-            AllergenInfo::Known(found) => Some((article.id, found)),
+        .filter_map(|article| match allergens(article, &[], &[]) {
+            AllergenInfo::Known(found) => {
+                let options = options_may_hold(article, None);
+                Some((article.id, merged(&found, [&options])))
+            }
             AllergenInfo::Unknown => None,
         })
         .collect()

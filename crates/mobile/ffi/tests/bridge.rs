@@ -6,10 +6,10 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use lola_ffi::{
-    ActResult, Action, Allergen, AllergenLevel, Article, Component, CoreListener, DailyMenu,
-    ErrorCode, LinkState, LolaCore, MenuCourse, MenuDish, PairingError, PairingOffer, Presence,
-    Refusal, Release, RequestError, Role, SendState, ShownAllergies, Staff, Station, Table,
-    TableKind, TileStatus, Topic, Variation, VariationOption, merged_allergens,
+    ActResult, Action, Allergen, AllergenLevel, Article, CoreListener, DailyMenu, ErrorCode,
+    LinkState, LolaCore, MenuCourse, MenuDish, PairingError, PairingOffer, Presence, Refusal,
+    Release, RequestError, Role, SendState, ShownAllergies, Staff, Station, Table, TableKind,
+    TileStatus, Topic, Variation, VariationOption, merged_allergens,
 };
 use server::{Clocks, Config, Server, link_admin};
 use tokio::sync::oneshot;
@@ -564,27 +564,18 @@ fn option(name: &str, allergens: &[AllergenLevel]) -> VariationOption {
 fn what_is_added_by_hand_joins_what_the_components_hold() {
     let level = |allergen, presence| AllergenLevel { allergen, presence };
     let milk = level(Allergen::Milk, Presence::Contains);
-    let cheese = Component {
-        id: String::new(),
-        name: "Cheese".into(),
-        allergens: vec![milk.clone()],
-    };
+    let cheese = vec![milk.clone()];
     assert_eq!(
-        merged_allergens(Vec::new(), vec![cheese.clone()], Vec::new()),
+        merged_allergens(Vec::new(), vec![cheese.clone(), Vec::new()]),
         std::slice::from_ref(&milk)
     );
     let gluten = level(Allergen::Gluten, Presence::Traces);
     let traces = level(Allergen::Milk, Presence::Traces);
     assert_eq!(
-        merged_allergens(vec![traces, gluten.clone()], vec![cheese], Vec::new()),
-        [gluten, milk.clone()]
+        merged_allergens(vec![traces, gluten.clone()], vec![cheese]),
+        [gluten, milk]
     );
-    let sauce = option("Sauce", std::slice::from_ref(&milk));
-    assert_eq!(
-        merged_allergens(Vec::new(), Vec::new(), vec![sauce]),
-        [milk]
-    );
-    assert_eq!(merged_allergens(Vec::new(), Vec::new(), Vec::new()), []);
+    assert_eq!(merged_allergens(Vec::new(), Vec::new()), []);
 }
 
 #[test]

@@ -26,8 +26,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.Allergen
-import io.github.oscarbc96.lola.core.Presence
 import io.github.oscarbc96.lola.core.LolaCore
+import io.github.oscarbc96.lola.core.Presence
 import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.core.TableKind
 import java.io.File

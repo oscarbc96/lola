@@ -44,17 +44,14 @@ fn level_map(levels: Vec<AllergenLevel>) -> BTreeMap<domain::Allergen, domain::P
         .collect()
 }
 
-/// What an article being typed would hold: what is added by hand and what its
-/// components have.
+/// What an article being typed would hold: what is added by hand and what each
+/// of its components and options has.
 #[uniffi::export]
 pub fn merged_allergens(
     added: Vec<AllergenLevel>,
-    components: Vec<Component>,
+    held: Vec<Vec<AllergenLevel>>,
 ) -> Vec<AllergenLevel> {
-    let held: Vec<_> = components
-        .into_iter()
-        .map(|component| level_map(component.allergens))
-        .collect();
+    let held: Vec<_> = held.into_iter().map(level_map).collect();
     levels(&domain::merged(&level_map(added), &held))
 }
 
@@ -63,6 +60,8 @@ pub struct VariationOption {
     pub name: String,
     /// Cents.
     pub supplement: i64,
+    /// What it brings when it is chosen.
+    pub allergens: Vec<AllergenLevel>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -159,6 +158,7 @@ impl From<domain::Variation> for Variation {
                 .map(|option| VariationOption {
                     name: option.name,
                     supplement: option.supplement.0,
+                    allergens: levels(&option.allergens),
                 })
                 .collect(),
         }
@@ -217,6 +217,7 @@ impl TryFrom<Article> for domain::Article {
                         .map(|option| domain::VariationOption {
                             name: option.name,
                             supplement: Cents(option.supplement),
+                            allergens: level_map(option.allergens),
                         })
                         .collect(),
                 })

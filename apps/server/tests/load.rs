@@ -90,7 +90,7 @@ fn linked(house: &House, admin: &Client, dir: PathBuf, role: Role) -> Client {
     )
 }
 
-fn seq(client: &Client) -> u64 {
+fn seq(client: &Client) -> Option<u64> {
     client.look(|look| look.session.seq)
 }
 

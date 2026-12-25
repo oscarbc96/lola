@@ -45,7 +45,9 @@ import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.R
 import io.github.oscarbc96.lola.core.Allergen
+import io.github.oscarbc96.lola.core.Component
 import io.github.oscarbc96.lola.core.Presence
+import io.github.oscarbc96.lola.core.mergedAllergens
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
 
 /** The 14 of the EU, in the order of the grid, with their drawing and colour. */
@@ -112,6 +114,7 @@ internal fun AllergenSheet(
     repository: LolaRepository,
     name: String,
     start: Map<Allergen, Presence>,
+    components: List<Component>,
     onClose: () -> Unit,
     onDone: (Map<Allergen, Presence>) -> Unit,
 ) {
@@ -146,8 +149,10 @@ internal fun AllergenSheet(
                             repeat(4 - row.size) { Box(Modifier.weight(1f)) }
                         }
                     }
+                    // "None" only when neither what is chosen nor a component holds any.
+                    val none = mergedAllergens(chosen.levels(), components).isEmpty()
                     Pill(
-                        repository.text(if (chosen.isEmpty()) "article-allergens-none" else "allergen-done"),
+                        repository.text(if (none) "article-allergens-none" else "allergen-done"),
                         { onDone(chosen) },
                         Modifier.fillMaxWidth().testTag("allergen-done"),
                         color = colors.primary,

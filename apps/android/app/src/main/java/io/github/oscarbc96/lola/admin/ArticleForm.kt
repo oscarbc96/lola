@@ -19,7 +19,9 @@ internal data class ComponentDraft(
     val id: String,
     val name: String,
     val allergens: Map<Allergen, Presence> = emptyMap(),
-) : Serializable
+) : Serializable {
+    fun toComponent() = Component(id, name, allergens.levels())
+}
 
 internal data class OptionDraft(val name: String = "", val supplement: String = "") : Serializable
 
@@ -84,7 +86,7 @@ internal data class ArticleDraft(
                 options.map { VariationOption(it.name.trim(), requireNotNull(parseSupplement(it.supplement))) },
             ).takeIf { group.name.isNotBlank() || options.isNotEmpty() }
         },
-        components = components.map { Component(it.id, it.name, it.allergens.levels()) },
+        components = components.map { it.toComponent() },
         reviewed = reviewed,
         addedAllergens = added.levels(),
     )
@@ -136,10 +138,10 @@ internal fun typed(cents: Long, separator: Char): String {
     return "$sign${abs(cents) / 100}$separator${(abs(cents) % 100).toString().padStart(2, '0')}"
 }
 
-private fun Map<Allergen, Presence>.levels(): List<AllergenLevel> =
+internal fun Map<Allergen, Presence>.levels(): List<AllergenLevel> =
     entries.sortedBy { it.key }.map { AllergenLevel(it.key, it.value) }
 
-private fun List<AllergenLevel>.byAllergen(): Map<Allergen, Presence> = associate { it.allergen to it.presence }
+internal fun List<AllergenLevel>.byAllergen(): Map<Allergen, Presence> = associate { it.allergen to it.presence }
 
 /** One tap contains, two traces, three nothing. */
 internal fun Map<Allergen, Presence>.tapped(allergen: Allergen): Map<Allergen, Presence> = when (get(allergen)) {

@@ -2,6 +2,7 @@ package io.github.oscarbc96.lola
 
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
+import io.github.oscarbc96.lola.core.AllergenLevel
 import io.github.oscarbc96.lola.core.Article
 import io.github.oscarbc96.lola.core.ArticleTile
 import io.github.oscarbc96.lola.core.BillView
@@ -78,6 +79,8 @@ class LolaRepository(
     val soldOut: StateFlow<SoldOutView?> = view { soldOut() }
     val pending: StateFlow<PendingView?> = view { pending() }
     val adminArticles: StateFlow<List<Article>?> = view { adminArticles() }
+    /** What each reviewed article holds, by article id, merged by the core. */
+    val adminAllergens: StateFlow<Map<String, List<AllergenLevel>>?> = view { adminAllergens() }
     val adminTables: StateFlow<List<Table>?> = view { adminTables() }
     val adminStaff: StateFlow<List<Staff>?> = view { adminStaff() }
     val adminMenus: StateFlow<List<DailyMenu>?> = view { adminMenus() }

@@ -4,7 +4,7 @@
 # unused-ok: admin-bar-add admin-bar-remove admin-bar-remove-title admin-table-count admin-table-add
 # unused-ok: admin-table-remove admin-table-remove-title admin-table-remove-text admin-staff-add admin-staff-pin
 # unused-ok: admin-staff-pin-hint admin-staff-remove-title admin-staff-remove-text admin-link-device admin-wifi
-# unused-ok: admin-wifi-help admin-wifi-name admin-wifi-server admin-backup admin-backup-last
+# unused-ok: admin-wifi-help admin-wifi-name admin-wifi-server admin-wifi-detected admin-backup admin-backup-last
 # unused-ok: admin-backup-never admin-backup-failed admin-device-connected admin-device-away admin-device-clock
 # unused-ok: admin-device-this admin-unlink admin-unlink-label admin-unlink-title admin-unlink-text
 # unused-ok: time-just-now time-minutes-ago time-hours-ago time-days-ago
@@ -501,6 +501,7 @@ admin-wifi = Wifi of the venue
 admin-wifi-help = Type it once. New devices will join on their own when they scan the QR.
 admin-wifi-name = Name of the wifi
 admin-wifi-server = Lola server
+admin-wifi-detected = It is found on its own. No internet needed.
 admin-backup = Backup
 admin-backup-last = Last copy: { $when }
 admin-backup-never = No copy yet.

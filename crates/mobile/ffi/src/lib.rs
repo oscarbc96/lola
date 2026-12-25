@@ -541,6 +541,16 @@ impl LolaCore {
         list.into_iter().map(Into::into).collect()
     }
 
+    /// What each reviewed article holds, by article id. One nobody reviewed is
+    /// not there.
+    pub fn admin_allergens(&self) -> HashMap<String, Vec<AllergenLevel>> {
+        let found = self.client.look(views::admin_allergens);
+        found
+            .into_iter()
+            .map(|(article, held)| (records::text(article.0), records::levels(&held)))
+            .collect()
+    }
+
     pub fn admin_tables(&self) -> Vec<Table> {
         let list = self.client.look(views::admin_tables);
         list.into_iter().map(Into::into).collect()

@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use domain::{Allergen, Article, ArticleId, DailyMenu, Presence, Staff, Table};
+use domain::{
+    Allergen, AllergenInfo, Article, ArticleId, DailyMenu, Presence, Staff, Table, allergens,
+};
 use protocol::DeviceStatus;
 
 use super::Look;
@@ -18,8 +20,10 @@ pub fn admin_articles(look: &Look) -> Vec<Article> {
 pub fn admin_allergens(look: &Look) -> BTreeMap<ArticleId, BTreeMap<Allergen, Presence>> {
     let articles = look.state.articles.values();
     articles
-        .filter(|article| article.reviewed)
-        .map(|article| (article.id, article.added_allergens.clone()))
+        .filter_map(|article| match allergens(article, &[]) {
+            AllergenInfo::Known(found) => Some((article.id, found)),
+            AllergenInfo::Unknown => None,
+        })
         .collect()
 }
 

@@ -394,6 +394,7 @@ admin-wifi = Wifi del local
 admin-wifi-help = Escríbelo una vez. Los dispositivos nuevos se conectarán solos al escanear el QR.
 admin-wifi-name = Nombre del wifi
 admin-wifi-server = Servidor Lola
+admin-wifi-detected = Se detecta solo. No hace falta internet.
 admin-backup = Copia de seguridad
 admin-backup-last = Última copia: { $when }
 admin-backup-never = Todavía no hay ninguna copia.

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.Action
+import io.github.oscarbc96.lola.core.AllergenLevel
 import io.github.oscarbc96.lola.core.Article
 import io.github.oscarbc96.lola.core.MenuCourse
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
@@ -53,9 +54,11 @@ internal fun MenuSection(
     val colors = LolaThemeTokens.colors
     val menus by repository.adminMenus.collectAsState()
     val articles by repository.adminArticles.collectAsState()
+    val held by repository.adminAllergens.collectAsState()
     var typed by rememberSaveable { mutableStateOf<MenuDraft?>(null) }
     val newId = rememberSaveable { repository.newId() }
     val all = articles ?: return
+    val allergens = held ?: return
     val stored = (menus ?: return).firstOrNull()
     val base = stored?.let { MenuDraft.from(it, decimal) } ?: MenuDraft(newId)
     val draft = typed ?: base
@@ -97,7 +100,8 @@ internal fun MenuSection(
                 Card {
                     Text(repository.text(course.textId), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     draft.dishes.filter { it.course == course }.forEach { dish ->
-                        Dish(repository, all.find { it.id == dish.article }, dish, saver, host) { changed ->
+                        val article = all.find { it.id == dish.article }
+                        Dish(repository, article, allergens[dish.article], dish, saver, host) { changed ->
                             typed = draft.copy(
                                 dishes = draft.dishes.mapNotNull { if (it === dish) changed else it },
                             )
@@ -136,6 +140,8 @@ internal fun MenuSection(
 private fun Dish(
     repository: LolaRepository,
     article: Article?,
+    /** All it holds, or `null` when nobody has reviewed it. */
+    holds: List<AllergenLevel>?,
     dish: DishDraft,
     saver: Saver,
     host: AdminHost,
@@ -159,15 +165,15 @@ private fun Dish(
         if (article != null) {
             val draft = ArticleDraft.from(article, null, decimal)
             val words = when {
-                !article.reviewed -> repository.text("article-allergens-unreviewed")
-                draft.added.isEmpty() -> repository.text("article-allergens-none")
-                else -> allergenWords(repository, draft.added)
+                holds == null -> repository.text("article-allergens-unreviewed")
+                holds.isEmpty() -> repository.text("article-allergens-none")
+                else -> allergenWords(repository, holds.byAllergen())
             }
             Pill(
                 "${repository.text("article-allergens")}: $words",
                 {
                     host.grid(
-                        Grid(article.name, draft.added) { chosen ->
+                        Grid(article.name, draft.added, article.components) { chosen ->
                             // Keeping the grid of an article is checking its allergens.
                             val checked = draft.copy(added = chosen, reviewed = true).toArticle()
                             saver.write(listOf(Action.UpsertArticle(checked)))

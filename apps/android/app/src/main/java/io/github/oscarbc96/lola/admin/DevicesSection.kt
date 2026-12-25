@@ -189,6 +189,7 @@ internal fun WifiScreen(repository: LolaRepository, saver: Saver, host: AdminHos
         Card {
             Text(repository.text("admin-wifi-server"))
             Text(address, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text(repository.text("admin-wifi-detected"))
         }
         Pill(
             repository.text("admin-save"),

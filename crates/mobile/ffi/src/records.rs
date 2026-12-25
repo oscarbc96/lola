@@ -28,7 +28,7 @@ pub struct AllergenLevel {
     pub presence: Presence,
 }
 
-fn levels(map: &BTreeMap<domain::Allergen, domain::Presence>) -> Vec<AllergenLevel> {
+pub(crate) fn levels(map: &BTreeMap<domain::Allergen, domain::Presence>) -> Vec<AllergenLevel> {
     map.iter()
         .map(|(&allergen, &presence)| AllergenLevel {
             allergen: allergen.into(),
@@ -51,8 +51,11 @@ pub fn merged_allergens(
     added: Vec<AllergenLevel>,
     components: Vec<Component>,
 ) -> Vec<AllergenLevel> {
-    let _ = components;
-    added
+    let held: Vec<_> = components
+        .into_iter()
+        .map(|component| level_map(component.allergens))
+        .collect();
+    levels(&domain::merged(&level_map(added), &held))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]

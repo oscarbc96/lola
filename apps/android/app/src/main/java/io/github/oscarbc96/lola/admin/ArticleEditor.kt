@@ -300,6 +300,7 @@ internal fun ArticleEditor(
                 repository,
                 component?.name ?: name,
                 component?.allergens ?: draft.added,
+                if (component == null) draft.components.map { it.toComponent() } else emptyList(),
                 onClose = { grid = null },
                 onDone = { chosen ->
                     grid = null

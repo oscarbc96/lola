@@ -16,12 +16,13 @@ private val DIGITS = Regex("""\d+""")
 /** The next table of a zone, after all the others on the screen. */
 internal fun newTable(tables: List<Table>, kind: TableKind, id: String, bar: String): Table {
     val zone = tables.filter { it.kind == kind }
-    val number = (zone.mapNotNull { DIGITS.find(it.name)?.value?.toIntOrNull() }.maxOrNull() ?: 0) + 1
-    val name = when (kind) {
-        TableKind.INSIDE -> "$number"
-        TableKind.TERRACE -> "T$number"
-        TableKind.BAR -> bar
+    val numbered = zone.mapNotNull { table ->
+        DIGITS.find(table.name)?.let { it.value.toIntOrNull()?.to(table.name.take(it.range.first)) }
     }
+    val last = numbered.maxByOrNull { it.first }
+    // Named as the last one of the zone is; an empty terrace starts at "T1".
+    val prefix = last?.second ?: if (kind == TableKind.TERRACE) "T" else ""
+    val name = if (kind == TableKind.BAR) bar else "$prefix${(last?.first ?: 0) + 1}"
     return Table(id, name, kind, (tables.maxOfOrNull { it.position } ?: 0u) + 1u)
 }
 

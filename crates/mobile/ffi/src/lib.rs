@@ -182,9 +182,8 @@ impl LolaCore {
             let mut args = i18n::FluentArgs::new();
             args.set("name", name(stayed));
             args.set("to", name(target));
-            let text = self
-                .localizer()
-                .format(CATALOG, "banner-move-refused", Some(&args));
+            let localizer = self.localizer();
+            let text = localizer.format(CATALOG, "banner-move-refused", Some(&args));
             return Some(text.into_owned());
         }
         let id = match view.link {

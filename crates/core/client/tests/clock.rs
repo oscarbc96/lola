@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering::SeqCst;
 use client::{Action, views};
 use domain::{Release, Role, Station};
 
-use crate::support::{ANNA, BEER, BERTA, House, Phone, STEAK, T1, eventually, now, units_at};
+use crate::support::{ANNA, BEER, BERTA, House, Phone, STEAK, T1, T2, eventually, now, units_at};
 
 const FIVE_MINUTES: i64 = 5 * 60_000;
 
@@ -27,10 +27,6 @@ fn corrected(phone: &Phone) {
 
 fn close_at_bar(bar: &Phone, waiter: &Phone) {
     let sitting = waiter.look(|look| look.state.occupied[&T1]);
-    bar.ok(Action::Pay {
-        sitting,
-        split: domain::Split::Equal { parts: 1 },
-    });
     bar.ok(Action::Charge { sitting });
     bar.idle();
 }
@@ -104,16 +100,71 @@ fn closing_and_ordering_on_one_phone_is_never_refused() {
         let sent = waiter.order(T1, &[BEER]);
         let sitting = sent[0].sitting;
         waiter.idle();
-        waiter.ok(Action::Pay {
-            sitting,
-            split: domain::Split::Equal { parts: 1 },
-        });
         waiter.ok(Action::Charge { sitting });
         waiter.idle();
         eventually("closed", || {
             waiter.look(|look| !look.state.occupied.contains_key(&T1))
         });
     }
+}
+
+/// The network drops without the phone noticing: what it does arrives later,
+/// all at once.
+fn without_the_network(waiter: &Phone, act: impl FnOnce()) {
+    waiter.gate.lose_commands(true);
+    act();
+    // So the server gets it clearly later than it was done.
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    waiter.gate.lose_commands(false);
+    waiter.gate.cut();
+    waiter.idle();
+}
+
+/// One new steak at table 1, on the server and on the phone, and nothing
+/// refused.
+fn the_next_order_is_there(admin: &Phone, waiter: &Phone) {
+    eventually("on the server", || {
+        let state = admin.state();
+        state.occupied.get(&T1).is_some_and(|sitting| {
+            let units = &state.sittings[sitting].units;
+            units.len() == 1 && units.values().all(|unit| unit.article == Some(STEAK))
+        })
+    });
+    eventually("on the phone too", || {
+        waiter.look(|look| units_at(look, T1).len() == 1)
+    });
+    assert!(waiter.look(|look| views::connection(look).problems.is_empty()));
+}
+
+#[test]
+fn closing_and_ordering_without_the_network_is_never_refused() {
+    let house = House::new();
+    let admin = house.admin();
+    let waiter = Phone::waiter(&admin, ANNA);
+    waiter.skew.store(-FIVE_MINUTES, SeqCst);
+    corrected(&waiter);
+    waiter.idle();
+    without_the_network(&waiter, || {
+        let sitting = waiter.order(T1, &[BEER])[0].sitting;
+        waiter.ok(Action::Charge { sitting });
+        waiter.order(T1, &[STEAK]);
+    });
+    the_next_order_is_there(&admin, &waiter);
+}
+
+#[test]
+fn moving_and_ordering_without_the_network_is_never_refused() {
+    let house = House::new();
+    let admin = house.admin();
+    let waiter = Phone::waiter(&admin, ANNA);
+    corrected(&waiter);
+    let sitting = waiter.order(T1, &[BEER])[0].sitting;
+    waiter.idle();
+    without_the_network(&waiter, || {
+        waiter.ok(Action::MoveSitting { sitting, table: T2 });
+        waiter.order(T1, &[STEAK]);
+    });
+    the_next_order_is_there(&admin, &waiter);
 }
 
 #[test]

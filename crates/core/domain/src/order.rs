@@ -120,7 +120,7 @@ pub fn decide(
                 .into_iter()
                 .collect())
         }
-        Command::MoveSitting { sitting, table } => move_sitting(state, now, *sitting, *table),
+        Command::MoveSitting { sitting, table } => move_sitting(state, cmd, now, *sitting, *table),
         Command::SetSoldOut {
             article,
             availability,
@@ -183,7 +183,7 @@ pub fn decide(
                 .into_iter()
                 .collect())
         }
-        Command::CloseSitting { sitting } => close(state, now, *sitting),
+        Command::CloseSitting { sitting } => close(state, cmd, now, *sitting),
         Command::ReopenSitting { sitting } => reopen(state, *sitting),
         Command::SetTableAllergies {
             sitting,
@@ -663,12 +663,47 @@ fn pay(
             amount: charge.amount,
             units: charge.units,
             staff: cmd.staff,
-            at: now,
+            at: taken(cmd, now),
         },
     }])
 }
 
-fn close(state: &State, now: Timestamp, sitting: SittingId) -> Result<Vec<Event>, Rejection> {
+/// When it was done, which without network is long before it arrives: never
+/// later than now.
+fn taken(cmd: &CommandEnvelope, now: Timestamp) -> Timestamp {
+    cmd.taken_at.min(now)
+}
+
+/// When the people of `sitting` left their table: when it was taken, but never
+/// before the last thing they did, nor before the mark the table already has.
+/// An order for the next people, taken after, is then never older than it.
+fn freed_time(
+    state: &State,
+    cmd: &CommandEnvelope,
+    now: Timestamp,
+    sitting: &Sitting,
+) -> Timestamp {
+    let units = sitting.units.values().map(|unit| unit.taken_at);
+    let payments = sitting.payments.values().map(|payment| payment.at);
+    let marches = sitting.sections.iter().filter_map(|section| {
+        let march = section.march.as_ref()?;
+        Some(march.taken_at)
+    });
+    units
+        .chain(payments)
+        .chain(marches)
+        .chain(state.freed_at.get(&sitting.table).copied())
+        .chain([sitting.opened_at, cmd.taken_at])
+        .max()
+        .map_or(now, |last| last.min(now))
+}
+
+fn close(
+    state: &State,
+    cmd: &CommandEnvelope,
+    now: Timestamp,
+    sitting: SittingId,
+) -> Result<Vec<Event>, Rejection> {
     let sitting = state.sitting(sitting).ok_or(Rejection::UnknownSitting)?;
     if sitting.closed_at.is_some() {
         return Ok(Vec::new());
@@ -682,7 +717,7 @@ fn close(state: &State, now: Timestamp, sitting: SittingId) -> Result<Vec<Event>
     }
     Ok(vec![Event::SittingClosed {
         sitting: sitting.id,
-        at: now,
+        at: freed_time(state, cmd, now, sitting),
     }])
 }
 
@@ -735,6 +770,7 @@ fn set_state(
 
 fn move_sitting(
     state: &State,
+    cmd: &CommandEnvelope,
     now: Timestamp,
     sitting: SittingId,
     table: TableId,
@@ -752,7 +788,7 @@ fn move_sitting(
     Ok(vec![Event::SittingMoved {
         sitting: sitting.id,
         table,
-        at: now,
+        at: freed_time(state, cmd, now, sitting),
     }])
 }
 
@@ -988,7 +1024,7 @@ impl Order<'_> {
                 self.sitting,
                 self.table,
                 cmd.device,
-                now,
+                taken(cmd, now),
             ))),
         })
     }

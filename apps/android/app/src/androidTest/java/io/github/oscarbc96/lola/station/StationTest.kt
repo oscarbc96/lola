@@ -134,7 +134,7 @@ class StationTest {
         Devices.waiter.order(id(10), CAKE, STEAK, release = Release.ALL)
         wait(ticket("10"))
         val view = Devices.waiter.table(id(10))!!
-        Devices.waiter.ok(Action.SetTableAllergies(view.sitting!!, listOf(Allergen.GLUTEN)))
+        Devices.waiter.ok(Action.SetTableAllergies(view.sitting!!, listOf(Allergen.GLUTEN), emptyList()))
         wait(hasTestTag("notice"))
         wait(hasTestTag("allergy") and hasAnyAncestor(ticket("10")))
         compose.onNode(line("10", "Pastís")).assertTextContains("Conté gluten", substring = true)
@@ -325,7 +325,7 @@ class StationTest {
         val held = Devices.waiter.table(id(16))!!
         Devices.waiter.ok(Action.March(held.sitting!!, held.sections.first().id))
         wait(hasText("Marxen", substring = true) and hasAnyAncestor(ticket("16")))
-        wait(hasText("passa d'entrants", substring = true))
+        wait(hasText("passa de primers", substring = true))
         compose.onNode(ticket("13")).performScrollTo()
         compose.screenshot("19-kitchen-states")
         compose.onNode(ticket("16")).performScrollTo()

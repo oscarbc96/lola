@@ -26,6 +26,9 @@ banner-wrong-server = Este no es el servidor vinculado.
 banner-unlinked = Administración ha desvinculado este aparato.
 banner-kitchen = Cocina no está conectada: avísala de palabra.
 banner-bar = La barra no está conectada: avísala de palabra.
+banner-refused = Mesa { $name }: se ha rechazado la comanda. No se ha enviado, revísala.
+banner-allergies-refused = Mesa { $name }: se ha rechazado el cambio de alergias. Se mantienen en este móvil: revísalas.
+banner-move-refused = Mesa { $name }: no se ha podido cambiar a la mesa { $to }. Sigue en la { $name }.
 tables-title = Mesas
 table-title = Mesa { $name }
 zone-inside = Interior
@@ -37,8 +40,8 @@ zone-free =
        *[other] { $count } libres
     }
 section-now = Ahora
-course-first = Primero
-course-starters = Entrantes
+course-first = Primero de todo
+course-starters = Primeros
 course-mains = Segundos
 course-extra = Extra
 course-desserts = Postres
@@ -70,8 +73,51 @@ error-no-admin-session = Vuelve a escribir el PIN de administración.
 error-forbidden = Este dispositivo no puede hacer eso.
 error-storage-full = El servidor no ha podido guardarlo: no se ha hecho.
 error-internal = El servidor ha tenido un problema.
+send = Enviar
+review = Revisar
+review-count = Revisar { $count }
+review-title = Comanda, mesa { $name }
+review-add = Añadir más artículos
+add = Añadir
+add-priced = Añadir { $price }
+remove-one = Quitar uno
+add-one = Añadir uno
+close = Cerrar
+save = Guardar
+done = Hecho
+next = Siguiente
+menu-tab = Menú
+note-hint = Nota para cocina
+notes = Notas
+required = Hay que elegir
+missing-choice = Falta elegir: { $name }
+without = Sin { $name }
+remove-hint = Toca para quitar
+hint-choose = elige
+hint-options = opciones
+sold-out = Agotado
+available-again = Vuelve a haber
+left = Quedan { $count }
+search = Buscar
+search-hint = Dos letras bastan
+search-empty = No se ha encontrado nada
+special = Comanda especial
+special-what = ¿Qué quieren?
+special-price = Precio (€), o se pide al cobrar
+special-bad-price = Ese precio no es válido.
 station-kitchen = Cocina
 station-bar = Barra
+allergies = Alergias
+allergies-title = Alergias, mesa { $name }
+allergies-bar = Alergia: { $names }
+allergies-change = Cambiar
+allergies-none = Ninguna alergia
+allergens-list = Alérgenos: { $names }
+allergens-none = Alérgenos: ninguno
+allergens-traces = { $name } (trazas)
+clash-contains = Contiene alérgeno
+clash-traces = Trazas
+clash-unknown = Faltan alérgenos
 station-summary =
     { $count ->
         [one] { $count } comanda por preparar, la más antigua primero
@@ -93,8 +139,8 @@ station-just-now = Ahora
 station-seen = Visto
 station-marched =
     { $course ->
-        [first] Marcha el primero
-        [starters] Marchan los entrantes
+        [first] Marcha el primero de todo
+        [starters] Marchan los primeros
         [mains] Marchan los segundos
         [desserts] Marchan los postres
        *[extra] Marcha el extra
@@ -113,7 +159,6 @@ station-undone = { $table }: vuelve a esperar, { $name }
 station-allergies = { $table }: alergia añadida, { $names }
 station-merged = { $table }: comandas juntadas
 station-skipped = { $table }: hay líneas que no han entrado
-allergies-bar = Alergia: { $names }
 allergen-gluten = Gluten
 allergen-crustaceans = Crustáceos
 allergen-eggs = Huevos
@@ -128,6 +173,21 @@ allergen-sesame = Sésamo
 allergen-sulphites = Sulfitos
 allergen-lupin = Altramuces
 allergen-molluscs = Moluscos
+menu-diner = Persona { $number }
+menu-diner-add = Una persona más
+menu-same = Igual que el { $number }
+menu-choose = Elige los platos
+menu-half = Medio menú
+menu-full = Menú
+menu-starter = Primeros
+menu-main = Segundos
+menu-dessert = Postres
+menu-drink = Bebida
+repeat-round = Repetir ronda
+edit-round = Editar
+move-table = Cambiar de mesa
+move-to = Mesa { $name }
+move-none = No hay ninguna mesa libre.
 pending-title = Pendientes de cobrar
 pending-preparing = Preparando bebidas
 pending-serve = Bebidas por llevar
@@ -141,7 +201,6 @@ pending-offline = Sin conexión no se puede cobrar.
 pending-undo = Deshacer: { $table } cobrada
 bar-order = Comanda para la barra
 bar-send = Enviar
-sold-out = Agotado
 sold-out-add = Marcar un artículo como agotado
 sold-out-title = ¿Qué se ha acabado?
 sold-out-ask = { $name }: ¿se ha acabado?
@@ -163,9 +222,6 @@ sold-out-left =
         [one] Queda { $count }
        *[other] Quedan { $count }
     }
-close = Cerrar
-done = Hecho
-search = Buscar
 pair-no-address = Escribe la dirección del servidor.
 pair-code-expired = El código no es válido o ha caducado. Pide otro.
 scan-title = Vincula este dispositivo

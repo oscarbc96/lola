@@ -7,6 +7,7 @@
 mod admin;
 mod kitchen;
 mod order;
+pub(crate) use order::last_round;
 
 use std::collections::BTreeMap;
 
@@ -26,9 +27,10 @@ pub use kitchen::{
 };
 pub use order::{
     ArticleTile, BillLineView, BillView, DailyMenuTile, DraftLineView, DraftView, MenuCategory,
-    MenuDishTile, MenuView, PaymentView, ReviewSection, ReviewView, SectionView, TableView,
-    UnitView, bill, draft, menu, review, table,
+    MenuDishTile, MenuView, PaymentView, ReviewSection, ReviewView, RoundLine, SectionView,
+    TableView, UnitView, bill, draft, menu, review, search, table,
 };
+pub(crate) use order::{both_allergies, order_allergies};
 
 /// Everything the views read, borrowed from the client for one call.
 pub struct Look<'a> {
@@ -249,6 +251,12 @@ pub struct ProblemView {
     pub table: Option<TableId>,
     pub why: Why,
     pub taken_at: Timestamp,
+    /// It was an order, and lines of it wait in the draft.
+    pub held: bool,
+    /// It was a move, and the people are still at this table.
+    pub stayed_at: Option<TableId>,
+    /// It was a change of allergies: they are kept in the draft of the table.
+    pub allergies_refused: bool,
 }
 
 pub fn connection(look: &Look) -> ConnectionView {
@@ -272,21 +280,65 @@ pub fn connection(look: &Look) -> ConnectionView {
             .iter()
             .map(|problem| ProblemView {
                 command: problem.envelope.id,
-                table: table_of(look.state, &problem.envelope.command),
+                table: table_of(look.state, &problem.envelope.command).or_else(|| {
+                    let sitting = sitting_of(&problem.envelope.command)?;
+                    table_at(look.state, look.problems, sitting)
+                }),
                 why: problem.why,
                 taken_at: problem.envelope.taken_at,
+                held: held(look, &problem.envelope.command),
+                stayed_at: stayed_at(look, &problem.envelope.command),
+                allergies_refused: matches!(
+                    problem.envelope.command,
+                    Command::SetTableAllergies { .. }
+                ),
             })
             .collect(),
         update: look.session.update.clone(),
     }
 }
 
-fn table_of(state: &State, command: &Command) -> Option<TableId> {
-    let sitting = match command {
-        Command::SendOrder { table, .. } | Command::MoveSitting { table, .. } => {
-            return Some(*table);
-        }
-        Command::March { sitting, .. }
+fn held(look: &Look, command: &Command) -> bool {
+    let Command::SendOrder { table, lines, .. } = command else {
+        return false;
+    };
+    look.drafts.get(table).is_some_and(|draft| {
+        draft
+            .lines
+            .iter()
+            .any(|written| lines.iter().any(|line| line.unit == written.unit))
+    })
+}
+
+/// Where the people of a refused move are, while they are still there to see.
+fn stayed_at(look: &Look, command: &Command) -> Option<TableId> {
+    let Command::MoveSitting { sitting, table } = command else {
+        return None;
+    };
+    look.state
+        .sitting(*sitting)
+        .filter(|found| found.closed_at.is_none() && found.table != *table)
+        .map(|found| found.table)
+}
+
+/// The table of a sitting, also of one that a refused order was to open.
+pub(crate) fn table_at(state: &State, problems: &[Problem], wanted: SittingId) -> Option<TableId> {
+    let there = state.sitting(wanted).map(|found| found.table);
+    there.or_else(|| {
+        problems
+            .iter()
+            .find_map(|problem| match &problem.envelope.command {
+                Command::SendOrder { sitting, table, .. } if *sitting == wanted => Some(*table),
+                _ => None,
+            })
+    })
+}
+
+pub(crate) fn sitting_of(command: &Command) -> Option<SittingId> {
+    match command {
+        Command::SendOrder { sitting, .. }
+        | Command::MoveSitting { sitting, .. }
+        | Command::March { sitting, .. }
         | Command::UndoMarch { sitting, .. }
         | Command::AddSection { sitting, .. }
         | Command::MoveUnit { sitting, .. }
@@ -299,8 +351,14 @@ fn table_of(state: &State, command: &Command) -> Option<TableId> {
         | Command::Pay { sitting, .. }
         | Command::UndoPayment { sitting, .. }
         | Command::CloseSitting { sitting }
-        | Command::ReopenSitting { sitting } => sitting,
-        _ => return None,
-    };
-    state.sitting(*sitting).map(|found| found.table)
+        | Command::ReopenSitting { sitting } => Some(*sitting),
+        _ => None,
+    }
+}
+
+fn table_of(state: &State, command: &Command) -> Option<TableId> {
+    if let Command::SendOrder { table, .. } | Command::MoveSitting { table, .. } = command {
+        return Some(*table);
+    }
+    state.sitting(sitting_of(command)?).map(|found| found.table)
 }

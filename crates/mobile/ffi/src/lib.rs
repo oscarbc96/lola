@@ -154,7 +154,54 @@ impl LolaCore {
         self.localizer().format(CATALOG, id, None).into_owned()
     }
 
+    fn message_with(&self, id: &str, name: &str, value: String) -> String {
+        let mut args = i18n::FluentArgs::new();
+        args.set(name, value);
+        self.localizer()
+            .format(CATALOG, id, Some(&args))
+            .into_owned()
+    }
+
     fn banner(&self, view: &views::ConnectionView) -> Option<String> {
+        // An order that did not get in comes first: someone is waiting for it.
+        let refused = view.problems.iter().find(|problem| problem.held);
+        if let Some(table) = refused.and_then(|problem| problem.table) {
+            let name = self
+                .client
+                .look(|look| look.state.tables.get(&table).map(|t| t.name.clone()));
+            return Some(self.message_with("banner-refused", "name", name.unwrap_or_default()));
+        }
+        let refused = view
+            .problems
+            .iter()
+            .find(|problem| problem.allergies_refused);
+        if let Some(table) = refused.and_then(|problem| problem.table) {
+            let name = self
+                .client
+                .look(|look| look.state.tables.get(&table).map(|t| t.name.clone()));
+            return Some(self.message_with(
+                "banner-allergies-refused",
+                "name",
+                name.unwrap_or_default(),
+            ));
+        }
+        let stayed = view
+            .problems
+            .iter()
+            .find_map(|problem| problem.stayed_at.zip(problem.table));
+        if let Some((stayed, target)) = stayed {
+            let name = |id| {
+                self.client
+                    .look(|look| look.state.tables.get(&id).map(|t| t.name.clone()))
+                    .unwrap_or_default()
+            };
+            let mut args = i18n::FluentArgs::new();
+            args.set("name", name(stayed));
+            args.set("to", name(target));
+            let localizer = self.localizer();
+            let text = localizer.format(CATALOG, "banner-move-refused", Some(&args));
+            return Some(text.into_owned());
+        }
         let id = match view.link {
             client::LinkState::Unpaired => return None,
             client::LinkState::Connecting | client::LinkState::Offline => "banner-offline",
@@ -287,6 +334,23 @@ impl LolaCore {
         format!("{sign}{money}")
     }
 
+    /// The cents of a typed price, with a comma or a point; `None` if it is
+    /// not a price.
+    pub fn parse_money(&self, text: String) -> Option<i64> {
+        let text = text.trim().replace(',', ".");
+        let (euros, cents) = text.split_once('.').unwrap_or((&text, ""));
+        let digits = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
+        if euros.is_empty() || cents.len() > 2 || !digits(euros) || !digits(cents) {
+            return None;
+        }
+        let cents: i64 = format!("{cents:0<2}").parse().ok()?;
+        euros
+            .parse::<i64>()
+            .ok()?
+            .checked_mul(100)?
+            .checked_add(cents)
+    }
+
     /// Links the device with the text of a pairing QR. Waits for the server.
     pub fn pair(&self, qr: String, name: String) -> Result<(), PairingError> {
         Ok(self.client.pair(&qr, &name)?)
@@ -405,6 +469,15 @@ impl LolaCore {
     pub fn menu(&self, table: String) -> Option<MenuView> {
         let table = domain::TableId(uuid(&table).ok()?);
         Some(self.client.look(|look| views::menu(look, table)).into())
+    }
+
+    /// The articles found by what was typed.
+    pub fn search(&self, table: String, query: String) -> Vec<ArticleTile> {
+        let Ok(table) = uuid(&table).map(domain::TableId) else {
+            return Vec::new();
+        };
+        let list = self.client.look(|look| views::search(look, table, &query));
+        list.into_iter().map(Into::into).collect()
     }
 
     /// The order being written on this device.

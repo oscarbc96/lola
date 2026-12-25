@@ -49,7 +49,7 @@ class ReadyInBackgroundTest {
         eventually("the notification") { ready() != null }
         val shown = ready()!!.notification
         val text = shown.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
-        assertTrue(text, text.contains("Demo lemonade") && text.contains("5"))
+        assertTrue(text, text.contains("Canya") && text.contains("5"))
         val channel = notifications.getNotificationChannel(READY_CHANNEL)
         assertNotNull(channel)
         assertTrue("it vibrates", channel.shouldVibrate())

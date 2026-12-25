@@ -1,4 +1,4 @@
-package io.github.oscarbc96.lola.screens
+package io.github.oscarbc96.lola.waiter.tables
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,17 +24,19 @@ import io.github.oscarbc96.lola.core.TableTile
 import io.github.oscarbc96.lola.core.TileStatus
 import io.github.oscarbc96.lola.ui.ConnectionBanner
 import io.github.oscarbc96.lola.ui.TableTile
+import io.github.oscarbc96.lola.ui.collectOnMain
 
 private const val COLUMNS = 5
 
+/** Every table by zone, with its state in words. */
 @Composable
 internal fun TablesScreen(
     repository: LolaRepository,
     banner: String?,
-    onOpen: (String) -> Unit,
     who: @Composable () -> Unit = {},
+    onOpen: (TableTile) -> Unit,
 ) {
-    val view by repository.tables.collectAsState()
+    val view by repository.tables.collectOnMain()
     val tables = view?.tables.orEmpty()
     Scaffold { padding ->
         // Not a lazy grid: a room has few tables and all of them are kept at hand.
@@ -67,7 +68,7 @@ private fun Zone(
     repository: LolaRepository,
     kind: TableKind,
     tables: List<TableTile>,
-    onOpen: (String) -> Unit,
+    onOpen: (TableTile) -> Unit,
 ) {
     val name = when (kind) {
         TableKind.INSIDE -> "zone-inside"
@@ -81,7 +82,7 @@ private fun Zone(
     }
     tables.chunked(COLUMNS).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { TableTile(it, onClick = { onOpen(it.id) }, Modifier.weight(1f)) }
+            row.forEach { TableTile(it, onClick = { onOpen(it) }, Modifier.weight(1f)) }
             repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }

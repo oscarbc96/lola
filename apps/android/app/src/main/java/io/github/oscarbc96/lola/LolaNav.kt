@@ -2,12 +2,10 @@ package io.github.oscarbc96.lola
 
 import android.Manifest
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,13 +26,13 @@ import io.github.oscarbc96.lola.pairing.RoleScreen
 import io.github.oscarbc96.lola.pairing.WaiterPinScreen
 import io.github.oscarbc96.lola.pairing.WhoButton
 import io.github.oscarbc96.lola.pairing.has
-import io.github.oscarbc96.lola.screens.TableScreen
-import io.github.oscarbc96.lola.screens.TablesScreen
 import io.github.oscarbc96.lola.shift.ShiftService
 import io.github.oscarbc96.lola.shift.shiftOn
 import io.github.oscarbc96.lola.station.StationScreen
 import io.github.oscarbc96.lola.theme.LolaTheme
+import io.github.oscarbc96.lola.ui.collectOnMain
 import io.github.oscarbc96.lola.update.WithUpdate
+import io.github.oscarbc96.lola.waiter.WaiterNav
 
 /** What is open over the start screen of the role. */
 private enum class Over { NOTHING, ROLES, WAITER }
@@ -42,9 +40,9 @@ private enum class Over { NOTHING, ROLES, WAITER }
 /** Which screen is on: linking, the role, who the waiter is, then the start screen of the role. */
 @Composable
 internal fun LolaNav(repository: LolaRepository, gate: LocalNetworkGate, pairing: PairViewModel) {
-    val connection by repository.connection.collectAsState()
-    val linking by pairing.state.collectAsState()
-    val permission by gate.state.collectAsState()
+    val connection by repository.connection.collectOnMain()
+    val linking by pairing.state.collectOnMain()
+    val permission by gate.state.collectOnMain()
     var over by rememberSaveable { mutableStateOf(Over.NOTHING) }
     var withoutPermission by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(permission) {
@@ -114,33 +112,14 @@ private fun StationWithUpdate(
 
 @Composable
 private fun Tables(repository: LolaRepository, connection: ConnectionView, onWho: () -> Unit) {
-    var openTable by rememberSaveable { mutableStateOf<String?>(null) }
-    val table = openTable
-    WithUpdate(repository, connection, shown = table == null) {
-        TablesOrTable(repository, connection, table, onWho) { openTable = it }
-    }
-}
-
-@Composable
-private fun TablesOrTable(
-    repository: LolaRepository,
-    connection: ConnectionView,
-    table: String?,
-    onWho: () -> Unit,
-    open: (String?) -> Unit,
-) {
-    if (table != null) {
-        BackHandler { open(null) }
-        TableScreen(repository, table, connection.banner, onBack = { open(null) })
-    } else {
-        val name = connection.staffName ?: repository.text("role-title")
-        TablesScreen(
-            repository,
-            connection.banner,
-            onOpen = open,
-            who = { WhoButton(repository, name, onWho) },
-        )
-    }
+    val name = connection.staffName ?: repository.text("role-title")
+    WaiterNav(
+        repository,
+        connection.banner,
+        who = { WhoButton(repository, name, onWho) },
+        // The notice of a newer app shows on the list only, never while an order is taken.
+        frame = { onList, content -> WithUpdate(repository, connection, shown = onList, content) },
+    )
 }
 
 /** The service of the shift starts while the app is in front; it ends on its own. */

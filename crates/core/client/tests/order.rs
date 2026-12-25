@@ -1,0 +1,781 @@
+//! What taking an order needs from the views: search, options, repeating a
+//! round and the daily menu.
+
+use std::collections::BTreeMap;
+
+use client::{ActResult, Action, Refusal, Why, views};
+use domain::{
+    Allergen, Article, ArticleId, Cents, Command, Component, ComponentId, Course, DailyMenu,
+    MenuCourse, MenuDish, MenuId, Presence, Release, Role, Station, TableId, TableKind, Variation,
+    VariationOption,
+};
+use protocol::ErrorCode;
+use uuid::Uuid;
+
+use crate::support::{
+    ANNA, BEER, BERTA, House, Phone, STEAK, T1, T2, article, eventually, table_named,
+};
+
+const BREAD: ArticleId = ArticleId(Uuid::from_u128(20));
+const ONION: ComponentId = ComponentId(Uuid::from_u128(1));
+const MENU: MenuId = MenuId(Uuid::from_u128(1));
+
+fn restaurant(house: &House) -> Phone {
+    restaurant_and_admin(house).1
+}
+
+/// The restaurant with a waiter, and the device that set it up.
+fn restaurant_and_admin(house: &House) -> (Phone, Phone) {
+    let admin = house.admin();
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T1,
+        TableKind::Inside,
+    ))));
+    admin.ok(Action::Admin(article(BEER)));
+    admin.ok(Action::Admin(article(STEAK)));
+    admin.ok(Action::Admin(Command::UpsertArticle(Article {
+        id: BREAD,
+        name: "Pà amb tomàquet".to_owned(),
+        category: "Snacks".to_owned(),
+        position: 0,
+        price: Cents(350),
+        station: Station::Kitchen,
+        course: Some(Course::Starters),
+        variations: vec![Variation {
+            name: "Bread".to_owned(),
+            required: true,
+            options: vec![VariationOption {
+                name: "Toasted".to_owned(),
+                supplement: Cents(0),
+            }],
+        }],
+        components: vec![Component {
+            id: ONION,
+            name: "Onion".to_owned(),
+            allergens: BTreeMap::new(),
+        }],
+        reviewed: true,
+        added_allergens: [(Allergen::Gluten, Presence::Contains)].into(),
+    })));
+    admin.ok(Action::Admin(Command::UpsertDailyMenu(DailyMenu {
+        id: MENU,
+        name: "Menu".to_owned(),
+        full: Cents(1800),
+        half: Cents(1300),
+        extra_dish: Cents(500),
+        dishes: [(STEAK, MenuCourse::Main), (BREAD, MenuCourse::Starter)]
+            .map(|(article, course)| MenuDish {
+                article,
+                course,
+                supplement: Cents(0),
+            })
+            .to_vec(),
+    })));
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Inside,
+    ))));
+    admin.idle();
+    let waiter = Phone::waiter(&admin, ANNA);
+    (admin, waiter)
+}
+
+fn done(phone: &Phone, action: Action) {
+    let result = phone.act(action);
+    assert!(
+        matches!(result, ActResult::Done | ActResult::Queued(_)),
+        "{result:?}"
+    );
+}
+
+fn add(phone: &Phone, article: ArticleId) {
+    done(
+        phone,
+        Action::DraftAdd {
+            table: T1,
+            article,
+            choices: Vec::new(),
+            removed: Vec::new(),
+            note: String::new(),
+        },
+    );
+}
+
+fn send(phone: &Phone) {
+    done(
+        phone,
+        Action::SendDraft {
+            table: T1,
+            release: Release::First,
+        },
+    );
+    phone.idle();
+}
+
+fn draft_names(phone: &Phone) -> Vec<String> {
+    let draft = phone.look(|look| views::draft(look, T1));
+    draft.lines.into_iter().map(|line| line.name).collect()
+}
+
+#[test]
+fn search_needs_no_accents_and_matches_the_start_of_words() {
+    let house = House::new();
+    let phone = restaurant(&house);
+    let found = |query: &str| {
+        phone
+            .look(|look| views::search(look, T1, query))
+            .into_iter()
+            .map(|tile| tile.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(found("tomaquet"), [BREAD]);
+    assert_eq!(found("PA amb"), [BREAD]);
+    assert_eq!(found("omaquet"), []);
+    assert_eq!(found("  "), []);
+}
+
+#[test]
+fn tiles_carry_what_their_options_need() {
+    let house = House::new();
+    let phone = restaurant(&house);
+    let menu = phone.look(|look| views::menu(look, T1));
+    let bread = menu
+        .categories
+        .iter()
+        .flat_map(|category| &category.articles)
+        .find(|tile| tile.id == BREAD)
+        .unwrap();
+    let names: Vec<_> = menu.categories.iter().map(|c| c.name.as_str()).collect();
+    // By the place of their first article, not by name.
+    assert_eq!(names, ["Snacks", "Category 1", "Category 2"]);
+    assert!(bread.needs_choice);
+    assert_eq!(bread.variations[0].options[0].name, "Toasted");
+    assert_eq!(bread.components[0].id, ONION);
+    assert_eq!(
+        bread.allergens,
+        Some(vec![(Allergen::Gluten, Presence::Contains)])
+    );
+    let dish = &menu.menus[0].dishes[1];
+    assert_eq!(dish.variations[0].name, "Bread");
+    add(&phone, BREAD);
+    let draft = phone.look(|look| views::draft(look, T1));
+    assert_eq!(draft.lines[0].article, Some(BREAD));
+}
+
+#[test]
+fn a_round_is_sent_again_or_opened_to_edit() {
+    let house = House::new();
+    let phone = restaurant(&house);
+    add(&phone, BEER);
+    add(&phone, BEER);
+    add(&phone, STEAK);
+    send(&phone);
+    let round = |phone: &Phone| {
+        phone
+            .look(|look| views::table(look, T1))
+            .unwrap()
+            .last_round
+            .into_iter()
+            .map(|line| (line.name, line.count))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(round(&phone), [("Beer".to_owned(), 2)]);
+
+    // Something half written stays as it is.
+    add(&phone, STEAK);
+    done(&phone, Action::RepeatRound { table: T1 });
+    phone.idle();
+    assert_eq!(draft_names(&phone), ["Steak"]);
+    let now = phone.look(|look| views::table(look, T1)).unwrap().now;
+    assert_eq!(now.iter().filter(|unit| unit.name == "Beer").count(), 4);
+
+    done(&phone, Action::DraftRepeat { table: T1 });
+    assert_eq!(draft_names(&phone), ["Steak", "Beer", "Beer"]);
+}
+
+#[test]
+fn a_menu_keeps_its_price_without_its_first_dish_and_copies_to_the_next() {
+    let house = House::new();
+    let phone = restaurant(&house);
+    let dish = |person, article| Action::DraftAddMenuDish {
+        table: T1,
+        menu: MENU,
+        person,
+        article,
+        choices: Vec::new(),
+        removed: Vec::new(),
+    };
+    done(&phone, dish(None, BREAD));
+    let first = phone.look(|look| views::draft(look, T1)).lines[0].unit;
+    done(&phone, dish(Some(first), STEAK));
+    let draft = phone.look(|look| views::draft(look, T1));
+    assert_eq!(draft.total, Cents(1800));
+    assert_eq!(draft.lines[0].half, Some(false));
+
+    done(
+        &phone,
+        Action::DraftCopyPerson {
+            table: T1,
+            person: first,
+        },
+    );
+    assert_eq!(phone.look(|look| views::draft(look, T1)).total, Cents(3600));
+
+    done(
+        &phone,
+        Action::DraftRemove {
+            table: T1,
+            unit: first,
+        },
+    );
+    let draft = phone.look(|look| views::draft(look, T1));
+    assert_eq!(draft.total, Cents(1300 + 1800));
+    assert_eq!(
+        draft
+            .lines
+            .iter()
+            .filter(|line| line.half == Some(true))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_line_is_written_once_more() {
+    let house = House::new();
+    let phone = restaurant(&house);
+    add(&phone, BEER);
+    let unit = phone.look(|look| views::draft(look, T1)).lines[0].unit;
+    done(&phone, Action::DraftDuplicate { table: T1, unit });
+    assert_eq!(draft_names(&phone), ["Beer", "Beer"]);
+}
+
+#[test]
+fn a_half_written_order_moves_with_its_table() {
+    let house = House::new();
+    let phone = restaurant(&house);
+    add(&phone, BEER);
+    send(&phone);
+    add(&phone, STEAK);
+    let sitting = phone
+        .look(|look| views::table(look, T1))
+        .unwrap()
+        .sitting
+        .unwrap();
+
+    done(&phone, Action::MoveSitting { sitting, table: T2 });
+    phone.idle();
+
+    assert!(draft_names(&phone).is_empty());
+    let moved = phone.look(|look| views::draft(look, T2));
+    assert_eq!(moved.lines.len(), 1);
+}
+
+#[test]
+fn a_special_dish_for_the_kitchen_is_sent_without_choosing_a_course() {
+    let house = House::new();
+    let phone = restaurant(&house);
+    done(
+        &phone,
+        Action::DraftAddSpecial {
+            table: T1,
+            text: "White rice".to_owned(),
+            station: Station::Kitchen,
+            price: None,
+            course: None,
+        },
+    );
+    send(&phone);
+    let sections = phone.look(|look| views::table(look, T1)).unwrap().sections;
+    assert_eq!(sections.len(), 1);
+    assert_eq!(sections[0].course, Course::Mains);
+    assert_eq!(sections[0].units[0].name, "White rice");
+}
+
+/// A device of the bar, which orders only at its own table (T2 of the house).
+fn bar(admin: &Phone) -> Phone {
+    device(admin, Role::Bar, "Bar")
+}
+
+fn device(admin: &Phone, role: Role, name: &str) -> Phone {
+    let pairing = admin.pairing(role);
+    let phone = Phone::new();
+    phone.client.pair_with(&pairing, name).unwrap();
+    phone.idle();
+    phone
+}
+
+fn add_at(phone: &Phone, table: TableId, article: ArticleId) {
+    done(
+        phone,
+        Action::DraftAdd {
+            table,
+            article,
+            choices: Vec::new(),
+            removed: Vec::new(),
+            note: String::new(),
+        },
+    );
+}
+
+#[test]
+fn a_device_that_takes_no_orders_there_queues_nothing_and_keeps_the_draft() {
+    let house = House::new();
+    let admin = house.admin();
+    let bar = bar(&admin);
+    let kitchen = device(&admin, Role::Kitchen, "Kitchen");
+    for (phone, table) in [(&admin, T1), (&admin, T2), (&bar, T1), (&kitchen, T2)] {
+        add_at(phone, table, BEER);
+        let result = phone.act(Action::SendDraft {
+            table,
+            release: Release::Hold,
+        });
+        assert_eq!(result, ActResult::Refused(Refusal::NotAllowed));
+        assert_eq!(phone.client.queued(), 0);
+        let draft = phone.look(|look| views::draft(look, table));
+        assert_eq!(draft.lines.len(), 1);
+        done(phone, Action::DraftClear { table });
+    }
+}
+
+#[test]
+fn an_order_the_server_refuses_goes_back_to_the_draft_and_says_so() {
+    let house = House::new();
+    let admin = house.admin();
+    let bar = bar(&admin);
+    bar.gate.close();
+    add_at(&bar, T2, BEER);
+    add_at(&bar, T2, STEAK);
+    let before = bar.look(|look| views::draft(look, T2));
+    done(
+        &bar,
+        Action::SendDraft {
+            table: T2,
+            release: Release::Hold,
+        },
+    );
+    // While it was away, the table stopped being the bar's.
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Inside,
+    ))));
+    admin.idle();
+    bar.gate.open();
+    eventually("refused", || {
+        !bar.look(views::connection).problems.is_empty()
+    });
+
+    assert_eq!(bar.look(|look| views::draft(look, T2)), before);
+    let problem = bar.look(views::connection).problems[0].clone();
+    assert_eq!(problem.why, Why::Failed(ErrorCode::Forbidden));
+    assert_eq!(problem.table, Some(T2));
+    assert!(problem.held);
+
+    // Nothing of it left to send: nothing left to warn about.
+    done(&bar, Action::DraftClear { table: T2 });
+    assert!(!bar.look(views::connection).problems[0].held);
+}
+
+#[test]
+fn a_refused_order_taken_again_leaves_no_second_copy_in_the_draft() {
+    let house = House::new();
+    let admin = house.admin();
+    let bar = bar(&admin);
+    bar.gate.close();
+    add_at(&bar, T2, BEER);
+    done(
+        &bar,
+        Action::SendDraft {
+            table: T2,
+            release: Release::Hold,
+        },
+    );
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Inside,
+    ))));
+    admin.idle();
+    bar.gate.open();
+    eventually("refused", || {
+        !bar.look(views::connection).problems.is_empty()
+    });
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Bar,
+    ))));
+    admin.idle();
+    eventually("the table is the bar's again", || {
+        bar.look(|look| look.state.tables[&T2].kind == TableKind::Bar)
+    });
+
+    let command = bar.look(views::connection).problems[0].command;
+    done(&bar, Action::Retake { command });
+    assert!(bar.look(|look| views::draft(look, T2)).lines.is_empty());
+    assert!(bar.look(views::connection).problems.is_empty());
+}
+
+#[test]
+fn sending_a_refused_order_again_from_the_draft_drops_its_problem() {
+    let house = House::new();
+    let admin = house.admin();
+    let bar = bar(&admin);
+    bar.gate.close();
+    add_at(&bar, T2, BEER);
+    done(
+        &bar,
+        Action::SendDraft {
+            table: T2,
+            release: Release::Hold,
+        },
+    );
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Inside,
+    ))));
+    admin.idle();
+    bar.gate.open();
+    eventually("refused", || {
+        !bar.look(views::connection).problems.is_empty()
+    });
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Bar,
+    ))));
+    admin.idle();
+    eventually("the table is the bar's again", || {
+        bar.look(|look| look.state.tables[&T2].kind == TableKind::Bar)
+    });
+
+    done(
+        &bar,
+        Action::SendDraft {
+            table: T2,
+            release: Release::Hold,
+        },
+    );
+    assert!(bar.look(views::connection).problems.is_empty());
+}
+
+/// A sheet opened and saved at once: it saw what the screen shows.
+fn allergies(phone: &Phone, table: TableId, list: &[Allergen]) {
+    let seen = phone.look(|look| views::draft(look, table)).allergies;
+    draft_sheet(phone, table, list, &seen);
+}
+
+fn draft_sheet(phone: &Phone, table: TableId, list: &[Allergen], seen: &[Allergen]) {
+    done(
+        phone,
+        Action::DraftAllergies {
+            table,
+            allergies: list.to_vec(),
+            seen: seen.to_vec(),
+        },
+    );
+}
+
+/// What the order screen, the review and the table screen say about table 1.
+fn shown(phone: &Phone) -> [Vec<Allergen>; 3] {
+    phone.look(|look| {
+        [
+            views::draft(look, T1).allergies,
+            views::review(look, T1).allergies,
+            views::table(look, T1).unwrap().allergies,
+        ]
+    })
+}
+
+fn all(list: &[Allergen]) -> [Vec<Allergen>; 3] {
+    [list.to_vec(), list.to_vec(), list.to_vec()]
+}
+
+/// The second waiter opens table 1 with these allergies, and the first sees it.
+fn opened_by_another(admin: &Phone, first: &Phone, list: &[Allergen]) -> Phone {
+    let second = Phone::waiter(admin, BERTA);
+    if !list.is_empty() {
+        allergies(&second, T1, list);
+    }
+    add(&second, BEER);
+    send(&second);
+    eventually("the order of the other waiter", || {
+        first
+            .look(|look| views::table(look, T1))
+            .unwrap()
+            .sitting
+            .is_some()
+    });
+    second
+}
+
+#[test]
+fn an_allergy_saved_on_an_occupied_table_shows_and_can_be_taken_back() {
+    use Allergen::{Gluten, Milk};
+    let house = House::new();
+    let (admin, first) = restaurant_and_admin(&house);
+    allergies(&first, T1, &[Gluten]);
+    opened_by_another(&admin, &first, &[]);
+    assert_eq!(shown(&first), all(&[Gluten]));
+
+    let sitting = first
+        .look(|look| views::table(look, T1))
+        .unwrap()
+        .sitting
+        .unwrap();
+    let save = |list: &[Allergen]| {
+        let seen = shown(&first)[0].clone();
+        done(
+            &first,
+            Action::SetTableAllergies {
+                sitting,
+                allergies: list.to_vec(),
+                seen,
+            },
+        );
+        first.idle();
+    };
+    save(&[Gluten, Milk]);
+    assert_eq!(shown(&first), all(&[Gluten, Milk]));
+    save(&[Milk]);
+    assert_eq!(shown(&first), all(&[Milk]));
+}
+
+#[test]
+fn no_allergy_saved_before_never_hides_the_one_of_another_waiter() {
+    let house = House::new();
+    let (admin, first) = restaurant_and_admin(&house);
+    allergies(&first, T1, &[]);
+    opened_by_another(&admin, &first, &[Allergen::Gluten]);
+    assert_eq!(shown(&first), all(&[Allergen::Gluten]));
+    let bread = first
+        .look(|look| views::search(look, T1, "pa"))
+        .pop()
+        .unwrap();
+    assert_eq!(bread.clash, domain::Clash::Contains);
+}
+
+#[test]
+fn the_allergies_of_two_waiters_add_up() {
+    use Allergen::{Gluten, Milk};
+    let house = House::new();
+    let (admin, first) = restaurant_and_admin(&house);
+    allergies(&first, T1, &[Gluten]);
+    let second = opened_by_another(&admin, &first, &[Milk]);
+    assert_eq!(shown(&first), all(&[Gluten, Milk]));
+    add(&first, BEER);
+    send(&first);
+    eventually("both allergies on the table", || {
+        second
+            .look(|look| views::table(look, T1))
+            .unwrap()
+            .allergies
+            == [Gluten, Milk]
+    });
+}
+
+#[test]
+fn a_refused_order_keeps_its_allergies_over_a_later_none() {
+    let house = House::new();
+    let admin = house.admin();
+    let bar = bar(&admin);
+    bar.gate.close();
+    allergies(&bar, T2, &[Allergen::Gluten]);
+    add_at(&bar, T2, BEER);
+    done(
+        &bar,
+        Action::SendDraft {
+            table: T2,
+            release: Release::Hold,
+        },
+    );
+    allergies(&bar, T2, &[]);
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Inside,
+    ))));
+    admin.idle();
+    bar.gate.open();
+    eventually("refused", || {
+        !bar.look(views::connection).problems.is_empty()
+    });
+    assert_eq!(
+        bar.look(|look| views::draft(look, T2)).allergies,
+        [Allergen::Gluten]
+    );
+
+    // A sheet opened before they came back does not take them away.
+    draft_sheet(&bar, T2, &[], &[]);
+    assert_eq!(
+        bar.look(|look| views::draft(look, T2)).allergies,
+        [Allergen::Gluten]
+    );
+    draft_sheet(&bar, T2, &[], &[Allergen::Gluten]);
+    assert!(bar.look(|look| views::draft(look, T2)).allergies.is_empty());
+}
+
+#[test]
+fn a_refused_move_brings_the_draft_back_and_says_so() {
+    let house = House::new();
+    let (admin, first) = restaurant_and_admin(&house);
+    add(&first, BEER);
+    send(&first);
+    add(&first, STEAK);
+    let sitting = first
+        .look(|look| views::table(look, T1))
+        .unwrap()
+        .sitting
+        .unwrap();
+
+    // The other waiter takes table 2 while this one cannot know.
+    first.offline();
+    let second = Phone::waiter(&admin, BERTA);
+    add_at(&second, T2, BEER);
+    done(
+        &second,
+        Action::SendDraft {
+            table: T2,
+            release: Release::First,
+        },
+    );
+    second.idle();
+    done(&first, Action::MoveSitting { sitting, table: T2 });
+    first.gate.open();
+    eventually("refused", || {
+        !first.look(views::connection).problems.is_empty()
+    });
+
+    assert!(first.look(|look| views::draft(look, T2)).lines.is_empty());
+    assert_eq!(draft_names(&first), ["Steak"]);
+    let problem = first.look(views::connection).problems[0].clone();
+    assert_eq!(problem.table, Some(T2));
+    assert_eq!(problem.stayed_at, Some(T1));
+
+    // Carrying on at its table is the answer to the message.
+    send(&first);
+    assert!(first.look(views::connection).problems.is_empty());
+}
+
+#[test]
+fn saving_a_sheet_never_removes_an_allergy_that_came_after_it_opened() {
+    use Allergen::{Eggs, Gluten, Milk};
+    let house = House::new();
+    let (admin, first) = restaurant_and_admin(&house);
+    let second = opened_by_another(&admin, &first, &[]);
+    let sitting = first
+        .look(|look| views::table(look, T1))
+        .unwrap()
+        .sitting
+        .unwrap();
+    let save = |phone: &Phone, list: &[Allergen], seen: &[Allergen]| {
+        done(
+            phone,
+            Action::SetTableAllergies {
+                sitting,
+                allergies: list.to_vec(),
+                seen: seen.to_vec(),
+            },
+        );
+        phone.idle();
+    };
+    let arrives = |phone: &Phone, list: &[Allergen]| {
+        eventually("the allergies of the other waiter", || {
+            phone.look(|look| views::table(look, T1)).unwrap().allergies == list
+        });
+    };
+
+    // Opened with nothing on the table.
+    save(&second, &[Milk], &[]);
+    arrives(&first, &[Milk]);
+    save(&first, &[Gluten], &[]);
+    assert_eq!(shown(&first), all(&[Gluten, Milk]));
+
+    // "No allergy" on a sheet that did not see the last one.
+    arrives(&second, &[Gluten, Milk]);
+    save(&second, &[Gluten, Eggs, Milk], &[Gluten, Milk]);
+    arrives(&first, &[Gluten, Eggs, Milk]);
+    save(&first, &[], &[Gluten, Milk]);
+    assert_eq!(shown(&first), all(&[Eggs]));
+    arrives(&second, &[Eggs]);
+}
+
+/// The bar with people at table 2, then offline while administration makes
+/// that table one it may not serve.
+fn refused_change(send_first: bool) -> Phone {
+    let house = House::new();
+    let admin = house.admin();
+    let bar = bar(&admin);
+    let order = || {
+        add_at(&bar, T2, BEER);
+        done(
+            &bar,
+            Action::SendDraft {
+                table: T2,
+                release: Release::Hold,
+            },
+        );
+    };
+    if !send_first {
+        order();
+        bar.idle();
+    }
+    bar.offline();
+    if send_first {
+        order();
+    }
+    let sitting = bar
+        .look(|look| views::table(look, T2))
+        .unwrap()
+        .sitting
+        .unwrap();
+    done(
+        &bar,
+        Action::SetTableAllergies {
+            sitting,
+            allergies: vec![Allergen::Gluten],
+            seen: Vec::new(),
+        },
+    );
+    admin.ok(Action::Admin(Command::UpsertTable(table_named(
+        T2,
+        TableKind::Inside,
+    ))));
+    admin.idle();
+    bar.gate.open();
+    eventually("refused", || {
+        bar.look(views::connection).problems.len() == 1 + usize::from(send_first)
+    });
+    bar
+}
+
+fn kept_and_told(bar: &Phone) {
+    assert_eq!(
+        bar.look(|look| views::draft(look, T2)).allergies,
+        [Allergen::Gluten]
+    );
+    assert_eq!(
+        bar.look(|look| views::review(look, T2)).allergies,
+        [Allergen::Gluten]
+    );
+    assert!(
+        bar.look(views::connection)
+            .problems
+            .iter()
+            .any(|problem| problem.allergies_refused && problem.table == Some(T2))
+    );
+    // Saving the sheet again is the answer to the message.
+    draft_sheet(bar, T2, &[Allergen::Gluten], &[Allergen::Gluten]);
+    assert!(
+        !bar.look(views::connection)
+            .problems
+            .iter()
+            .any(|problem| problem.allergies_refused)
+    );
+}
+
+#[test]
+fn a_refused_allergy_change_stays_in_sight_and_says_so() {
+    kept_and_told(&refused_change(false));
+}
+
+#[test]
+fn a_refused_allergy_change_survives_the_refusal_of_the_order_before_it() {
+    kept_and_told(&refused_change(true));
+}

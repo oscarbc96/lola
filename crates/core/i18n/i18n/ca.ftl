@@ -26,6 +26,9 @@ banner-wrong-server = Aquest no és el servidor vinculat.
 banner-unlinked = Administració ha desvinculat aquest aparell.
 banner-kitchen = Cuina no està connectada: avisa-la de paraula.
 banner-bar = La barra no està connectada: avisa-la de paraula.
+banner-refused = Taula { $name }: la comanda s'ha refusat. No s'ha enviat, revisa-la.
+banner-allergies-refused = Taula { $name }: el canvi d'al·lèrgies s'ha refusat. Es mantenen en aquest mòbil: revisa-les.
+banner-move-refused = Taula { $name }: no s'ha pogut canviar a la taula { $to }. Continua a la { $name }.
 tables-title = Taules
 table-title = Taula { $name }
 zone-inside = Interior
@@ -37,8 +40,8 @@ zone-free =
        *[other] { $count } lliures
     }
 section-now = Ara
-course-first = Primer
-course-starters = Entrants
+course-first = Primer de tot
+course-starters = Primers
 course-mains = Segons
 course-extra = Extra
 course-desserts = Postres
@@ -70,8 +73,51 @@ error-no-admin-session = Torna a escriure el PIN d'administració.
 error-forbidden = Aquest dispositiu no pot fer això.
 error-storage-full = El servidor no ho ha pogut desar: no s'ha fet.
 error-internal = El servidor ha tingut un problema.
+send = Enviar
+review = Revisar
+review-count = Revisar { $count }
+review-title = Comanda, taula { $name }
+review-add = Afegir més articles
+add = Afegir
+add-priced = Afegir { $price }
+remove-one = Treure'n un
+add-one = Afegir-ne un
+close = Tancar
+save = Desar
+done = Fet
+next = Següent
+menu-tab = Menú
+note-hint = Nota per a cuina
+notes = Notes
+required = Cal triar
+missing-choice = Falta triar: { $name }
+without = Sense { $name }
+remove-hint = Toca per treure
+hint-choose = tria
+hint-options = opcions
+sold-out = Esgotat
+available-again = Torna a haver-n'hi
+left = En queden { $count }
+search = Buscar
+search-hint = Dues lletres i prou
+search-empty = No s'ha trobat res
+special = Comanda especial
+special-what = Què volen?
+special-price = Preu (€), o es demana en cobrar
+special-bad-price = Aquest preu no és vàlid.
 station-kitchen = Cuina
 station-bar = Barra
+allergies = Al·lèrgies
+allergies-title = Al·lèrgies, taula { $name }
+allergies-bar = Al·lèrgia: { $names }
+allergies-change = Canviar
+allergies-none = Cap al·lèrgia
+allergens-list = Al·lèrgens: { $names }
+allergens-none = Al·lèrgens: cap
+allergens-traces = { $name } (traces)
+clash-contains = Conté al·lèrgia
+clash-traces = Traces
+clash-unknown = Falten al·lèrgens
 station-summary =
     { $count ->
         [one] { $count } comanda per preparar, la més antiga primer
@@ -93,8 +139,8 @@ station-just-now = Ara
 station-seen = Vist
 station-marched =
     { $course ->
-        [first] Marxa el primer
-        [starters] Marxen els entrants
+        [first] Marxa el primer de tot
+        [starters] Marxen els primers
         [mains] Marxen els segons
         [desserts] Marxen les postres
        *[extra] Marxa l'extra
@@ -103,12 +149,15 @@ station-cancelled-banner = Plat anul·lat
 station-seen-cancelled = Vist, anul·lat
 bar-no-table = Falta la taula de la barra. L'ha d'afegir l'administració.
 station-contains = Conté { $names }
-station-traces = Traces de { $names }
+station-traces =
+    { ELIDES($names) ->
+        [yes] Traces d'{ $names }
+       *[no] Traces de { $names }
+    }
 station-unreviewed = Al·lèrgens sense revisar
 station-removed = Sense { $name }
 station-moved =
     { $table }: { $name } passa { $from ->
-        [entrants] d'entrants
         [extra] d'extra
        *[other] de { $from }
     } a { $to }
@@ -118,7 +167,6 @@ station-undone = { $table }: torna a esperar, { $name }
 station-allergies = { $table }: al·lèrgia afegida, { $names }
 station-merged = { $table }: comandes ajuntades
 station-skipped = { $table }: hi ha línies que no han entrat
-allergies-bar = Al·lèrgia: { $names }
 allergen-gluten = Gluten
 allergen-crustaceans = Crustacis
 allergen-eggs = Ous
@@ -133,6 +181,21 @@ allergen-sesame = Sèsam
 allergen-sulphites = Sulfits
 allergen-lupin = Tramussos
 allergen-molluscs = Mol·luscs
+menu-diner = Persona { $number }
+menu-diner-add = Una persona més
+menu-same = Igual que el { $number }
+menu-choose = Tria els plats
+menu-half = Mig menú
+menu-full = Menú
+menu-starter = Primers
+menu-main = Segons
+menu-dessert = Postres
+menu-drink = Beguda
+repeat-round = Repetir ronda
+edit-round = Editar
+move-table = Canviar de taula
+move-to = Taula { $name }
+move-none = No hi ha cap taula lliure.
 pending-title = Pendents de cobrar
 pending-preparing = Preparant begudes
 pending-serve = Begudes per portar
@@ -146,7 +209,6 @@ pending-offline = Sense connexió no es pot cobrar.
 pending-undo = Desfer: { $table } cobrada
 bar-order = Comanda per a la barra
 bar-send = Enviar
-sold-out = Esgotat
 sold-out-add = Marcar un article com a esgotat
 sold-out-title = Què s'ha acabat?
 sold-out-ask = { $name }: s'ha acabat?
@@ -168,9 +230,6 @@ sold-out-left =
         [one] En queda { $count }
        *[other] En queden { $count }
     }
-close = Tancar
-done = Fet
-search = Buscar
 pair-no-address = Escriu l'adreça del servidor.
 pair-code-expired = El codi no és vàlid o ha caducat. Demana'n un altre.
 scan-title = Vincula aquest dispositiu
@@ -235,7 +294,11 @@ refused-offline = Cal connexió amb el servidor. Torna-ho a provar quan torni el
 refused-queue = Encara hi ha coses per enviar. Espera que surtin.
 refused-other = Ara no es pot fer.
 shift-channel = Torn en marxa
-shift-on = Torn de { $name }
+shift-on =
+    { ELIDES($name) ->
+        [yes] Torn d'{ $name }
+       *[no] Torn de { $name }
+    }
 ready-title = Per portar
 ready-line = { $name }, taula { $table }
 update-notice = Hi ha una versió nova

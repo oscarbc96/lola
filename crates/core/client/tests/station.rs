@@ -123,6 +123,7 @@ fn ready_units_move_apart_and_allergies_and_late_orders_show() {
     waiter.ok(Action::SetTableAllergies {
         sitting,
         allergies: vec![Allergen::Gluten],
+        seen: Vec::new(),
     });
     waiter.idle();
     eventually("the allergy and its notice", || {

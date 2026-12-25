@@ -36,22 +36,28 @@ finish() {
 }
 trap finish EXIT
 
-"$cargo_out/debug/examples/demo_house" "$work/data" 7420 "$work/code" \
-  >"$work/server.log" 2>&1 &
-server=$!
-waited=0
-while [ ! -s "$work/code" ]; do
-  kill -0 "$server" 2>/dev/null && [ "$waited" -lt 120 ] || {
-    echo "the demo server did not start:" >&2
-    cat "$work/server.log" >&2
-    exit 1
-  }
-  sleep 1
-  waited=$((waited + 1))
-done
+# `start_server <code file> [serve]`: waits until the house is up.
+start_server() {
+  "$cargo_out/debug/examples/demo_house" "$work/data" 7420 "$@" \
+    >>"$work/server.log" 2>&1 &
+  server=$!
+  waited=0
+  while [ ! -s "$1" ]; do
+    kill -0 "$server" 2>/dev/null && [ "$waited" -lt 120 ] || {
+      echo "the demo server did not start:" >&2
+      cat "$work/server.log" >&2
+      exit 1
+    }
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+start_server "$work/code"
 
 adb install -r "$apks/debug/app-debug.apk"
 adb install -r "$apks/androidTest/debug/app-debug-androidTest.apk"
+# The language of the venue.
+adb shell cmd locale set-app-locales "$package" --user 0 --locales ca-ES
 
 # `am instrument` exits with 0 even when a test fails: read what it says.
 instrument() {
@@ -65,11 +71,16 @@ encoded() { base64 <"$1" | tr -d '\n'; }
 instrument -e class "$package.ServerQrTest" \
   -e lolaQr "$(encoded "$work/code.qr")" -e lolaTerminal "$(encoded "$work/code.terminal")"
 instrument -e class "$package.PairAndSeeTablesTest" -e lolaCode "$(cat "$work/code")"
+instrument -e class "$package.TakeOrderTest"
 instrument -e class "$package.ReadyInBackgroundTest"
 instrument -e class "$package.UpdateNoticeTest"
 stop_server
 adb shell am force-stop "$package"
 instrument -e class "$package.ReopenWithoutServerTest"
+instrument -e class "$package.UnsentTest"
+start_server "$work/again" serve
+adb shell am force-stop "$package"
+instrument -e class "$package.UnsentGoneTest"
 
 # The kitchen and the bar, on a tablet and in the language of the venue, with a
 # demo house just started for them.
@@ -94,7 +105,7 @@ until adb shell dumpsys window displays | grep -m1 -o 'cur=[0-9]*x[0-9]*' | grep
   sleep 1
   waited=$((waited + 1))
 done
-"$cargo_out/debug/examples/demo_house" "$work/station" 7420 "$work/station-code" \
+"$cargo_out/debug/examples/demo_house" "$work/station" 7420 "$work/station-code" no-bar \
   >"$work/station-server.log" 2>&1 &
 server=$!
 waited=0

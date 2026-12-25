@@ -304,18 +304,20 @@ class AdminHouseTest {
         }
     }
 
-    /** An open wifi has a name alone; the QR of the tests that follow has the password again. */
+    /** The name changes alone, with the password that was saved; then it is back for what follows. */
     private fun nameOnlyWifi() {
-        fun save(password: String) {
+        for (name in listOf("Demo 2", "Demo")) {
             compose.tap("admin-wifi")
-            compose.type("wifi-name", "Demo")
-            compose.type("wifi-password", password)
+            compose.type("wifi-name", name)
             compose.tap("wifi-save")
+            compose.awaitGone(hasTestTag("wifi-save"))
+            compose.tap("admin-wifi")
+            compose.await(hasTestTag("wifi-name") and hasText(name))
+            compose.tap("wifi-password")
+            compose.await(hasText("Desada, escriu per canviar-la"))
+            compose.tap("back")
             compose.waitForTag("admin-wifi")
         }
-        save("")
-        compose.await(hasText("Demo", substring = true))
-        save("invented")
     }
 
     /** The PIN that was typed here opens a shift on another device. */

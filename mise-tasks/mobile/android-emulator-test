@@ -10,6 +10,7 @@ apks=apps/android/app/build/outputs/apk
 shots=${LOLA_SCREENSHOTS:-target/screenshots}
 work=$(mktemp -d)
 server=
+failed=
 
 stop_server() {
   if [ -n "$server" ]; then
@@ -44,6 +45,10 @@ finish() {
   cp "$work/server.log" "$shots/server.log" 2>/dev/null || true
   rm -rf "$work"
   composition_errors || status=1
+  if [ -n "$failed" ]; then
+    echo "failed:$failed" >&2
+    status=1
+  fi
   exit "$status"
 }
 trap finish EXIT
@@ -96,11 +101,13 @@ adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
 # The language of the venue.
 adb shell cmd locale set-app-locales "$package" --user 0 --locales ca-ES
 
+# `instrument -e class <classes> [...]`: goes on after a failure, so that one run
+# says all that is wrong, and the end of the script fails for it.
 # `am instrument` exits with 0 even when a test fails: read what it says.
 instrument() {
   adb shell am instrument -w "$@" "$package.test/androidx.test.runner.AndroidJUnitRunner" |
     tee "$work/result"
-  grep -q '^OK (' "$work/result"
+  grep -q '^OK (' "$work/result" || failed="$failed $3"
 }
 
 encoded() { base64 <"$1" | tr -d '\n'; }

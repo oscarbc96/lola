@@ -23,3 +23,6 @@ internal fun categoryTint(index: Int): Color? =
 
 /** A person of the daily menu who already has dishes. */
 internal val LolaDone = Color(0xFFBFE0D0)
+
+/** Behind a part of a dish that goes in. */
+internal val LolaPartIn = Color(0xFFCFE6DA)

@@ -174,10 +174,10 @@ internal fun MenuTab(
                 true -> repository.text("menu-half")
                 false -> repository.text("menu-full")
             }
-            // The sum wraps before the price, never inside it.
+            // The sum wraps before the price, never inside it. No dishes, no sum.
             val sum = repository.money(own.sumOf { it.price ?: 0L }).replace(' ', '\u00A0')
             Text(
-                "$kind · $sum",
+                if (own.isEmpty()) kind else "$kind · $sum",
                 Modifier.weight(1f).testTag("menu-sum").semantics(mergeDescendants = true) {},
                 fontWeight = FontWeight.SemiBold,
             )
@@ -194,7 +194,7 @@ internal fun MenuTab(
                     notes = true
                 }
             }
-            if (own.isNotEmpty()) {
+            if (own.isNotEmpty() && diner < people.lastIndex) {
                 Pill(repository.text("next"), colors.ink, colors.ground, Modifier.testTag("menu-next")) {
                     diner += 1
                 }

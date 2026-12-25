@@ -924,7 +924,8 @@ fn administration_sees_what_components_and_additions_hold() {
                 allergens: component,
             }],
             reviewed,
-            added_allergens,             usual: false,
+            added_allergens,
+            usual: false,
         })));
     }
     admin.idle();

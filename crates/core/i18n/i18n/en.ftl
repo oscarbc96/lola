@@ -60,7 +60,7 @@ time-days-ago =
 # unused-ok: banner-allergies-refused banner-move-refused allergens-contains allergens-none
 # unused-ok: station-kitchen station-bar station-summary
 # unused-ok: station-minutes station-who-terrace station-taken-at
-# unused-ok: station-now station-later station-later-mixed
+# unused-ok: station-now station-later station-later-mixed station-now-mixed
 # unused-ok: station-preparing station-ready station-finish
 # unused-ok: station-ready-title station-waiting-title
 # unused-ok: station-not-yet station-just-now station-seen
@@ -200,6 +200,7 @@ station-taken-at = Taken at { $time }
 station-now = Now: { $course }
 station-later = Later: { $course }. Do not prepare
 station-later-mixed = Later. Do not prepare
+station-now-mixed = Now
 station-preparing = Preparing
 station-ready = Ready
 station-finish = All prepared

@@ -230,7 +230,10 @@ impl LolaCore {
         };
         let lines_title = match self.shared_course(&ticket.lines) {
             Some(course) => self.say("station-now", &[("course", &course)]),
-            None => self.message("section-now"),
+            None if ticket.lines.iter().all(|line| line.course.is_none()) => {
+                self.message("section-now")
+            }
+            None => self.message("station-now-mixed"),
         };
         let later_title =
             (!ticket.later.is_empty()).then(|| match self.shared_course(&ticket.later) {

@@ -15,15 +15,23 @@ vibra quan hi ha alguna cosa **«Per portar»**.
 
 Per passar el mòbil a un altre cambrer, toqueu el vostre nom a dalt.
 
+**Aquesta versió no té cap botó per acabar el torn.** Qui agafa el mòbil després
+de vosaltres continua amb el vostre nom. Si el mòbil és compartit, en plegar:
+toqueu el vostre nom, **«Canviar de rol»** i **«Cuina»**; després, un altre cop
+**«Canviar de rol»** i **«Cambrer»**. Ha de sortir **«Qui ets?»**: el torn està
+tancat. Cal tenir wifi i que no quedi res per enviar. No ho feu al dispositiu
+d'administració.
+
 ## Prendre una comanda
 
 1. Toqueu la taula i **«Afegir»**.
 2. Toqueu els articles. Si en manteniu un premut, podeu triar variacions i posar
    una nota. **«Comanda especial»** serveix per al que no és a la carta.
-3. **«Revisar»**: mireu-ho tot, trieu **«Per torns»** o **«Tot junt»**, i
-   **«Enviar»**.
-4. Si el client té al·lèrgies, apunteu-les abans d'enviar, amb el botó del
+3. Si el client té al·lèrgies, apunteu-les **abans d'enviar**, amb el botó del
    triangle (**«Al·lèrgies»**). Cuina les veu a la comanda.
+4. **«Revisar»**: mireu-ho tot i toqueu **«Enviar»**. Si la comanda té plats de
+   més d'un torn (per exemple primers i segons), abans d'enviar podeu triar
+   **«Per torns»** o **«Tot junt»**.
 
 A la taula, **«Marxar»** fa preparar el torn següent. Quan porteu un plat, marqueu
 **«Portat»**. **«Canviar de taula»** passa la taula sencera a una altra de lliure.
@@ -47,7 +55,9 @@ Per canviar el que fa un dispositiu, **«Canviar de rol»**.
 
 1. A la taula, **«Compte»**.
 2. Trieu **«Parts iguals»** o **«Per articles»**, i apunteu el que paga cadascú.
-3. Quan tot estigui cobrat, **«Tancar la taula»** i **«Sí, tanca»**.
+3. Quan tot estigui cobrat, **«Tancar la taula»**. Si encara hi ha coses per
+   portar o articles sense enviar, surt un avís: **«Sí, tanca»** la tanca
+   igualment.
 
 Lola només apunta què s'ha pagat. No mou diners.
 
@@ -68,8 +78,23 @@ Des del dispositiu d'administració:
 
 ### Tornar a entrar a Administració
 
-Passats 15 minuts sense fer-hi res, l'app demana el **«PIN d'encarregat»**.
-**Aquesta versió no té cap pantalla per posar aquest PIN.** Per tornar a entrar:
+Passats 15 minuts sense fer-hi res, o quan el servidor o el mini PC es reinicia
+(també en actualitzar o recuperar una còpia), l'app demana el
+**«PIN d'encarregat»**. **Aquesta versió no té cap pantalla per posar aquest
+PIN.** No trieu cap altre rol en aquest dispositiu: **no canvieu el rol del
+dispositiu d'administració**.
+
+Les comandes sense enviar o a mitges només són al mòbil, i en esborrar les dades
+**es perden**. Si en aquest dispositiu s'hi han pres comandes com a
+**«Cambrer»**, abans de res, amb el wifi encès, obriu Lola i mireu les taules:
+
+- Cap no ha de dir **«No enviada»** ni **«Enviant»**. Espereu que s'enviïn.
+- Les que diuen **«A mitges»**: envieu la comanda, o descarteu-la traient-ne tots
+  els articles a **«Revisar»**, amb el botó «−».
+- Les que diuen **«Per portar»** poden tenir també una comanda a mitges: obriu-les
+  i toqueu **«Afegir»**. Si el botó **«Revisar»** porta un número, n'hi ha una.
+
+Després, per tornar a entrar:
 
 1. Als ajustos d'Android, **esborreu les dades** de Lola al dispositiu
    d'administració.
@@ -80,7 +105,9 @@ sudo lola-vincula-admin
 ```
 
 3. Obriu Lola i escanegeu-lo.
-4. A **«Aparells»**, toqueu **«Desvincular»** a l'entrada antiga.
+4. A **«Aparells»**, busqueu l'entrada antiga: la d'aquest mateix aparell que no
+   diu **«Aquest dispositiu»**. Toqueu-ne el botó de la paperera i confirmeu amb
+   **«Desvincular»**.
 
 Les dades del restaurant són al mini PC i no es perden.
 

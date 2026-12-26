@@ -281,6 +281,9 @@ role-with-pin = Amb PIN
 admin-pin-title = PIN d'encarregat
 admin-pin-help = Cal per obrir Administració.
 admin-pin-mismatch = Els dos PIN no coincideixen.
+admin-pin-again = Repeteix el PIN nou
+admin-pin-none = El local encara no té PIN d'encarregat. Sense PIN, ningú podrà tornar a entrar a Administració.
+admin-pin-set = Posar el PIN
 pin-enter = Entrar
 who-title = Qui ets?
 who-change-role = Canviar de rol
@@ -302,6 +305,18 @@ shift-on =
     { ELIDES($name) ->
         [yes] Torn d'{ $name }
        *[no] Torn de { $name }
+    }
+shift-end = Acabar el torn
+shift-end-title =
+    { ELIDES($name) ->
+        [yes] Acabar el torn d'{ $name }?
+       *[no] Acabar el torn de { $name }?
+    }
+shift-end-text = L'app preguntarà qui treballa.
+shift-end-waiting =
+    { $count ->
+        [one] Queda una cosa per enviar. No es perd i surt amb el teu nom.
+       *[other] Queden { $count } coses per enviar. No es perden i surten amb el teu nom.
     }
 ready-title = Per portar
 ready-line = { $name }, taula { $table }

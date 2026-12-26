@@ -2,8 +2,10 @@ package io.github.oscarbc96.lola.pairing
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -33,9 +35,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.R
+import io.github.oscarbc96.lola.admin.Confirm
+import io.github.oscarbc96.lola.admin.ConfirmDialog
+import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.ConnectionView
 import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.Role
+import io.github.oscarbc96.lola.shift.shiftOn
 import kotlinx.coroutines.launch
 
 /** The id of the name of a role in the catalog. */
@@ -68,6 +74,7 @@ internal fun RoleScreen(repository: LolaRepository, connection: ConnectionView, 
         AdminPinScreen(repository, roles::openAdministration, onBack = { askingPin = false }, onOpen = onDone)
         return
     }
+    var ending by rememberSaveable { mutableStateOf(false) }
     BackHandler(onBack = onDone)
     val choose = { role: Role ->
         if (!busy) {
@@ -82,18 +89,60 @@ internal fun RoleScreen(repository: LolaRepository, connection: ConnectionView, 
             }
         }
     }
-    LinkPage(
-        repository.text("role-title"),
-        // Without the server the banner says so.
-        repository.text("role-help", "address" to server).takeIf { connection.link == LinkState.ONLINE },
-        banner = connection.banner,
-    ) {
-        Role.entries.forEach { role ->
-            RoleCard(repository, role, connection.role, onClick = { choose(role) })
+    Box(Modifier.fillMaxSize()) {
+        LinkPage(
+            repository.text("role-title"),
+            // Without the server the banner says so.
+            repository.text("role-help", "address" to server).takeIf { connection.link == LinkState.ONLINE },
+            banner = connection.banner,
+        ) {
+            Role.entries.forEach { role ->
+                RoleCard(repository, role, connection.role, onClick = { choose(role) })
+            }
+            problem?.let { Problem(it) }
+            if (connection.shiftOn) {
+                BigButton(repository.text("shift-end"), { ending = true }, Modifier.testTag("shift-end"))
+            }
+            BigButton(repository.text("back"), onDone, Modifier.testTag("back"), quiet = true)
         }
-        problem?.let { Problem(it) }
-        BigButton(repository.text("back"), onDone, Modifier.testTag("back"), quiet = true)
+        if (ending && connection.shiftOn) {
+            EndShiftDialog(
+                repository,
+                connection,
+                onEnd = {
+                    repository.tap(Action.EndShift)
+                    onDone()
+                },
+                onClose = { ending = false },
+            )
+        }
     }
+}
+
+/** Says what still waits to be sent: it goes later, with the name it was taken with. */
+@Composable
+private fun EndShiftDialog(
+    repository: LolaRepository,
+    connection: ConnectionView,
+    onEnd: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val waiting = connection.unsent + connection.sending
+    val text = listOfNotNull(
+        repository.text("shift-end-waiting", "count" to waiting.toString()).takeIf { waiting > 0u },
+        repository.text("shift-end-text"),
+    ).joinToString("\n\n")
+    ConfirmDialog(
+        Confirm(
+            repository.text("shift-end-title", "name" to connection.staffName.orEmpty()),
+            text,
+            repository.text("shift-end"),
+            danger = false,
+            run = onEnd,
+        ),
+        repository.text("admin-cancel"),
+        onClose,
+    )
 }
 
 @Composable

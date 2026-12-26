@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.ConnectionView
+import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.pairing.AdminPinScreen
 import io.github.oscarbc96.lola.pairing.LinkDeviceScreen
@@ -62,8 +63,8 @@ private enum class AdminSection(val label: String, val title: String, val icon: 
     DEVICES("admin-nav-devices", "admin-nav-devices", Icons.Filled.Phone),
 }
 
-/** A screen over the list of devices, without the bottom bar. */
-private enum class Sub { LINK, WIFI }
+/** A screen over a section, without the bottom bar. */
+private enum class Sub { LINK, WIFI, PIN }
 
 /**
  * The start screen of administration. Its session ends on its own: the PIN is
@@ -128,6 +129,12 @@ internal fun AdminScreen(
             askPin {}
         }
     }
+    // Asked again when what was waiting has gone and when a screen closes.
+    var noPin by rememberSaveable { mutableStateOf(false) }
+    val idle = connection.link == LinkState.ONLINE && connection.sending == 0u
+    LaunchedEffect(idle, sub) {
+        if (idle) writes.lacksPin()?.let { noPin = it }
+    }
     Box(Modifier.fillMaxSize()) {
         val open = editing
         if (open != null) {
@@ -170,10 +177,18 @@ internal fun AdminScreen(
                             LinkDeviceScreen(repository, connection, onBack = { sub = null })
                         }
                         Sub.WIFI -> WifiScreen(repository, saver, host, onClose = { sub = null })
+                        Sub.PIN -> AdminPinForm(repository, saver, host, onClose = { sub = null })
                         null -> {
                             BackHandler(enabled = unsaved != null) { host.leave(unsaved, onRoles) }
                             Header(repository, repository.text(section.title)) { host.leave(unsaved, onRoles) }
                             connection.banner?.let { ConnectionBanner(it, Modifier.padding(horizontal = 16.dp)) }
+                            if (noPin) {
+                                NoAdminPinCard(
+                                    repository,
+                                    { host.leave(unsaved) { sub = Sub.PIN } },
+                                    Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
                             // Changes the server said no to after they were sent.
                             connection.problems.firstOrNull { it.table == null }?.let { refused ->
                                 Column(Modifier.padding(horizontal = 16.dp)) {
@@ -197,6 +212,7 @@ internal fun AdminScreen(
                                     host,
                                     onLink = { sub = Sub.LINK },
                                     onWifi = { sub = Sub.WIFI },
+                                    onPin = { sub = Sub.PIN },
                                 )
                             }
                         }

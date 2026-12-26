@@ -273,6 +273,9 @@ role-with-pin = Con PIN
 admin-pin-title = PIN de encargado
 admin-pin-help = Hace falta para abrir Administración.
 admin-pin-mismatch = Los dos PIN no coinciden.
+admin-pin-again = Repite el PIN nuevo
+admin-pin-none = El local todavía no tiene PIN de encargado. Sin PIN, nadie podrá volver a entrar en Administración.
+admin-pin-set = Poner el PIN
 pin-enter = Entrar
 who-title = ¿Quién eres?
 who-change-role = Cambiar de rol
@@ -291,6 +294,14 @@ refused-queue = Todavía hay cosas por enviar. Espera a que salgan.
 refused-other = Ahora no se puede hacer.
 shift-channel = Turno en marcha
 shift-on = Turno de { $name }
+shift-end = Terminar el turno
+shift-end-title = ¿Terminar el turno de { $name }?
+shift-end-text = La app preguntará quién trabaja.
+shift-end-waiting =
+    { $count ->
+        [one] Queda una cosa por enviar. No se pierde y sale a tu nombre.
+       *[other] Quedan { $count } cosas por enviar. No se pierden y salen a tu nombre.
+    }
 ready-title = Para llevar
 ready-line = { $name }, mesa { $table }
 update-notice = Hay una versión nueva

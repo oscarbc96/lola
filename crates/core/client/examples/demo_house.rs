@@ -2,6 +2,7 @@
 //! `demo_house <data dir> <port> <code file>`. It serves until it is killed and
 //! writes, once everything is set up, one code to link a device by hand, and
 //! beside it the same code as a QR: its text in `.qr`, drawn in `.terminal`.
+//! `no-pin` sets up a house whose administration has no PIN yet.
 //! Every name, PIN and code here is made up.
 
 use std::{
@@ -28,13 +29,14 @@ const ADMIN_PIN: &str = "141516";
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let (Some(data), Some(port), Some(out)) = (args.next(), args.next(), args.next()) else {
-        return Err("usage: demo_house <data dir> <port> <code file> [serve|no-bar]".into());
+        return Err("usage: demo_house <data dir> <port> <code file> [serve|no-bar|no-pin]".into());
     };
     // `serve` brings back a house that was already set up.
     // `no-bar` sets up a house whose bar table nobody added yet.
     let mode = args.next();
     let again = mode.as_deref() == Some("serve");
     let bar = mode.as_deref() != Some("no-bar");
+    let admin_pin = mode.as_deref() != Some("no-pin");
     let data = PathBuf::from(data);
     // An app newer than any: the devices are told about it.
     let apk = data.join("apk");
@@ -115,12 +117,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         },
     )?;
 
-    request(
-        &admin,
-        Action::SetAdminPin {
-            pin: Secret::new(ADMIN_PIN),
-        },
-    )?;
+    if admin_pin {
+        request(
+            &admin,
+            Action::SetAdminPin {
+                pin: Secret::new(ADMIN_PIN),
+            },
+        )?;
+    }
 
     // A waiter leaves an order on table 3, so the screens have something.
     request(&admin, Action::CreatePairing { role: Role::Waiter })?;

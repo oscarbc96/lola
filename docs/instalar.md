@@ -277,9 +277,11 @@ Feu-ho només si després d'actualitzar el servidor no va bé. Tot el que s'hagi
 apuntat després de l'actualització es perd si les dades han canviat de format:
 passeu abans els comptes oberts a paper.
 
-1. Instal·leu el paquet anterior:
+1. Instal·leu el paquet anterior. La primera ordre és necessària si el servidor
+   ha provat d'engegar massa vegades:
 
 ```sh
+sudo systemctl reset-failed lola-server
 sudo apt-get install --allow-downgrades ./lola-server_<versió antiga>_amd64.deb
 ```
 

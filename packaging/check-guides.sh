@@ -75,6 +75,9 @@ expect() {
 wait_for_port() {
     for _ in $(seq 1 30); do
         if (exec 3<>/dev/tcp/127.0.0.1/7420) 2>/dev/null; then
+            # This runs much faster than a person: without this systemd counts
+            # the restarts of several steps together and refuses to start.
+            systemctl reset-failed lola-server
             return 0
         fi
         sleep 1
@@ -214,6 +217,9 @@ run <<'CMD'
 sudo cp lola-<versió nova>.apk /usr/share/lola/apk/
 CMD
 test -f "/usr/share/lola/apk/lola-${newer}.apk"
+run <<'CMD'
+sudo systemctl reset-failed lola-server
+CMD
 run <<'CMD'
 sudo apt-get install --allow-downgrades ./lola-server_<versió antiga>_amd64.deb
 CMD

@@ -22,6 +22,7 @@ class AdminPinTest {
     @Test
     fun entersAdministrationOverAndOver() {
         compose.waitForTables()
+        compose.waitForServer()
         compose.tap("who")
         compose.tap("open-roles")
         repeat(ROUNDS) {

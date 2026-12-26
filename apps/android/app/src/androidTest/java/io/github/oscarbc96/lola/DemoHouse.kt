@@ -115,6 +115,7 @@ internal fun ComposeTestRule.pairByCode(code: String) {
 /** From the "who are you" screen to the tables. */
 internal fun ComposeTestRule.startShift() {
     waitForTag("staff-name")
+    waitForServer()
     onAllNodesWithTag("staff-name").onFirst().performScrollTo().performClick()
     typeKeys(DemoHouse.WAITER_PIN)
     // The dots say how many digits: a lost one must not look like a lost answer.

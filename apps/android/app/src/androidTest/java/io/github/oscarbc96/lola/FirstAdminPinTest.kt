@@ -82,6 +82,7 @@ class FirstAdminPinTest {
 
     /** From the tables: the PIN opens administration. */
     private fun enterAdministration(pin: String) {
+        compose.waitForServer()
         compose.tap("who")
         compose.tap("open-roles")
         compose.tap("role-ADMIN")

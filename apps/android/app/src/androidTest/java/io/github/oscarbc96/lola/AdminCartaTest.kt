@@ -29,6 +29,7 @@ class AdminCartaTest {
     @Test
     fun addsAnArticleWithComponentsThatOtherDevicesSee() {
         compose.waitForTables()
+        compose.waitForServer()
         compose.tap("who")
         compose.tap("open-roles")
         compose.tap("role-ADMIN")

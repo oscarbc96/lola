@@ -55,6 +55,7 @@ class AdminHouseTest {
     @Test
     fun administersTheHouse() {
         compose.waitForTables()
+        compose.waitForServer()
         compose.tap("who")
         compose.tap("open-roles")
         compose.tap("role-ADMIN")
@@ -100,6 +101,7 @@ class AdminHouseTest {
         assertEquals(1, layouts.single().lineCount)
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForTables()
+        compose.waitForServer()
         compose.tap("who")
         compose.tap("open-roles")
         compose.tap("role-ADMIN")

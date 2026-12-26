@@ -1,10 +1,13 @@
 package io.github.oscarbc96.lola.admin
 
 import io.github.oscarbc96.lola.Refused
+import io.github.oscarbc96.lola.refused
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.ErrorCode
 import io.github.oscarbc96.lola.core.Refusal
+import io.github.oscarbc96.lola.core.RequestError
+import io.github.oscarbc96.lola.core.RequestFailure
 import io.github.oscarbc96.lola.core.Role
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -27,6 +30,7 @@ class AdminWritesTest {
         },
         { asked += it; answer },
         { "refused" },
+        { "unsure" },
     )
 
     @Test
@@ -78,9 +82,28 @@ class AdminWritesTest {
     }
 
     @Test
+    fun aConnectionLostWhileSavingThePinSaysItMayHaveChanged() = runBlocking {
+        val dropping = AdminWrites(
+            { Refused("No server.", dropped = true).takeIf { _ -> it is Action.SetAdminPin } },
+            { answer },
+            { "refused" },
+            { "unsure" },
+        )
+        assertEquals(Written.No("unsure"), dropping.write(Action.SetAdminPin("1234")))
+    }
+
+    @Test
+    fun anAnswerCutByTheConnectionIsToldApart() {
+        assertEquals(
+            Refused("No server.", dropped = true),
+            RequestFailure(error = RequestError.Offline, message = "No server.").refused(),
+        )
+    }
+
+    @Test
     fun nothingIsWrittenBeforeALateAnswer() = runBlocking {
         val answered = CompletableDeferred<Refused?>()
-        val late = AdminWrites({ answered.await() }, { asked += it; answer }, { "refused" })
+        val late = AdminWrites({ answered.await() }, { asked += it; answer }, { "refused" }, { "unsure" })
         val writing = launch(start = CoroutineStart.UNDISPATCHED) { late.write(Action.RemoveArticle("a")) }
         assertEquals(emptyList<Action>(), asked)
         answered.complete(null)

@@ -290,6 +290,8 @@ pub struct ConnectionView {
     pub unsent: usize,
     /// Commands on their way, while there is.
     pub sending: usize,
+    /// Tables with a half-written order.
+    pub drafts: usize,
     pub kitchen_connected: bool,
     pub bar_connected: bool,
     pub problems: Vec<ProblemView>,
@@ -326,6 +328,7 @@ pub fn connection(look: &Look) -> ConnectionView {
             .map(|staff| staff.name.clone()),
         unsent: if online { 0 } else { waiting },
         sending: if online { waiting } else { 0 },
+        drafts: 0,
         kitchen_connected: look.session.kitchen_connected,
         bar_connected: look.session.bar_connected,
         problems: look

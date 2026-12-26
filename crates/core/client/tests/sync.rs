@@ -6,6 +6,7 @@ use client::{ActResult, Action, LinkState, PairError, Refusal, SendState, views}
 use domain::{Release, Role, SittingId, Station, TableId, UnitState};
 use protocol::Secret;
 use server::{Backups, restore};
+use uuid::Uuid;
 
 use crate::support::{ANNA, BEER, BERTA, House, PIN, Phone, STEAK, T1, eventually, units_at};
 
@@ -218,6 +219,62 @@ fn who_made_it_stays_with_the_command() {
     let sitting = &state.sittings[&state.occupied[&T1]];
     assert_eq!(sitting.units[&first].staff, Some(ANNA));
     assert_eq!(sitting.units[&second].staff, Some(BERTA));
+}
+
+#[test]
+fn ending_the_shift_keeps_the_name_on_what_waits() {
+    let house = House::new();
+    let admin = house.admin();
+    let waiter = Phone::waiter(&admin, ANNA);
+    waiter.offline();
+    let first = waiter.order(T1, &[STEAK])[0].unit;
+    assert_eq!(waiter.act(Action::EndShift), ActResult::Done);
+    assert_eq!(waiter.look(|look| views::connection(look).unsent), 1);
+
+    waiter.gate.open();
+    waiter.request(Action::StartShift {
+        staff: BERTA,
+        pin: Secret::new(PIN),
+    });
+    let second = waiter.order(T1, &[BEER])[0].unit;
+    waiter.idle();
+
+    eventually("both", || served_units(&admin, T1) == 2);
+    let state = admin.state();
+    let sitting = &state.sittings[&state.occupied[&T1]];
+    assert_eq!(sitting.units[&first].staff, Some(ANNA));
+    assert_eq!(sitting.units[&second].staff, Some(BERTA));
+}
+
+#[test]
+fn the_tables_with_a_half_written_order_are_counted() {
+    let house = House::new();
+    let admin = house.admin();
+    let waiter = Phone::waiter(&admin, ANNA);
+    let half = || waiter.look(|look| views::connection(look).drafts);
+    let other = TableId(Uuid::from_u128(3));
+    assert_eq!(half(), 0);
+
+    for table in [T1, T1, other] {
+        let added = waiter.act(Action::DraftAdd {
+            table,
+            article: BEER,
+            choices: Vec::new(),
+            removed: Vec::new(),
+            note: String::new(),
+        });
+        assert_eq!(added, ActResult::Done);
+    }
+    assert_eq!(half(), 2);
+
+    assert_eq!(
+        waiter.act(Action::DraftClear { table: other }),
+        ActResult::Done
+    );
+    assert_eq!(half(), 1);
+    // Sent with the rest of its table.
+    waiter.order(T1, &[BEER]);
+    assert_eq!(half(), 0);
 }
 
 #[test]

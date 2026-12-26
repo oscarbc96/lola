@@ -206,6 +206,7 @@ pub struct ConnectionView {
     pub staff_name: Option<String>,
     pub unsent: u32,
     pub sending: u32,
+    pub drafts: u32,
     pub kitchen_connected: bool,
     pub bar_connected: bool,
     pub problems: Vec<ProblemView>,
@@ -223,6 +224,7 @@ impl ConnectionView {
             staff_name: value.staff_name,
             unsent: count(value.unsent),
             sending: count(value.sending),
+            drafts: count(value.drafts),
             kitchen_connected: value.kitchen_connected,
             bar_connected: value.bar_connected,
             problems: value

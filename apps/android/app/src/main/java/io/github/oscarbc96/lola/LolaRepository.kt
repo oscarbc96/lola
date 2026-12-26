@@ -19,6 +19,7 @@ import io.github.oscarbc96.lola.core.MenuView
 import io.github.oscarbc96.lola.core.PendingView
 import io.github.oscarbc96.lola.core.Refusal
 import io.github.oscarbc96.lola.core.RequestError
+import io.github.oscarbc96.lola.core.RequestFailure
 import io.github.oscarbc96.lola.core.ReviewView
 import io.github.oscarbc96.lola.core.ScannedCode
 import io.github.oscarbc96.lola.core.ServeView
@@ -49,7 +50,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Why something was not done, in words; `reason` when the server says no. */
-internal data class Refused(val message: String, val reason: ErrorCode? = null)
+internal data class Refused(
+    val message: String,
+    val reason: ErrorCode? = null,
+    /** The connection ended before the answer: it may have been done. */
+    val dropped: Boolean = false,
+)
+
+internal fun RequestFailure.refused(): Refused = Refused(message, (error as? RequestError.Server)?.reason)
 
 /**
  * The core as flows: every view is read again after a change. A flow holds
@@ -152,7 +160,7 @@ class LolaRepository(
             result is ActResult.Requested
         }
         refusal?.let { Refused(text(refusalText(it))) }
-            ?: answer?.error?.let { Refused(it.message, (it.error as? RequestError.Server)?.reason) }
+            ?: answer?.error?.refused()
     }
 
     /** What a scanned QR says. Throws `PairingException`. It holds the wifi password: never log it. */

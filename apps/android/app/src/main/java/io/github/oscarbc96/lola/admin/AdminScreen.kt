@@ -78,7 +78,9 @@ internal fun AdminScreen(
     onUnsaved: (Boolean) -> Unit,
 ) {
     val colors = LolaThemeTokens.colors
-    val writes = remember { AdminWrites(repository::request, repository::act, repository::refusal) }
+    val writes = remember { AdminWrites(repository::request, repository::act, repository::refusal) {
+            repository.text("admin-pin-unsure")
+        } }
     var section by rememberSaveable { mutableStateOf(AdminSection.ARTICLES) }
     var editing by rememberSaveable { mutableStateOf<Editing?>(null) }
     // What to do once the PIN is right; `null` while it is not asked.

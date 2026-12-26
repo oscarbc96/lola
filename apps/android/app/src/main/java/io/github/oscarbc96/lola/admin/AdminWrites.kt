@@ -31,6 +31,8 @@ internal class AdminWrites(
     private val ask: suspend (Action) -> Refused?,
     private val act: suspend (Action) -> ActResult,
     private val say: (Refusal) -> String,
+    /** What to say when the connection ended while the administration PIN was saved. */
+    private val pinUnsure: () -> String,
 ) {
     /** Whether the house has no administration PIN yet, or `null` when the server did not say. */
     suspend fun lacksPin(): Boolean? =

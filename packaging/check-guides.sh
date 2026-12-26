@@ -9,6 +9,7 @@
 set -euo pipefail
 
 deb=$(readlink -f "${1:?deb}")
+docs=$(cd "$(dirname "$0")/../docs" && pwd)
 version=$(dpkg-deb -f "$deb" Version)
 newer=99.0.0
 data=/var/lib/lola
@@ -54,6 +55,11 @@ run() {
     local command key
     read -r command
     echo "\$ $command"
+    # What is checked here is what the reader is told to do, and nothing else.
+    if ! grep -qxF -- "$command" "$docs"/*.md; then
+        echo "no guide says: $command" >&2
+        exit 1
+    fi
     for key in "${!values[@]}"; do
         command=${command//"$key"/${values[$key]}}
     done
@@ -217,6 +223,11 @@ run <<'CMD'
 sudo cp lola-<versió nova>.apk /usr/share/lola/apk/
 CMD
 test -f "/usr/share/lola/apk/lola-${newer}.apk"
+# Going back: the server must stop offering the newer app.
+run <<'CMD'
+sudo rm -f /usr/share/lola/apk/lola-<versió nova>.apk
+CMD
+test ! -e "/usr/share/lola/apk/lola-${newer}.apk"
 run <<'CMD'
 sudo systemctl reset-failed lola-server
 CMD

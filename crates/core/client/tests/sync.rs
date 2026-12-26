@@ -271,8 +271,10 @@ fn the_tables_with_a_half_written_order_are_counted() {
         ActResult::Done
     );
     assert_eq!(half(), 1);
-    // Sent with the rest of its table.
-    waiter.order(T1, &[BEER]);
+    waiter.ok(Action::SendDraft {
+        table: T1,
+        release: Release::First,
+    });
     assert_eq!(half(), 0);
 }
 

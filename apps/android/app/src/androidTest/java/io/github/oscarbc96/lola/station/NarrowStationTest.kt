@@ -5,6 +5,8 @@ import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -148,6 +150,62 @@ class NarrowStationTest(private val scale: Float) {
         wait(hasTestTag("pending-confirm"))
         compose.onNode(hasTestTag("pending-confirm")).performClick()
         compose.waitUntil("charged", 60_000) { Devices.waiter.table(BAR_TABLE)?.sitting == null }
+    }
+
+    @Test
+    fun theBarOrderButtonSaysWhereItGoes() = withBarOrder {
+        val repository = DemoHouse.repository
+        val review = hasTestTag("bar-order-review")
+        val count = repository.text("review-count", "count" to "1") + " · " + repository.money(PRICE)
+        compose.onNode(review).assertTextEquals(count)
+        compose.onNode(review).performClick()
+        wait(hasTestTag("bar-draft-line"))
+        compose.onNode(review).assertTextEquals(repository.text("review-add"))
+        whole(review)
+        compose.onNode(review).performClick()
+        wait(hasTestTag("bar-article-$BEER"))
+        compose.onNode(review).assertTextEquals(count)
+    }
+
+    @Test
+    fun backFromTheBarOrderShowsTheArticles() = withBarOrder {
+        compose.onNode(hasTestTag("bar-order-review")).performClick()
+        wait(hasTestTag("bar-draft-line"))
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        wait(hasTestTag("bar-article-$BEER"))
+        compose.onNode(hasTestTag("bar-draft-line")).assertDoesNotExist()
+        whole(hasTestTag("bar-order-review"))
+    }
+
+    @Test
+    fun removingTheLastLineOfTheBarOrderShowsTheArticles() = withBarOrder {
+        val review = hasTestTag("bar-order-review")
+        compose.onNode(review).performClick()
+        tap(hasTestTag("bar-draft-line"))
+        wait(hasTestTag("bar-article-$BEER"))
+        compose.onNode(hasTestTag("bar-draft-line")).assertDoesNotExist()
+        compose.onNode(review).assertTextEquals(DemoHouse.repository.text("review")).assertIsNotEnabled()
+        compose.onNode(hasTestTag("bar-order-send")).assertIsNotEnabled()
+        whole(hasTestTag("bar-order-close"))
+        // And the articles still take an order.
+        tap(hasTestTag("bar-article-$BEER"))
+        wait(review and hasText(DemoHouse.repository.money(PRICE), substring = true))
+    }
+
+    /** The bar order with one beer in it, not sent: nothing of it is left after. */
+    private fun withBarOrder(test: () -> Unit) {
+        Devices.barTable()
+        open(Role.BAR, Station.BAR, BEER)
+        val repository = DemoHouse.repository
+        runBlocking { repository.act(Action.DraftClear(BAR_TABLE)) }
+        try {
+            tap(hasTestTag("bar-order-open"))
+            tap(hasTestTag("bar-article-$BEER"))
+            wait(hasTestTag("bar-order-review") and hasText(repository.money(PRICE), substring = true))
+            test()
+        } finally {
+            runBlocking { repository.act(Action.DraftClear(BAR_TABLE)) }
+        }
     }
 
     @Test

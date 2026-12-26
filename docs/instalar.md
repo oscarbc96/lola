@@ -151,7 +151,7 @@ PC.
 ## 6. Vincular el primer dispositiu
 
 El primer dispositiu és el d'administració. Trieu-ne un que es pugui quedar amb
-aquest paper (vegeu l'avís de sota), amb la càmera a punt.
+aquest paper, amb la càmera a punt.
 
 Al mini PC, amb el nom del wifi del personal entre les cometes:
 
@@ -193,18 +193,17 @@ escriure'l:
 sudo lola-vincula-admin
 ```
 
-### Avís sobre Administració
+### El PIN d'encarregat
 
-Per tornar a entrar a Administració, l'app demana el **«PIN d'encarregat»**.
-**Aquesta versió no té cap pantalla per posar aquest PIN.** Si l'escriviu, surt
-**«Encara no hi ha cap PIN.»**. Mentre no s'arregli:
+L'accés a Administració que s'obre en vincular es tanca al cap de 15 minuts sense
+fer-hi res, o si el servidor o el mini PC es reinicia. Per tornar-hi a entrar cal
+el **«PIN d'encarregat»**: poseu-lo ara. Mentre no n'hi hagi, a Administració surt
+un avís amb el botó **«Posar el PIN»**. Toqueu-lo, escriviu el **«PIN nou»** dues
+vegades (de 4 a 8 xifres, que no siguin fàcils d'endevinar) i toqueu **«Desar»**.
 
-- L'accés que s'obre en vincular es tanca al cap de 15 minuts sense fer-hi res, o
-  si el servidor o el mini PC es reinicia. Prepareu carta, taules i equip sense
-  pauses llargues.
-- No canvieu el rol del dispositiu d'administració.
-- Per tornar a entrar-hi, seguiu
-  [Tornar a entrar a Administració](us.md#tornar-a-entrar-a-administració).
+Per canviar-lo més endavant: **«Aparells»** → **«PIN d'encarregat»**. Si no el
+sabeu, seguiu
+[Tornar a entrar a Administració](us.md#tornar-a-entrar-a-administració).
 
 ## 7. Carregar la carta i preparar el local
 
@@ -278,7 +277,7 @@ lola-server <versió nova>
 ```
 
 Després, amb un mòbil al wifi del personal, obriu Lola: hi han de sortir les
-taules, sense l'avís **«Sense wifi. Continua: tot s'enviarà sol quan torni.»**.
+taules (o **«Qui ets?»**, si no hi ha cap torn obert), sense l'avís **«Sense wifi. Continua: tot s'enviarà sol quan torni.»**.
 **Si alguna cosa no va bé, no copieu l'app nova**: aneu a
 [Tornar a la versió d'abans](#tornar-a-la-versió-dabans).
 
@@ -352,14 +351,16 @@ sudo lola-restaura /var/lib/lola/backups/before-migration-<schema>-<data>.db
 ### Els dispositius que ja tenen l'app nova
 
 Android no instal·la una app antiga damunt d'una de nova. Obriu Lola a cada
-dispositiu, amb el wifi del personal. **Si hi surten les taules o les comandes i
-no l'avís de sota, no feu res**: l'app nova funciona amb el servidor d'abans.
+dispositiu, amb el wifi del personal. **Si hi surten les taules, les comandes
+o «Qui ets?» (sense cap torn obert) i no l'avís de sota, no feu res**: l'app nova funciona amb el servidor d'abans.
 
 Si en un dispositiu continua sortint **«Sense wifi. Continua: tot s'enviarà sol
 quan torni.»** tot i tenir wifi, l'app nova no s'entén amb el servidor antic:
 
 1. El que no s'ha enviat ja no es pot enviar: passeu a paper les taules que diuen
-   **«No enviada»** o **«A mitges»**.
+   **«No enviada»** o **«A mitges»**. Una taula que diu **«Per portar»** pot
+   amagar una comanda a mitges: obriu-la, toqueu **«Afegir»** i mireu si el botó
+   **«Revisar»** porta un número.
 2. Als ajustos d'Android, **desinstal·leu** Lola.
 3. Instal·leu `lola-<versió antiga>.apk` com al
    [pas 5](#5-installar-lapp-als-dispositius).

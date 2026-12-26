@@ -15,12 +15,11 @@ vibra quan hi ha alguna cosa **«Per portar»**.
 
 Per passar el mòbil a un altre cambrer, toqueu el vostre nom a dalt.
 
-**Aquesta versió no té cap botó per acabar el torn.** Qui agafa el mòbil després
-de vosaltres continua amb el vostre nom. Si el mòbil és compartit, en plegar:
-toqueu el vostre nom, **«Canviar de rol»** i **«Cuina»**; després, un altre cop
-**«Canviar de rol»** i **«Cambrer»**. Ha de sortir **«Qui ets?»**: el torn està
-tancat. Cal tenir wifi i que no quedi res per enviar. No ho feu al dispositiu
-d'administració.
+En plegar, acabeu el torn: toqueu el vostre nom, **«Canviar de rol»** i
+**«Acabar el torn»**, i confirmeu. Surt **«Qui ets?»** i qui agafa el mòbil entra
+amb el seu nom. Si encara queda alguna cosa per enviar, l'app ho diu abans
+d'acabar: no es perd i surt amb el vostre nom. Una comanda a mitges no s'ha
+enviat: envieu-la o descarteu-la abans.
 
 ## Prendre una comanda
 
@@ -80,9 +79,13 @@ Des del dispositiu d'administració:
 
 Passats 15 minuts sense fer-hi res, o quan el servidor o el mini PC es reinicia
 (també en actualitzar o recuperar una còpia), l'app demana el
-**«PIN d'encarregat»**. **Aquesta versió no té cap pantalla per posar aquest
-PIN.** No trieu cap altre rol en aquest dispositiu: **no canvieu el rol del
-dispositiu d'administració**.
+**«PIN d'encarregat»**. Escriviu-lo i toqueu **«Entrar»**.
+
+Per canviar-lo: **«Aparells»** → **«PIN d'encarregat»**, escriviu el
+**«PIN nou»** dues vegades (de 4 a 8 xifres) i toqueu **«Desar»**.
+
+**Si no teniu el PIN** (no se n'ha posat mai o s'ha oblidat), no trieu cap altre
+rol en aquest dispositiu i seguiu aquests passos.
 
 Les comandes sense enviar o a mitges només són al mòbil, i en esborrar les dades
 **es perden**. Si en aquest dispositiu s'hi han pres comandes com a
@@ -108,6 +111,7 @@ sudo lola-vincula-admin
 4. A **«Aparells»**, busqueu l'entrada antiga: la d'aquest mateix aparell que no
    diu **«Aquest dispositiu»**. Toqueu-ne el botó de la paperera i confirmeu amb
    **«Desvincular»**.
+5. Poseu un PIN nou: **«Aparells»** → **«PIN d'encarregat»**.
 
 Les dades del restaurant són al mini PC i no es perden.
 
@@ -159,5 +163,6 @@ Ha de sortir:
 Restored. Start the server again.
 ```
 
-No cal fer res més: el servidor ja torna a estar engegat. Lola guarda també una
+El servidor ja torna a estar engegat. Els dispositius que es van vincular després
+de fer la còpia que heu posat s'han de tornar a vincular. Lola guarda també una
 còpia de com estava abans, amb el nom `before-restore-…`, per si us heu equivocat.

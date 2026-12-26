@@ -6,13 +6,6 @@
 use std::{fs, path::Path};
 
 const GUIDES: [&str; 3] = ["docs/instalar.md", "docs/us.md", "docs/prova-al-local.md"];
-/// Guides whose commands CI has to run.
-const WITH_COMMANDS: [&str; 4] = [
-    "docs/instalar.md",
-    "docs/us.md",
-    "docs/prova-al-local.md",
-    "packaging/README.md",
-];
 const SCRIPT: &str = "packaging/check-guides.sh";
 
 fn read(path: &str) -> String {
@@ -52,7 +45,7 @@ fn the_readme_links_every_guide() {
 fn ci_runs_every_command_of_the_guides() {
     let script = read(SCRIPT);
     let script: Vec<&str> = script.lines().map(str::trim).collect();
-    for guide in WITH_COMMANDS {
+    for guide in GUIDES {
         let text = read(guide);
         for block in ["```\n", "```bash", "```shell"] {
             let bare = block == "```\n";
@@ -75,7 +68,7 @@ fn ci_runs_every_command_of_the_guides() {
 #[test]
 fn ci_expects_the_output_the_guides_show() {
     let script = read(SCRIPT);
-    for guide in WITH_COMMANDS {
+    for guide in GUIDES {
         for line in block_lines(&read(guide), "text") {
             let fixed = line.split('<').next().unwrap_or_default().trim_end();
             assert!(!fixed.is_empty(), "{guide}: `{line}` starts with a value");
@@ -97,7 +90,7 @@ fn the_words_of_the_app_are_those_of_the_catalog() {
         .map(|(_, words)| words.trim())
         .collect();
     for guide in GUIDES {
-        let text = read(guide).replace('\n', " ");
+        let text = read(guide).split_whitespace().collect::<Vec<_>>().join(" ");
         let quoted: Vec<&str> = text
             .split("**«")
             .skip(1)

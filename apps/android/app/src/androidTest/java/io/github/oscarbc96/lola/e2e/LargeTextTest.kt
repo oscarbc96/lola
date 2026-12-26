@@ -165,6 +165,8 @@ class LargeTextTest {
 
     /** With a half-written order the dialog keeps the shift and goes to the tables. */
     private fun theEndOfTheShift() = buildList {
+        // The tests before this one leave orders half written, and the dialog counts them all.
+        DemoHouse.repository.core().tables().tables.filter { it.draft }.forEach { act(Action.DraftClear(it.id)) }
         act(Action.DraftAdd(table, DemoHouse.id(BEER), emptyList(), emptyList(), ""))
         compose.tap("who")
         compose.tap("open-roles")

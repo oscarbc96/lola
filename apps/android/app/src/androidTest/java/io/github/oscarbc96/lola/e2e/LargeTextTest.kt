@@ -34,6 +34,7 @@ import io.github.oscarbc96.lola.waitForTables
 import io.github.oscarbc96.lola.waitForTag
 import kotlinx.coroutines.runBlocking
 import org.junit.AfterClass
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
@@ -168,8 +169,11 @@ class LargeTextTest {
         compose.tap("who")
         compose.tap("open-roles")
         compose.tap("shift-end", scroll = true)
-        compose.await(hasText(DemoHouse.repository.text("shift-end-drafts", "count" to "1"), substring = true))
+        // The picture first: it says what the dialog held if the words are not there.
+        compose.waitForTag("dialog-confirm")
         addAll(wrong("end-shift"))
+        assertEquals(1u, DemoHouse.repository.connection.value?.drafts)
+        compose.await(hasText(DemoHouse.repository.text("shift-end-drafts", "count" to "1"), substring = true))
         compose.tap("dialog-confirm", scroll = true)
         compose.waitForTables()
         assertNotNull(DemoHouse.repository.connection.value?.staff)

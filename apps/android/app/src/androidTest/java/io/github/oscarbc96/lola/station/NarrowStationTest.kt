@@ -79,7 +79,7 @@ class NarrowStationTest(private val scale: Float) {
 
     @Test
     fun theKitchenOnAPhone() {
-        open(Role.KITCHEN, Station.KITCHEN)
+        open(Role.KITCHEN, Station.KITCHEN, CROQUETTES)
         Devices.waiter.order(id(kitchenTable), STEAK, CROQUETTES, release = Release.ALL)
         val lines = listOf("Entrecot", "Croquetes")
         usable(Station.KITCHEN, kitchenTable, lines, UnitState.PREPARING, CROQUETTES, Role.BAR)
@@ -88,14 +88,23 @@ class NarrowStationTest(private val scale: Float) {
     @Test
     fun theBarOnAPhone() {
         Devices.barTable()
-        open(Role.BAR, Station.BAR)
+        open(Role.BAR, Station.BAR, BEER)
         Devices.waiter.order(id(barTable), BEER)
         usable(Station.BAR, barTable, listOf("Canya"), UnitState.READY, BEER, Role.KITCHEN)
     }
 
-    private fun open(role: Role, station: Station) {
-        Devices.waiter
+    /** The app on the station, upright, with `article` on sale: a run before may have failed. */
+    private fun open(role: Role, station: Station, article: String) {
+        Devices.onSale(article)
         Devices.app(role)
+        wait(hasTestTag("station-screen"))
+        // The turn asked before the app was up can be undone as it comes up, and
+        // the board is then the wide one: asked again with the app on top, where
+        // it holds, and waited for on its own screen.
+        shell("wm user-rotation lock 0")
+        compose.waitUntil("the app is upright", 60_000) {
+            compose.activity.resources.configuration.screenWidthDp == WIDTH
+        }
         wait(hasTestTag("station-screen"))
         Devices.clear(station)
     }

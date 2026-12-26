@@ -7,6 +7,7 @@ import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.AllergenLevel
 import io.github.oscarbc96.lola.core.Article
+import io.github.oscarbc96.lola.core.Availability
 import io.github.oscarbc96.lola.core.Course
 import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.LolaCore
@@ -72,6 +73,15 @@ internal object Devices {
     private val bar by lazy {
         admin.ok(Action.UpsertTable(Table(BAR_TABLE, "Barra", TableKind.BAR, 36u)))
         eventually("the bar table is saved") { admin.connection().sending == 0u }
+    }
+
+    /** Puts `article` back on sale, and waits for the other devices to know. */
+    fun onSale(article: String) {
+        val waiter = waiter
+        admin.ok(Action.SetSoldOut(article, Availability.Available))
+        eventually("$article is on sale") {
+            waiter.soldOut().items.single { it.article == article }.availability == Availability.Available
+        }
     }
 
     /** The demo house has no bar table: most bar tests add it. */

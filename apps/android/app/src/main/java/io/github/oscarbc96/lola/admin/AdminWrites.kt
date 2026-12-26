@@ -49,7 +49,10 @@ internal class AdminWrites(
         for (action in actions) {
             if (action.answered()) {
                 // Waited for: an answer nobody waits for would be taken by the next request.
-                ask(action)?.let { return it.written() }
+                ask(action)?.let {
+                    // The server may have saved the PIN before the answer was lost.
+                    return if (it.dropped && action is Action.SetAdminPin) Written.No(pinUnsure()) else it.written()
+                }
             } else {
                 val result = act(action)
                 if (result is ActResult.Refused) return Written.No(say(result.refusal))

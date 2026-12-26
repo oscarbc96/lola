@@ -314,6 +314,13 @@ shift-end-title =
        *[no] Acabar el torn de { $name }?
     }
 shift-end-text = L'app preguntarà qui treballa.
+shift-end-drafts =
+    { $count ->
+        [one] Hi ha una taula amb una comanda a mitges. Envia-la o descarta-la abans d'acabar el torn: si no, sortirà amb el nom de qui vingui després.
+       *[other] Hi ha { $count } taules amb una comanda a mitges. Envia-les o descarta-les abans d'acabar el torn: si no, sortiran amb el nom de qui vingui després.
+    }
+shift-end-tables = Anar a les taules
+shift-end-offline = No hi ha connexió: no es pot començar cap torn fins que torni el wifi.
 shift-end-waiting =
     { $count ->
         [one] Queda una cosa per enviar. No es perd i surt amb el teu nom.

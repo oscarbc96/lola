@@ -328,7 +328,14 @@ pub fn connection(look: &Look) -> ConnectionView {
             .map(|staff| staff.name.clone()),
         unsent: if online { 0 } else { waiting },
         sending: if online { waiting } else { 0 },
-        drafts: 0,
+        // As many as the tiles that show one.
+        drafts: look
+            .drafts
+            .iter()
+            .filter(|(table, draft)| {
+                look.state.tables.contains_key(table) && !draft.lines.is_empty()
+            })
+            .count(),
         kitchen_connected: look.session.kitchen_connected,
         bar_connected: look.session.bar_connected,
         problems: look

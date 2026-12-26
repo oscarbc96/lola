@@ -298,6 +298,13 @@ shift-on = Turno de { $name }
 shift-end = Terminar el turno
 shift-end-title = ¿Terminar el turno de { $name }?
 shift-end-text = La app preguntará quién trabaja.
+shift-end-drafts =
+    { $count ->
+        [one] Hay una mesa con una comanda a medias. Envíala o descártala antes de terminar el turno: si no, saldrá con el nombre de quien venga después.
+       *[other] Hay { $count } mesas con una comanda a medias. Envíalas o descártalas antes de terminar el turno: si no, saldrán con el nombre de quien venga después.
+    }
+shift-end-tables = Ir a las mesas
+shift-end-offline = No hay conexión: no se puede empezar ningún turno hasta que vuelva el wifi.
 shift-end-waiting =
     { $count ->
         [one] Queda una cosa por enviar. No se pierde y sale a tu nombre.

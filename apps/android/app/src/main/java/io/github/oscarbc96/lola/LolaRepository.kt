@@ -57,7 +57,8 @@ internal data class Refused(
     val dropped: Boolean = false,
 )
 
-internal fun RequestFailure.refused(): Refused = Refused(message, (error as? RequestError.Server)?.reason)
+internal fun RequestFailure.refused(): Refused =
+    Refused(message, (error as? RequestError.Server)?.reason, dropped = error is RequestError.Offline)
 
 /**
  * The core as flows: every view is read again after a change. A flow holds

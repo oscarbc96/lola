@@ -314,6 +314,7 @@ sold-out-left =
 # unused-ok: refused-other shift-channel shift-on ready-title ready-line
 # unused-ok: admin-pin-mismatch admin-pin-again admin-pin-none admin-pin-set
 # unused-ok: shift-end shift-end-title shift-end-text shift-end-waiting
+# unused-ok: shift-end-drafts shift-end-tables shift-end-offline admin-pin-unsure
 # (linking, the role and the shift: the app chooses these at run time)
 pair-no-address = Type the address of the server.
 pair-code-expired = The code is not valid or has expired. Ask for another one.
@@ -389,6 +390,13 @@ shift-on = Shift of { $name }
 shift-end = End shift
 shift-end-title = End the shift of { $name }?
 shift-end-text = The app will ask who is working.
+shift-end-drafts =
+    { $count ->
+        [one] One table has a half-written order. Send or drop it before you end the shift: if not, it goes under the name of whoever comes next.
+       *[other] { $count } tables have a half-written order. Send or drop them before you end the shift: if not, they go under the name of whoever comes next.
+    }
+shift-end-tables = Go to the tables
+shift-end-offline = No connection: no shift can start until the wifi is back.
 shift-end-waiting =
     { $count ->
         [one] One thing is still waiting to be sent. It is not lost and goes under your name.

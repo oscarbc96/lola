@@ -18,8 +18,14 @@ Per passar el mòbil a un altre cambrer, toqueu el vostre nom a dalt.
 En plegar, acabeu el torn: toqueu el vostre nom, **«Canviar de rol»** i
 **«Acabar el torn»**, i confirmeu. Surt **«Qui ets?»** i qui agafa el mòbil entra
 amb el seu nom. Si encara queda alguna cosa per enviar, l'app ho diu abans
-d'acabar: no es perd i surt amb el vostre nom. Una comanda a mitges no s'ha
-enviat: envieu-la o descarteu-la abans.
+d'acabar: no es perd i surt amb el vostre nom.
+
+Si hi ha comandes a mitges, l'app diu quantes taules en tenen i no acaba el
+torn: toqueu **«Anar a les taules»** i envieu-les o descarteu-les. Si no,
+sortirien amb el nom de qui vingui després.
+
+Sense wifi es pot acabar el torn, però l'app avisa: **«No hi ha connexió: no es
+pot començar cap torn fins que torni el wifi.»**
 
 ## Prendre una comanda
 

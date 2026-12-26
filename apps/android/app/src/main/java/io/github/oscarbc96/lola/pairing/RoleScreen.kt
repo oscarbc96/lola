@@ -113,32 +113,36 @@ internal fun RoleScreen(repository: LolaRepository, connection: ConnectionView, 
                     repository.tap(Action.EndShift)
                     onDone()
                 },
+                onTables = onDone,
                 onClose = { ending = false },
             )
         }
     }
 }
 
-/** Says what still waits to be sent: it goes later, with the name it was taken with. */
+/**
+ * Says what still waits to be sent: it goes later, with the name it was taken
+ * with. With a half-written order it goes to the tables instead of ending.
+ */
 @Composable
 private fun EndShiftDialog(
     repository: LolaRepository,
     connection: ConnectionView,
     onEnd: () -> Unit,
+    onTables: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val waiting = connection.unsent + connection.sending
-    val text = listOfNotNull(
-        repository.text("shift-end-waiting", "count" to waiting.toString()).takeIf { waiting > 0u },
-        repository.text("shift-end-text"),
-    ).joinToString("\n\n")
+    val end = shiftEnd(connection)
+    val text = end.said.joinToString("\n\n") { said ->
+        said.count?.let { repository.text(said.id, "count" to it.toString()) } ?: repository.text(said.id)
+    }
     ConfirmDialog(
         Confirm(
             repository.text("shift-end-title", "name" to connection.staffName.orEmpty()),
             text,
-            repository.text("shift-end"),
+            repository.text(if (end.ends) "shift-end" else "shift-end-tables"),
             danger = false,
-            run = onEnd,
+            run = if (end.ends) onEnd else onTables,
         ),
         repository.text("admin-cancel"),
         onClose,

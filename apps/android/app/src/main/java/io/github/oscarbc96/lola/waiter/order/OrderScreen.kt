@@ -255,8 +255,9 @@ internal fun OrderScreen(
     }
 }
 
+/** A button of the bar at the foot of an order, on a phone. */
 @Composable
-private fun BarButton(
+internal fun BarButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier,

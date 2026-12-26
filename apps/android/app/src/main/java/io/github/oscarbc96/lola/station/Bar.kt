@@ -2,6 +2,7 @@ package io.github.oscarbc96.lola.station
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -22,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.ActResult
@@ -47,6 +51,7 @@ import io.github.oscarbc96.lola.core.PendingTable
 import io.github.oscarbc96.lola.core.Release
 import io.github.oscarbc96.lola.core.TableKind
 import io.github.oscarbc96.lola.theme.LolaThemeTokens
+import io.github.oscarbc96.lola.waiter.order.BarButton
 import kotlinx.coroutines.launch
 
 /** What is left to charge, and the way to the orders of the bar table. */
@@ -224,93 +229,166 @@ internal fun BarOrder(repository: LolaRepository, modifier: Modifier, onDone: ()
         }
     }
 
-    Row(modifier.testTag("bar-order")) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    repository.text("bar-order"),
-                    Modifier.weight(1f),
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                TextButton(
-                    onClick = onDone,
-                    modifier = Modifier.heightIn(min = 56.dp).testTag("bar-order-close"),
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = null)
-                    Text(repository.text("close"))
-                }
+    val lines = draft?.lines.orEmpty()
+    // On a phone, whether the order is shown in the place of the articles.
+    var reviewing by rememberSaveable { mutableStateOf(false) }
+    // An order with nothing left in it has nothing to look at.
+    val empty = draft?.lines?.isEmpty() == true
+    LaunchedEffect(empty) { if (empty) reviewing = false }
+    val menuScroll = rememberScrollState()
+    val orderScroll = rememberScrollState()
+
+    val heading = @Composable { lineHeight: TextUnit ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                repository.text("bar-order"),
+                Modifier.weight(1f),
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = lineHeight,
+            )
+            TextButton(
+                onClick = onDone,
+                modifier = Modifier.heightIn(min = 56.dp).testTag("bar-order-close"),
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = null)
+                Text(repository.text("close"))
             }
-            menu?.categories.orEmpty().forEach { category ->
-                Text(category.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    category.articles.forEach { tile ->
-                        Surface(
-                            onClick = {
-                                if (tile.needsChoice) {
-                                    choices = emptyList()
-                                    choosing = tile
-                                } else {
-                                    add(tile.id, emptyList())
-                                }
-                            },
-                            enabled = tile.availability != Availability.SoldOut,
-                            modifier = Modifier
-                                .width(200.dp)
-                                .heightIn(min = 72.dp)
-                                .testTag("bar-article-${tile.id}"),
-                            shape = RoundedCornerShape(10.dp),
-                            color = LolaThemeTokens.colors.surface,
-                        ) {
-                            Column(Modifier.padding(10.dp)) {
-                                Text(tile.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    if (tile.availability == Availability.SoldOut) {
-                                        repository.text("sold-out")
-                                    } else {
-                                        repository.money(tile.price)
-                                    },
-                                )
+        }
+    }
+    val categories = @Composable { width: Modifier ->
+        menu?.categories.orEmpty().forEach { category ->
+            Text(category.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                category.articles.forEach { tile ->
+                    Surface(
+                        onClick = {
+                            if (tile.needsChoice) {
+                                choices = emptyList()
+                                choosing = tile
+                            } else {
+                                add(tile.id, emptyList())
                             }
+                        },
+                        enabled = tile.availability != Availability.SoldOut,
+                        modifier = width
+                            .heightIn(min = 72.dp)
+                            .testTag("bar-article-${tile.id}"),
+                        shape = RoundedCornerShape(10.dp),
+                        color = LolaThemeTokens.colors.surface,
+                    ) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text(tile.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (tile.availability == Availability.SoldOut) {
+                                    repository.text("sold-out")
+                                } else {
+                                    repository.money(tile.price)
+                                },
+                            )
                         }
                     }
                 }
             }
         }
-        Column(
-            Modifier.width(280.dp).verticalScroll(rememberScrollState()).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            draft?.lines.orEmpty().forEach { line ->
-                Surface(
-                    onClick = { scope.launch { repository.act(Action.DraftRemove(table, line.unit)) } },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("bar-draft-line"),
-                    shape = RoundedCornerShape(10.dp),
-                    color = LolaThemeTokens.colors.surface,
-                ) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            (listOf(line.name) + line.choices).joinToString(),
-                            Modifier.weight(1f),
-                            fontSize = 18.sp,
-                        )
-                        Icon(Icons.Filled.Close, contentDescription = repository.text("undo"))
-                    }
+    }
+    val order = @Composable {
+        lines.forEach { line ->
+            Surface(
+                onClick = {
+                    scope.launch { repository.act(Action.DraftRemove(table, line.unit)) }
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("bar-draft-line"),
+                shape = RoundedCornerShape(10.dp),
+                color = LolaThemeTokens.colors.surface,
+            ) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        (listOf(line.name) + line.choices).joinToString(),
+                        Modifier.weight(1f),
+                        fontSize = 18.sp,
+                    )
+                    Icon(Icons.Filled.Close, contentDescription = repository.text("undo"))
                 }
             }
-            Button(
-                onClick = {
-                    scope.launch { send() }
-                },
-                enabled = draft?.canSend == true,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).testTag("bar-order-send"),
-            ) { Text(repository.text("bar-send"), fontSize = 18.sp) }
+        }
+    }
+
+    // By the width there is, as the board.
+    BoxWithConstraints(modifier.testTag("bar-order")) {
+        if (maxWidth < NARROW) {
+            // The articles take the whole width; the order is one tap away.
+            BackHandler(enabled = reviewing) { reviewing = false }
+            Column {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(if (reviewing) orderScroll else menuScroll)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    heading(1.2.em)
+                    if (reviewing) order() else categories(Modifier.fillMaxWidth())
+                }
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val colors = LolaThemeTokens.colors
+                    val some = lines.isNotEmpty()
+                    BarButton(
+                        if (some) {
+                            repository.text("review-count", "count" to lines.size.toString()) +
+                                " · " + repository.money(draft?.total ?: 0)
+                        } else {
+                            repository.text("review")
+                        },
+                        { reviewing = !reviewing },
+                        Modifier.weight(1f).testTag("bar-order-review"),
+                        enabled = some,
+                        background = colors.disabled,
+                        content = if (some) colors.ink else colors.onDisabled,
+                        size = 19,
+                    )
+                    val canSend = draft?.canSend == true
+                    BarButton(
+                        repository.text("bar-send"),
+                        { scope.launch { send() } },
+                        Modifier.weight(1f).testTag("bar-order-send"),
+                        enabled = canSend,
+                        background = if (canSend) colors.primary else colors.disabled,
+                        content = if (canSend) colors.onPrimary else colors.onDisabled,
+                        size = 22,
+                    )
+                }
+            }
+        } else {
+            Row {
+                Column(
+                    Modifier.weight(1f).verticalScroll(menuScroll).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    heading(TextUnit.Unspecified)
+                    categories(Modifier.width(200.dp))
+                }
+                Column(
+                    Modifier.width(280.dp).verticalScroll(orderScroll).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    order()
+                    Button(
+                        onClick = {
+                            scope.launch { send() }
+                        },
+                        enabled = draft?.canSend == true,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).testTag("bar-order-send"),
+                    ) { Text(repository.text("bar-send"), fontSize = 18.sp) }
+                }
+            }
         }
     }
     if (changed) {

@@ -62,4 +62,21 @@ class AdminFormsTest {
         assertNull(StaffDraft("n", "Nil", "123456789").writes(null))
         assertNull(StaffDraft("s", "Nil", "12a4").writes(Staff("s", "Nil")))
     }
+
+    @Test
+    fun theAdministrationPinIsTypedTwice() {
+        assertNull(AdminPinDraft("4321", "4321").problem)
+        assertEquals(Action.SetAdminPin("4321"), AdminPinDraft("4321", "4321").write())
+        assertEquals("admin-pin-mismatch", AdminPinDraft("4321", "4322").problem)
+        assertNull(AdminPinDraft("4321", "4322").write())
+    }
+
+    @Test
+    fun anAdministrationPinIsFourToEightDigits() {
+        listOf("", "123", "123456789", "12a4").forEach {
+            assertEquals("error-invalid-pin", AdminPinDraft(it, it).problem)
+            assertNull(AdminPinDraft(it, it).write())
+        }
+        assertNull(AdminPinDraft("12345678", "12345678").problem)
+    }
 }

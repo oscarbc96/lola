@@ -57,6 +57,15 @@ internal data class MenuDraft(
 
 private val PIN = Regex("""[0-9]{4,8}""")
 
+/** The new administration PIN, typed twice. Not a data class: nothing prints it. */
+internal class AdminPinDraft(val pin: String = "", val again: String = "") {
+    /** The id of the message that says why it cannot be saved. */
+    val problem: String? get() = null
+
+    /** What saving it changes, or `null` when it cannot be saved. */
+    fun write(): Action? = null
+}
+
 /** A waiter as typed: a blank PIN keeps the one there is. */
 internal data class StaffDraft(val id: String, val name: String, val pin: String = "") {
     /** What saving it changes, or `null` when it cannot be saved. A new one needs its PIN. */

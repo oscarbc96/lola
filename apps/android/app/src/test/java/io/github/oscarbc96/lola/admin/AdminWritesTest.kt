@@ -5,11 +5,13 @@ import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.ErrorCode
 import io.github.oscarbc96.lola.core.Refusal
+import io.github.oscarbc96.lola.core.Role
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AdminWritesTest {
@@ -102,5 +104,28 @@ class AdminWritesTest {
         answer = ActResult.Refused(Refusal.Offline)
         assertEquals(Written.No("refused"), writes.write(Action.RemoveArticle("a"), Action.RemoveArticle("b")))
         assertEquals(listOf(Action.ListDevices, Action.RemoveArticle("a")), asked)
+    }
+
+    @Test
+    fun theNewAdministrationPinIsWaitedFor() = runBlocking {
+        val pin = Action.SetAdminPin("4321")
+        assertEquals(Written.Done, writes.write(pin))
+        assertEquals(listOf(Action.ListDevices, pin), waited)
+    }
+
+    @Test
+    fun theServerSaysWhetherTheHouseHasAPin() = runBlocking {
+        session = Refused("No PIN.", ErrorCode.NO_PIN)
+        assertEquals(true, writes.lacksPin())
+        session = Refused("Wrong PIN.", ErrorCode.WRONG_PIN)
+        assertEquals(false, writes.lacksPin())
+        // Asked with no PIN: it never counts as a wrong try.
+        assertEquals(List(2) { Action.ChangeRole(Role.ADMIN, null) }, asked)
+    }
+
+    @Test
+    fun withoutAnAnswerNothingIsSaidAboutThePin() = runBlocking {
+        session = Refused("No server.")
+        assertNull(writes.lacksPin())
     }
 }

@@ -31,6 +31,9 @@ internal class AdminWrites(
     private val act: suspend (Action) -> ActResult,
     private val say: (Refusal) -> String,
 ) {
+    /** Whether the house has no administration PIN yet, or `null` when the server did not say. */
+    suspend fun lacksPin(): Boolean? = null
+
     /** With no actions, only asks whether administration is open. */
     suspend fun write(vararg actions: Action): Written {
         ask(Action.ListDevices)?.let { return it.written() }

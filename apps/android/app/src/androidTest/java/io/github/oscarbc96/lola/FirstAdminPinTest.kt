@@ -80,6 +80,8 @@ class FirstAdminPinTest {
         compose.type("staff-new-pin", SECOND_PIN)
         compose.tap("staff-new-save")
         compose.waitForTag("staff-$SECOND-name")
+        // The name is listed before the PIN is answered: leaving then would ask first.
+        compose.awaitGone(hasTestTag("staff-$SECOND-save"))
     }
 
     /** From the tables: the PIN opens administration. */

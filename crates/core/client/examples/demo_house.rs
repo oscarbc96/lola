@@ -37,6 +37,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let again = mode.as_deref() == Some("serve");
     let bar = mode.as_deref() != Some("no-bar");
     let admin_pin = mode.as_deref() != Some("no-pin");
+    // What the server says goes to the log CI keeps; INFO, as the program does.
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .with_writer(std::io::stderr)
+        .with_ansi(false)
+        .init();
     let data = PathBuf::from(data);
     // An app newer than any: the devices are told about it.
     let apk = data.join("apk");

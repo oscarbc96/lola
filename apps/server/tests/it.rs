@@ -7,6 +7,7 @@ mod commands;
 mod conflicts;
 mod durability;
 mod events;
+mod guides;
 mod load;
 mod network;
 mod roles;

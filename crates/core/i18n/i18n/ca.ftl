@@ -129,6 +129,7 @@ station-taken-at = Presa a les { $time }
 station-now = Ara: { $course }
 station-later = Després: { $course }. No preparis
 station-later-mixed = Després. No preparis
+station-now-mixed = Ara
 station-preparing = Preparant
 station-ready = Llest
 station-finish = Tot preparat

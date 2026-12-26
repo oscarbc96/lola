@@ -6,10 +6,10 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use lola_ffi::{
-    ActResult, Action, Allergen, AllergenLevel, Article, CoreListener, DailyMenu, ErrorCode,
-    LinkState, LolaCore, MenuCourse, MenuDish, PairingError, PairingOffer, Presence, Refusal,
-    Release, RequestError, Role, SendState, ShownAllergies, Staff, Station, Table, TableKind,
-    TileStatus, Topic, Variation, VariationOption, catalog_text, merged_allergens,
+    ActResult, Action, Allergen, AllergenLevel, Article, CoreListener, Course, DailyMenu,
+    ErrorCode, LinkState, LolaCore, MenuCourse, MenuDish, PairingError, PairingOffer, Presence,
+    Refusal, Release, RequestError, Role, SendState, ShownAllergies, Staff, Station, Table,
+    TableKind, TileStatus, Topic, Variation, VariationOption, catalog_text, merged_allergens,
 };
 use server::{Clocks, Config, Server, link_admin};
 use tokio::sync::oneshot;
@@ -806,6 +806,73 @@ fn an_option_says_its_allergens_on_every_screen() {
             (None, Vec::new()),
         ]
     );
+}
+
+/// How the bar heads a ticket with a line of each of `courses`, in ca, es and en.
+fn ticket_heading(courses: &[Option<Course>]) -> [String; 3] {
+    let house = House::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let core = admin(&house, &dir);
+    let table = add_table_of(&core, 1, TableKind::Bar);
+    eventually("sent", || core.connection().sending == 0);
+    // Administration takes no orders: the bar does, at its own table.
+    answer_to(
+        &core,
+        Action::ChangeRole {
+            role: Role::Bar,
+            pin: None,
+        },
+    );
+    for (index, &course) in courses.iter().enumerate() {
+        let added = core.act(Action::DraftAddSpecial {
+            table: table.clone(),
+            text: format!("Line {index}"),
+            station: Station::Bar,
+            price: None,
+            course,
+        });
+        assert_eq!(added, ActResult::Done);
+    }
+    queued(
+        &core,
+        Action::SendDraft {
+            table,
+            release: Release::All,
+        },
+    );
+    ["ca", "es", "en"].map(|locale| {
+        core.set_locale(locale.into());
+        let mut tickets = core.station(Station::Bar).tickets;
+        assert_eq!(tickets.len(), 1);
+        let ticket = tickets.remove(0);
+        assert_eq!(ticket.lines.len(), courses.len());
+        ticket.lines_title
+    })
+}
+
+#[test]
+fn a_ticket_of_several_courses_is_not_headed_as_drinks() {
+    let heading = ticket_heading(&[Some(Course::Starters), Some(Course::Mains)]);
+    assert_eq!(heading, ["Ara", "Ahora", "Now"]);
+}
+
+#[test]
+fn a_ticket_of_dishes_and_drinks_is_not_headed_as_drinks() {
+    for courses in [[None, Some(Course::Mains)], [Some(Course::Mains), None]] {
+        assert_eq!(ticket_heading(&courses), ["Ara", "Ahora", "Now"]);
+    }
+}
+
+#[test]
+fn a_ticket_of_drinks_is_headed_as_drinks() {
+    let heading = ticket_heading(&[None, None]);
+    assert_eq!(heading, ["Begudes", "Bebidas", "Drinks"]);
+}
+
+#[test]
+fn a_ticket_of_one_course_names_it() {
+    let heading = ticket_heading(&[Some(Course::Mains), Some(Course::Mains)]);
+    assert_eq!(heading, ["Ara: segons", "Ahora: segundos", "Now: mains"]);
 }
 
 #[test]

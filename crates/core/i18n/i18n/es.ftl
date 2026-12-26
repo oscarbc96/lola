@@ -129,6 +129,7 @@ station-taken-at = Tomada a las { $time }
 station-now = Ahora: { $course }
 station-later = Después: { $course }. No prepares
 station-later-mixed = Después. No prepares
+station-now-mixed = Ahora
 station-preparing = Preparando
 station-ready = Listo
 station-finish = Todo preparado

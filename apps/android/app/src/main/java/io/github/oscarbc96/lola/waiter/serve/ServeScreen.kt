@@ -44,12 +44,12 @@ private val Dark = Color(0xFF13201B)
 @Composable
 internal fun ServeScreen(repository: LolaRepository, banner: String?, onBack: () -> Unit) {
     val view by repository.serve.collectOnMain()
-    val pending by Serving.pending.collectOnMain()
-    val left = view?.let { Serving.left(it.items, pending) }
+    val serving by Serving.state.collectOnMain()
+    val left = view?.let { serving.left(it.items) }
     Scaffold(
         Modifier.testTag("serve-screen"),
         bottomBar = {
-            val last = pending.lastOrNull() ?: return@Scaffold
+            val last = serving.undo ?: return@Scaffold
             Surface(
                 onClick = { Serving.undo(last) },
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp).testTag("undo-served"),

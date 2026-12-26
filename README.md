@@ -6,7 +6,14 @@ Tot en xarxa local, sense internet.
 
 ## Estat
 
-En disseny. De moment només hi ha la base del projecte.
+L'app d'Android i el servidor del mini PC estan fets. Falta provar-ho al local.
+
+## Guies
+
+- [Instal·lar Lola](docs/instalar.md): mini PC, encaminador, dispositius, carta i
+  actualitzacions.
+- [Fer servir Lola](docs/us.md): el dia a dia i recuperar una còpia.
+- [La primera prova al local](docs/prova-al-local.md): llista abans d'estrenar.
 
 ## Com compilar
 

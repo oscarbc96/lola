@@ -1,5 +1,6 @@
 package io.github.oscarbc96.lola
 
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -62,8 +63,9 @@ class FirstAdminPinTest {
         compose.awaitGone(hasTestTag("admin-pin-notice"))
     }
 
+    /** The words are a node of their own, inside the box that has the tag. */
     private fun problem(id: String) =
-        hasTestTag("admin-pin-problem") and hasText(DemoHouse.repository.text(id))
+        hasAnyAncestor(hasTestTag("admin-pin-problem")) and hasText(DemoHouse.repository.text(id))
 
     private fun save(pin: String, again: String) {
         compose.type("admin-pin-new", pin)

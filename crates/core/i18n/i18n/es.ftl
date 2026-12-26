@@ -49,6 +49,7 @@ table-empty = Sin comandas.
 order-unsent = Comanda no enviada. Cocina aún no la ve. Se enviará sola cuando vuelva el wifi.
 back = Atrás
 undo = Deshacer
+app-loading = Cargando…
 start-failed = Lola no se ha podido abrir. Ciérrala y vuelve a abrirla.
 pair-address = Dirección del servidor
 pair-code = Código
@@ -203,6 +204,11 @@ pending-offline = Sin conexión no se puede cobrar.
 pending-undo = Deshacer: { $table } cobrada
 bar-order = Comanda para la barra
 bar-send = Enviar
+sold-out-button =
+    { $count ->
+        [0] Agotado
+       *[other] Agotado ({ $count })
+    }
 sold-out-add = Marcar un artículo como agotado
 sold-out-title = ¿Qué se ha acabado?
 sold-out-ask = { $name }: ¿se ha acabado?

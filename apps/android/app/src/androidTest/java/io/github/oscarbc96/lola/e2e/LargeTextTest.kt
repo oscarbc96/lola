@@ -12,7 +12,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.oscarbc96.lola.DemoHouse
@@ -20,6 +19,7 @@ import io.github.oscarbc96.lola.MainActivity
 import io.github.oscarbc96.lola.article
 import io.github.oscarbc96.lola.await
 import io.github.oscarbc96.lola.awaitGone
+import io.github.oscarbc96.lola.cut
 import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.Course
@@ -164,41 +164,11 @@ class LargeTextTest {
     private fun wrong(screen: String): List<String> {
         compose.waitForIdle()
         compose.screenshot("large-$screen")
-        val texts = compose.onAllNodes(any, useUnmergedTree = true).fetchSemanticsNodes().mapNotNull(::cut)
+        val texts = compose.onAllNodes(any, useUnmergedTree = true).fetchSemanticsNodes().mapNotNull(compose::cut)
         val touched = compose.onAllNodes(any).fetchSemanticsNodes()
             .filter { it.config.contains(SemanticsActions.OnClick) && !it.config.contains(SemanticsProperties.Disabled) }
             .mapNotNull(::hard)
         return (texts + touched).map { "$screen: $it" }.distinct()
-    }
-
-    /** Why the text of the node does not read whole. */
-    private fun cut(node: SemanticsNode): String? {
-        val layouts = mutableListOf<TextLayoutResult>()
-        val read = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action ?: return null
-        compose.runOnUiThread { read(layouts) }
-        val layout = layouts.firstOrNull() ?: return null
-        val text = layout.layoutInput.text.text
-        val split = (0 until layout.lineCount - 1).map { layout.getLineEnd(it) }
-            .any { it in 1 until text.length && text[it - 1].isLetterOrDigit() && text[it].isLetterOrDigit() }
-        val hidden = !scrolls(node) && node.boundsInRoot.height + 1 < node.size.height
-        return when {
-            overflows(layout) || (0 until layout.lineCount).any(layout::isLineEllipsized) -> "'$text' is cut"
-            split -> "'$text' breaks a word"
-            hidden -> "'$text' is partly hidden"
-            else -> null
-        }
-    }
-
-    /**
-     * The layout that semantics gives is as wide as the text could be, so its
-     * `hasVisualOverflow` is true for text that is whole: this measures the lines.
-     */
-    private fun overflows(layout: TextLayoutResult) = layout.didOverflowHeight ||
-        (0 until layout.lineCount).any { layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 1 }
-
-    private fun scrolls(node: SemanticsNode): Boolean = generateSequence(node) { it.parent }.any {
-        it.config.contains(SemanticsProperties.VerticalScrollAxisRange) ||
-            it.config.contains(SemanticsProperties.HorizontalScrollAxisRange)
     }
 
     /** Why the node is hard to tap or to know. */

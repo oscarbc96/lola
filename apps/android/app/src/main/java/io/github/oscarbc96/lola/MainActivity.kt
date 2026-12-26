@@ -21,6 +21,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -32,7 +35,9 @@ import io.github.oscarbc96.lola.pairing.PairViewModel
 import io.github.oscarbc96.lola.theme.LolaMinTouchTarget
 import io.github.oscarbc96.lola.theme.LolaTheme
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,7 +52,7 @@ class MainActivity : ComponentActivity() {
                 val result = loaded
                 val opened = result?.getOrNull()
                 when {
-                    result == null -> StartScreen { CircularProgressIndicator() }
+                    result == null -> StartScreen { Loading() }
                     opened == null -> StartScreen { StartFailed() }
                     else -> LolaNav(opened.repository, opened.network.gate, pairing(opened))
                 }
@@ -85,16 +90,29 @@ private fun StartScreen(content: @Composable () -> Unit) {
     }
 }
 
+/** Shown while the core opens. */
+@Composable
+internal fun Loading() {
+    // The words load the native library: the sign turns meanwhile, off the main thread.
+    val words by produceState<String?>(null) {
+        value = withContext(Dispatchers.IO) { startText("app-loading") }
+    }
+    CircularProgressIndicator(
+        Modifier.testTag("loading").semantics { words?.let { contentDescription = it } },
+    )
+}
+
+/** Words needed before the core is open; `null` without the native library. */
+private fun startText(id: String): String? = try {
+    catalogText(id, Locale.getDefault().toLanguageTag())
+} catch (_: LinkageError) {
+    null
+}
+
 /** The words need the native library: without it, a sign says it alone. */
 @Composable
 private fun StartFailed() {
-    val words = remember {
-        try {
-            catalogText("start-failed", Locale.getDefault().toLanguageTag())
-        } catch (_: LinkageError) {
-            null
-        }
-    }
+    val words = remember { startText("start-failed") }
     if (words == null) {
         Icon(Icons.Filled.Warning, contentDescription = null, Modifier.size(LolaMinTouchTarget))
     } else {

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.oscarbc96.lola.LolaRepository
 import io.github.oscarbc96.lola.core.Allergen
@@ -116,7 +117,14 @@ internal fun Header(
         IconButton(onClick = onBack, modifier = Modifier.testTag("back")) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, repository.text("back"))
         }
-        Text(title, Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(
+            title,
+            Modifier.weight(1f),
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold,
+            // With large text on a phone a title takes two lines, which need their room.
+            lineHeight = 1.2.em,
+        )
         actions()
     }
 }

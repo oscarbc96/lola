@@ -7,6 +7,7 @@ import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.Allergen
 import io.github.oscarbc96.lola.core.AllergenLevel
 import io.github.oscarbc96.lola.core.Article
+import io.github.oscarbc96.lola.core.Availability
 import io.github.oscarbc96.lola.core.Course
 import io.github.oscarbc96.lola.core.LinkState
 import io.github.oscarbc96.lola.core.LolaCore
@@ -74,6 +75,20 @@ internal object Devices {
         eventually("the bar table is saved") { admin.connection().sending == 0u }
     }
 
+    /** Puts `article` back on sale, and waits for the other devices to know. */
+    fun onSale(article: String) = mark(article, Availability.Available)
+
+    /** Marks `article` as sold out, and waits for the other devices to know. */
+    fun soldOut(article: String) = mark(article, Availability.SoldOut)
+
+    private fun mark(article: String, availability: Availability) {
+        val waiter = waiter
+        admin.ok(Action.SetSoldOut(article, availability))
+        eventually("$article is $availability") {
+            waiter.soldOut().items.single { it.article == article }.availability == availability
+        }
+    }
+
     /** The demo house has no bar table: most bar tests add it. */
     fun barTable() = bar
 
@@ -104,10 +119,13 @@ internal object Devices {
     }
 
     /** Finishes what other tests left in the kitchen, which the app has to be showing. */
-    fun clearKitchen() {
+    fun clearKitchen() = clear(Station.KITCHEN)
+
+    /** Finishes what other tests left in the station the app is showing. */
+    fun clear(station: Station) {
         val core = runBlocking { app.opened.await().getOrThrow().repository.core() }
-        eventually("the kitchen has nothing left") {
-            val view = core.station(Station.KITCHEN)
+        eventually("the $station has nothing left") {
+            val view = core.station(station)
             view.alerts.forEach { core.act(Action.AcknowledgeNotice(it.notice)) }
             view.tickets.filter { it.finish.isNotEmpty() }
                 .forEach { core.act(Action.Ready(it.sitting, it.finish)) }

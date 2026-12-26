@@ -36,7 +36,7 @@ time-days-ago =
 # unused-ok: banner-kitchen banner-bar banner-refused tables-title table-title zone-inside
 # unused-ok: zone-terrace zone-bar zone-free section-now course-first
 # unused-ok: course-starters course-mains course-extra course-desserts table-empty
-# unused-ok: order-unsent back undo start-failed
+# unused-ok: order-unsent back undo app-loading start-failed
 # unused-ok: pair-address pair-code
 # unused-ok: pair-bad-code pair-wrong-server pair-unreachable pair-refused pair-failed
 # unused-ok: error-offline error-unsupported-version error-bad-frame
@@ -79,7 +79,7 @@ time-days-ago =
 # unused-ok: pending-preparing pending-serve pending-part
 # unused-ok: pending-served pending-bill pending-charge
 # unused-ok: pending-unserved pending-unpriced pending-offline
-# unused-ok: pending-undo bar-order bar-send sold-out sold-out-add
+# unused-ok: pending-undo bar-order bar-send sold-out sold-out-add sold-out-button
 # unused-ok: sold-out-title sold-out-ask sold-out-stops
 # unused-ok: sold-out-still sold-out-now sold-out-some
 # unused-ok: sold-out-how-many sold-out-save sold-out-none
@@ -121,6 +121,7 @@ table-empty = No orders.
 order-unsent = Order not sent. The kitchen does not see it yet. It will be sent when the wifi is back.
 back = Back
 undo = Undo
+app-loading = Loading…
 start-failed = Lola could not open. Close it and open it again.
 pair-address = Server address
 pair-code = Code
@@ -275,6 +276,11 @@ pending-offline = Charging needs the connection.
 pending-undo = Undo: { $table } charged
 bar-order = Order for the bar
 bar-send = Send
+sold-out-button =
+    { $count ->
+        [0] Sold out
+       *[other] Sold out ({ $count })
+    }
 sold-out-add = Mark an article as sold out
 sold-out-title = What has run out?
 sold-out-ask = { $name }: has it run out?

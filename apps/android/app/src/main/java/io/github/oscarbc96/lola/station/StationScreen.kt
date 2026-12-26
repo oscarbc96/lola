@@ -7,7 +7,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -31,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -53,6 +57,9 @@ import kotlinx.coroutines.launch
 private const val MINUTES_TICK = 30_000L
 private const val CHIME_VOLUME = 100
 private const val CHIME_MILLIS = 600
+
+/** Under this width the side panel would leave the board no room. */
+internal val NARROW = 600.dp
 
 /** The screen of the kitchen or the bar: what to prepare, oldest first. */
 @Composable
@@ -100,33 +107,47 @@ internal fun StationScreen(
 
                 barOrder -> BarOrder(repository, page, onDone = { onBarOrder(false) })
 
-                else -> Row(page) {
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        banner?.let { ConnectionBanner(it) }
-                        closed?.let { sitting ->
-                            BillClosedUndo(repository, sitting) { closed = null }
-                        }
-                        view?.let {
-                            Board(repository, station, it, onBarOrder = { onBarOrder(true) }) { sitting ->
-                                onBilling(sitting)
+                // By the width there is, not by how the device is held.
+                else -> BoxWithConstraints(page) {
+                    val narrow = maxWidth < NARROW
+                    Column {
+                        if (narrow) NarrowBar(repository, station, onSoldOut = { soldOut = true }, onRoles)
+                        // The board keeps its place in both widths, and with it what it remembers.
+                        Row(Modifier.weight(1f)) {
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                banner?.let { ConnectionBanner(it) }
+                                closed?.let { sitting ->
+                                    BillClosedUndo(repository, sitting) { closed = null }
+                                }
+                                view?.let {
+                                    Board(
+                                        repository,
+                                        station,
+                                        it,
+                                        narrow,
+                                        onBarOrder = { onBarOrder(true) },
+                                        onBill = { sitting -> onBilling(sitting) },
+                                    )
+                                }
                             }
-                        }
-                    }
-                    Column(Modifier.width(260.dp).fillMaxHeight().padding(12.dp)) {
-                        SoldOutList(
-                            repository,
-                            station,
-                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                            onAdd = { soldOut = true },
-                        )
-                        TextButton(onRoles, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open-roles")) {
-                            Text(repository.text("who-change-role"), fontSize = 17.sp)
+                            if (!narrow) {
+                                Column(Modifier.width(260.dp).fillMaxHeight().padding(12.dp)) {
+                                    SoldOutList(
+                                        repository,
+                                        station,
+                                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                                        onAdd = { soldOut = true },
+                                    )
+                                    ChangeRole(repository, onRoles, Modifier.fillMaxWidth())
+                                }
+                            }
                         }
                     }
                 }
@@ -135,11 +156,39 @@ internal fun StationScreen(
     }
 }
 
+/** On a narrow screen, what the side panel holds, one tap away. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NarrowBar(
+    repository: LolaRepository,
+    station: Station,
+    onSoldOut: () -> Unit,
+    onRoles: () -> Unit,
+) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        SoldOutButton(repository, station, onSoldOut)
+        ChangeRole(repository, onRoles, Modifier)
+    }
+}
+
+@Composable
+private fun ChangeRole(repository: LolaRepository, onRoles: () -> Unit, modifier: Modifier) {
+    TextButton(onRoles, modifier.heightIn(min = 48.dp).testTag("open-roles")) {
+        Text(repository.text("who-change-role"), fontSize = 17.sp)
+    }
+}
+
 @Composable
 private fun Board(
     repository: LolaRepository,
     station: Station,
     view: StationView,
+    narrow: Boolean,
     onBarOrder: () -> Unit,
     onBill: (String) -> Unit,
 ) {
@@ -148,15 +197,28 @@ private fun Board(
         scope.launch { units.forEach { repository.act(Action.Tap(sitting, it)) } }
     }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        val name = if (station == Station.KITCHEN) "station-kitchen" else "station-bar"
+    val name = if (station == Station.KITCHEN) "station-kitchen" else "station-bar"
+    val title = @Composable {
         Text(repository.text(name), fontSize = 36.sp, fontWeight = FontWeight.Bold)
+    }
+    val summary = @Composable { modifier: Modifier ->
         if (view.tickets.isNotEmpty()) {
             Text(
                 repository.text("station-summary", "count" to view.tickets.size.toString()),
-                Modifier.weight(1f).padding(top = 14.dp),
+                modifier,
                 fontSize = 18.sp,
             )
+        }
+    }
+    if (narrow) {
+        Column {
+            title()
+            summary(Modifier)
+        }
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            title()
+            summary(Modifier.weight(1f).padding(top = 14.dp))
         }
     }
     view.alerts.forEach { alert ->
@@ -168,6 +230,7 @@ private fun Board(
         TicketCard(
             repository,
             ticket,
+            narrow,
             onLine = { line -> tap(ticket.sitting, line.units) },
             onFinish = {
                 scope.launch { repository.act(Action.Ready(ticket.sitting, ticket.finish)) }

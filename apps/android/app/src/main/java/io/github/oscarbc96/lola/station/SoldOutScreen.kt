@@ -2,6 +2,7 @@ package io.github.oscarbc96.lola.station
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -41,7 +42,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.github.oscarbc96.lola.LolaRepository
@@ -128,6 +131,19 @@ internal fun SoldOutList(
     }
 }
 
+/** The way to the screen of what has run out, saying how much of it there is. */
+@Composable
+internal fun SoldOutButton(repository: LolaRepository, station: Station, onClick: () -> Unit) {
+    val count = items(repository, station).count { it.availability != Availability.Available }
+    Button(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 56.dp).testTag("sold-out-open"),
+        shape = RoundedCornerShape(10.dp),
+    ) {
+        Text(repository.text("sold-out-button", "count" to count.toString()), fontSize = 18.sp)
+    }
+}
+
 /** The whole card of the station, to mark what has run out. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -148,27 +164,7 @@ internal fun SoldOutScreen(
         modifier.testTag("sold-out-screen").verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                repository.text("sold-out-title"),
-                Modifier.weight(1f),
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                label = { Text(repository.text("search")) },
-                singleLine = true,
-            )
-            Button(
-                onClick = onDone,
-                modifier = Modifier.heightIn(min = 56.dp).testTag("sold-out-done"),
-            ) { Text(repository.text("done"), fontSize = 18.sp) }
-        }
+        SoldOutHeader(repository, search, onSearch = { search = it }, onDone)
         if (all.isNotEmpty() && found.isEmpty()) Text(repository.text("sold-out-none"))
         found.groupBy { it.category }.forEach { (category, list) ->
             Text(category, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -216,6 +212,65 @@ internal fun SoldOutScreen(
         Ask(repository, item, onClose = { asking = null }) {
             set(item.article, it)
             asking = null
+        }
+    }
+}
+
+/** The title, the search and the way back: in one row if they fit. */
+@Composable
+private fun SoldOutHeader(
+    repository: LolaRepository,
+    search: String,
+    onSearch: (String) -> Unit,
+    onDone: () -> Unit,
+) {
+    val title = @Composable { modifier: Modifier, lineHeight: TextUnit ->
+        Text(
+            repository.text("sold-out-title"),
+            modifier,
+            fontSize = 30.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = lineHeight,
+        )
+    }
+    val field = @Composable { modifier: Modifier ->
+        OutlinedTextField(
+            value = search,
+            onValueChange = onSearch,
+            modifier = modifier,
+            label = { Text(repository.text("search")) },
+            singleLine = true,
+        )
+    }
+    val done = @Composable {
+        Button(
+            onClick = onDone,
+            modifier = Modifier.heightIn(min = 56.dp).testTag("sold-out-done"),
+        ) { Text(repository.text("done"), fontSize = 18.sp) }
+    }
+    BoxWithConstraints {
+        // The padding of the screen is already taken from this width.
+        if (maxWidth < NARROW - 32.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // It may take two lines here.
+                title(Modifier, 1.2.em)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    field(Modifier.weight(1f))
+                    done()
+                }
+            }
+        } else {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                title(Modifier.weight(1f), TextUnit.Unspecified)
+                field(Modifier)
+                done()
+            }
         }
     }
 }

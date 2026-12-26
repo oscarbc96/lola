@@ -6,9 +6,8 @@ use client::{ActResult, Action, LinkState, PairError, Refusal, SendState, views}
 use domain::{Release, Role, SittingId, Station, TableId, UnitState};
 use protocol::Secret;
 use server::{Backups, restore};
-use uuid::Uuid;
 
-use crate::support::{ANNA, BEER, BERTA, House, PIN, Phone, STEAK, T1, eventually, units_at};
+use crate::support::{ANNA, BEER, BERTA, House, PIN, Phone, STEAK, T1, T2, eventually, units_at};
 
 fn sitting_of(phone: &Phone, table: TableId) -> SittingId {
     phone.look(|look| look.state.occupied[&table])
@@ -252,7 +251,7 @@ fn the_tables_with_a_half_written_order_are_counted() {
     let admin = house.admin();
     let waiter = Phone::waiter(&admin, ANNA);
     let half = || waiter.look(|look| views::connection(look).drafts);
-    let other = TableId(Uuid::from_u128(3));
+    let other = T2;
     assert_eq!(half(), 0);
 
     for table in [T1, T1, other] {

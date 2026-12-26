@@ -275,6 +275,7 @@ admin-pin-help = Hace falta para abrir Administración.
 admin-pin-mismatch = Los dos PIN no coinciden.
 admin-pin-again = Repite el PIN nuevo
 admin-pin-none = El local todavía no tiene PIN de encargado. Sin PIN, nadie podrá volver a entrar en Administración.
+admin-pin-unsure = Se ha perdido la conexión al guardar. Puede que el PIN ya haya cambiado: prueba el nuevo y el anterior.
 admin-pin-set = Poner el PIN
 pin-enter = Entrar
 who-title = ¿Quién eres?

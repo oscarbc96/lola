@@ -283,6 +283,7 @@ admin-pin-help = Cal per obrir Administració.
 admin-pin-mismatch = Els dos PIN no coincideixen.
 admin-pin-again = Repeteix el PIN nou
 admin-pin-none = El local encara no té PIN d'encarregat. Sense PIN, ningú podrà tornar a entrar a Administració.
+admin-pin-unsure = S'ha perdut la connexió mentre es desava. El PIN potser ja ha canviat: prova el nou i l'anterior.
 admin-pin-set = Posar el PIN
 pin-enter = Entrar
 who-title = Qui ets?

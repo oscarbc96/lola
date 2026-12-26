@@ -366,6 +366,7 @@ admin-pin-help = It opens Administration.
 admin-pin-mismatch = The two PINs are not the same.
 admin-pin-again = Repeat the new PIN
 admin-pin-none = The house has no manager PIN yet. Without it nobody can come back into Administration.
+admin-pin-unsure = The connection dropped while saving. The PIN may already have changed: try the new one and the old one.
 admin-pin-set = Set the PIN
 pin-enter = Enter
 who-title = Who are you?

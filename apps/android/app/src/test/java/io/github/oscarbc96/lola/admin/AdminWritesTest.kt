@@ -114,7 +114,7 @@ class AdminWritesTest {
     @Test
     fun leavingBeforeTheAnswerWritesNothing() = runBlocking {
         val answered = CompletableDeferred<Refused?>()
-        val late = AdminWrites({ answered.await() }, { asked += it; answer }, { "refused" })
+        val late = AdminWrites({ answered.await() }, { asked += it; answer }, { "refused" }, { "unsure" })
         val writing = launch(start = CoroutineStart.UNDISPATCHED) { late.write(Action.RemoveArticle("a")) }
         writing.cancel()
         answered.complete(null)

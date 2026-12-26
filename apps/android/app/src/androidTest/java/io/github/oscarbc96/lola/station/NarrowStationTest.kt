@@ -20,6 +20,7 @@ import io.github.oscarbc96.lola.core.Role
 import io.github.oscarbc96.lola.core.Station
 import io.github.oscarbc96.lola.core.UnitState
 import io.github.oscarbc96.lola.cut
+import io.github.oscarbc96.lola.crowded
 import io.github.oscarbc96.lola.screenshot
 import org.junit.Assert.assertTrue
 import org.junit.Rule

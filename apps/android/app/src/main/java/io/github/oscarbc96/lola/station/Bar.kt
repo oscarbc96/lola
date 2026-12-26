@@ -341,7 +341,10 @@ internal fun BarOrder(repository: LolaRepository, modifier: Modifier, onDone: ()
                     val colors = LolaThemeTokens.colors
                     val some = lines.isNotEmpty()
                     BarButton(
-                        if (some) {
+                        // With the order shown, the button goes back to the articles.
+                        if (reviewing) {
+                            repository.text("review-add")
+                        } else if (some) {
                             repository.text("review-count", "count" to lines.size.toString()) +
                                 " · " + repository.money(draft?.total ?: 0)
                         } else {

@@ -45,9 +45,10 @@ Una comanda no enviada es veu com a **«No enviada»**: cuina encara no la té.
 - Si s'anul·la o canvia un plat ja enviat, surt un avís: toqueu **«Vist»**.
 - Quan s'acaba alguna cosa: en un mòbil toqueu **«Esgotat»** a dalt. En una
   tauleta toqueu el «+» al costat d'**«Esgotat»**. Cap cambrer no en podrà demanar
-  més fins que ho reposeu. En una tauleta, amb **«Reposar»**, al costat del nom.
-  En un mòbil no hi ha aquest botó: toqueu **«Esgotat»** i després l'article, que
-  diu **«Esgotat. Toca per reposar»**.
+  més fins que ho reposeu. En una tauleta, amb **«Reposar»**, sota el nom de
+  l'article. En un mòbil dret no hi ha aquest botó: toqueu **«Esgotat»** i després
+  l'article, que diu **«Esgotat. Toca per reposar»**. Un mòbil ajagut mostra el
+  mateix que una tauleta.
 - La barra pren comandes de la taula Barra amb **«Comanda per a la barra»**. A
   **«Pendents de cobrar»** pot cobrar els comptes, amb **«Compte»**.
 

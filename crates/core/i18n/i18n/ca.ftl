@@ -287,6 +287,11 @@ role-now = Ara
 role-with-pin = Amb PIN
 admin-pin-title = PIN d'encarregat
 admin-pin-help = Cal per obrir Administració.
+admin-pin-mismatch = Els dos PIN no coincideixen.
+admin-pin-again = Repeteix el PIN nou
+admin-pin-none = El local encara no té PIN d'encarregat. Sense PIN, ningú podrà tornar a entrar a Administració.
+admin-pin-unsure = S'ha perdut la connexió mentre es desava. El PIN potser ja ha canviat: prova el nou i l'anterior.
+admin-pin-set = Posar el PIN
 pin-enter = Entrar
 who-title = Qui ets?
 who-change-role = Canviar de rol
@@ -308,6 +313,25 @@ shift-on =
     { ELIDES($name) ->
         [yes] Torn d'{ $name }
        *[no] Torn de { $name }
+    }
+shift-end = Acabar el torn
+shift-end-title =
+    { ELIDES($name) ->
+        [yes] Acabar el torn d'{ $name }?
+       *[no] Acabar el torn de { $name }?
+    }
+shift-end-text = L'app preguntarà qui treballa.
+shift-end-drafts =
+    { $count ->
+        [one] Hi ha una taula amb una comanda a mitges. Envia-la o descarta-la abans d'acabar el torn: si no, sortirà amb el nom de qui vingui després.
+       *[other] Hi ha { $count } taules amb una comanda a mitges. Envia-les o descarta-les abans d'acabar el torn: si no, sortiran amb el nom de qui vingui després.
+    }
+shift-end-tables = Anar a les taules
+shift-end-offline = No hi ha connexió: no es pot començar cap torn fins que torni el wifi.
+shift-end-waiting =
+    { $count ->
+        [one] Queda una cosa per enviar. No es perd i surt amb el teu nom.
+       *[other] Queden { $count } coses per enviar. No es perden i surten amb el teu nom.
     }
 ready-title = Per portar
 ready-line = { $name }, taula { $table }

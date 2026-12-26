@@ -34,6 +34,8 @@ import io.github.oscarbc96.lola.waitForTables
 import io.github.oscarbc96.lola.waitForTag
 import kotlinx.coroutines.runBlocking
 import org.junit.AfterClass
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -81,6 +83,7 @@ class LargeTextTest {
             addAll(order())
             addAll(theTable())
             addAll(theBill())
+            addAll(theEndOfTheShift())
         }
         assertTrue(problems.joinToString("\n", prefix = "\n"), problems.isEmpty())
     }
@@ -158,6 +161,25 @@ class LargeTextTest {
         addAll(wrong("bill-close"))
         compose.tap("bill-confirm")
         compose.waitForTables()
+    }
+
+    /** With a half-written order the dialog keeps the shift and goes to the tables. */
+    private fun theEndOfTheShift() = buildList {
+        // The tests before this one leave orders half written, and the dialog counts them all.
+        DemoHouse.repository.core().tables().tables.filter { it.draft }.forEach { act(Action.DraftClear(it.id)) }
+        act(Action.DraftAdd(table, DemoHouse.id(BEER), emptyList(), emptyList(), ""))
+        compose.tap("who")
+        compose.tap("open-roles")
+        compose.tap("shift-end", scroll = true)
+        // The picture first: it says what the dialog held if the words are not there.
+        compose.waitForTag("dialog-confirm")
+        addAll(wrong("end-shift"))
+        assertEquals(1u, DemoHouse.repository.connection.value?.drafts)
+        compose.await(hasText(DemoHouse.repository.text("shift-end-drafts", "count" to "1"), substring = true))
+        compose.tap("dialog-confirm", scroll = true)
+        compose.waitForTables()
+        assertNotNull(DemoHouse.repository.connection.value?.staff)
+        act(Action.DraftClear(table))
     }
 
     /** What is wrong on the screen of now, with a picture of it. */

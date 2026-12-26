@@ -319,6 +319,9 @@ sold-out-left =
 # unused-ok: who-empty who-pin link-title link-role link-help link-no-camera
 # unused-ok: link-address link-warning link-new refused-offline refused-queue
 # unused-ok: refused-other shift-channel shift-on ready-title ready-line
+# unused-ok: admin-pin-mismatch admin-pin-again admin-pin-none admin-pin-set
+# unused-ok: shift-end shift-end-title shift-end-text shift-end-waiting
+# unused-ok: shift-end-drafts shift-end-tables shift-end-offline admin-pin-unsure
 # (linking, the role and the shift: the app chooses these at run time)
 pair-no-address = Type the address of the server.
 pair-code-expired = The code is not valid or has expired. Ask for another one.
@@ -368,6 +371,11 @@ role-now = Now
 role-with-pin = With PIN
 admin-pin-title = Manager PIN
 admin-pin-help = It opens Administration.
+admin-pin-mismatch = The two PINs are not the same.
+admin-pin-again = Repeat the new PIN
+admin-pin-none = The house has no manager PIN yet. Without it nobody can come back into Administration.
+admin-pin-unsure = The connection dropped while saving. The PIN may already have changed: try the new one and the old one.
+admin-pin-set = Set the PIN
 pin-enter = Enter
 who-title = Who are you?
 who-change-role = Change role
@@ -386,6 +394,21 @@ refused-queue = There are things still to be sent. Wait for them.
 refused-other = This cannot be done now.
 shift-channel = Shift on
 shift-on = Shift of { $name }
+shift-end = End shift
+shift-end-title = End the shift of { $name }?
+shift-end-text = The app will ask who is working.
+shift-end-drafts =
+    { $count ->
+        [one] One table has a half-written order. Send or drop it before you end the shift: if not, it goes under the name of whoever comes next.
+       *[other] { $count } tables have a half-written order. Send or drop them before you end the shift: if not, they go under the name of whoever comes next.
+    }
+shift-end-tables = Go to the tables
+shift-end-offline = No connection: no shift can start until the wifi is back.
+shift-end-waiting =
+    { $count ->
+        [one] One thing is still waiting to be sent. It is not lost and goes under your name.
+       *[other] { $count } things are still waiting to be sent. They are not lost and go under your name.
+    }
 ready-title = Ready to serve
 ready-line = { $name }, table { $table }
 # unused-ok: update-notice update-install update-downloading update-failed

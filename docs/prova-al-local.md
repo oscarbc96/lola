@@ -53,6 +53,10 @@ Desconnecteu el cable d'internet de l'encaminador (el del mini PC no).
 
 ## Un servei de mentida
 
+- [ ] S'ha posat el **«PIN d'encarregat»** i amb ell es torna a entrar a
+      **«Administració»**.
+- [ ] Un cambrer toca **«Acabar el torn»**, en surt **«Qui ets?»** i la comanda del
+      següent porta el seu nom.
 - [ ] Dos cambrers apunten alhora a la mateixa taula i no es perd res.
 - [ ] Una al·lèrgia apuntada es veu a cuina.
 - [ ] **«Marxar»**, **«Preparant»**, **«Llest»**, **«Portat»** i **«Compte»**, d'una

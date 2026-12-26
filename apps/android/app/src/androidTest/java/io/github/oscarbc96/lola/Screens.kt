@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.oscarbc96.lola.core.LinkState
 import java.io.File
 
 internal const val TABLES = 36
@@ -25,6 +26,11 @@ internal fun ComposeTestRule.waitForTag(tag: String) = orPicture(tag) {
 @OptIn(ExperimentalTestApi::class)
 internal fun ComposeTestRule.waitForTables() = orPicture("tables") {
     waitUntilNodeCount(hasTestTag("table-tile"), TABLES, PATIENCE)
+}
+
+/** The tables come from the phone's own copy: they do not say that the server is there. */
+internal fun ComposeTestRule.waitForServer() = orPicture("server") {
+    waitUntil(PATIENCE) { DemoHouse.repository.connection.value?.link == LinkState.ONLINE }
 }
 
 private fun ComposeTestRule.orPicture(name: String, wait: () -> Unit) = try {

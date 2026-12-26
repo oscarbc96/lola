@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Checkbox
@@ -54,7 +55,7 @@ import io.github.oscarbc96.lola.ui.ConnectionBanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The linked devices, the way to link another, the wifi and the backup. */
+/** The linked devices, the way to link another, the wifi, the administration PIN and the backup. */
 @Composable
 internal fun DevicesSection(
     repository: LolaRepository,
@@ -63,6 +64,7 @@ internal fun DevicesSection(
     host: AdminHost,
     onLink: () -> Unit,
     onWifi: () -> Unit,
+    onPin: () -> Unit,
 ) {
     val devices by repository.adminDevices.collectAsState()
     val session by repository.session.collectAsState()
@@ -91,6 +93,12 @@ internal fun DevicesSection(
             Modifier.fillMaxWidth().testTag("admin-wifi"),
             icon = Icons.Filled.Settings,
             detail = session?.wifi,
+        )
+        Pill(
+            repository.text("admin-pin-title"),
+            onPin,
+            Modifier.fillMaxWidth().testTag("admin-pin"),
+            icon = Icons.Filled.Lock,
         )
         session?.backup?.let { backup ->
             Card(Modifier.testTag("backup-card")) {

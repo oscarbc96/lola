@@ -11,9 +11,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.oscarbc96.lola.DemoHouse
 import io.github.oscarbc96.lola.MainActivity
+import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.Availability
 import io.github.oscarbc96.lola.core.Release
 import io.github.oscarbc96.lola.core.Role
@@ -22,6 +24,7 @@ import io.github.oscarbc96.lola.core.UnitState
 import io.github.oscarbc96.lola.cut
 import io.github.oscarbc96.lola.crowded
 import io.github.oscarbc96.lola.screenshot
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -34,6 +37,15 @@ private const val HEIGHT = 890
 
 /** The smallest width of the tablet the station tests run on. */
 private const val TABLET = 800
+
+/** The station screens are the narrow ones under this width. */
+private const val NARROW_UNDER = 600
+
+/** The width of an article of the bar order on a tablet: no less on a phone. */
+private val TILE = 200.dp
+
+/** What the test devices charge for an article, in cents. */
+private const val PRICE = 500L
 
 private fun shell(command: String) {
     val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
@@ -93,6 +105,82 @@ class NarrowStationTest(private val scale: Float) {
         usable(Station.BAR, barTable, listOf("Canya"), UnitState.READY, BEER, Role.KITCHEN)
     }
 
+    @Test
+    fun theBarOrderOnAPhone() {
+        Devices.barTable()
+        open(Role.BAR, Station.BAR, BEER)
+        val repository = DemoHouse.repository
+        runBlocking { repository.act(Action.DraftClear(BAR_TABLE)) }
+        val article = hasTestTag("bar-article-$BEER")
+        tap(hasTestTag("bar-order-open"))
+        wait(article)
+        compose.onNode(article).performScrollTo()
+        whole(article)
+        val wide = compose.onNode(article).fetchSemanticsNode().size.width
+        assertTrue("the article is $wide px wide", wide >= with(compose.density) { TILE.roundToPx() })
+        readable(Station.BAR, "order")
+
+        compose.onNode(article).performClick()
+        val review = hasTestTag("bar-order-review")
+        wait(review and hasText(repository.money(PRICE), substring = true))
+        whole(review)
+        whole(hasTestTag("bar-order-send"))
+        compose.onNode(review).performClick()
+        wait(hasTestTag("bar-draft-line"))
+        whole(hasTestTag("bar-draft-line"))
+        readable(Station.BAR, "order-review")
+        compose.onNode(hasTestTag("bar-order-send")).performClick()
+        compose.waitForIdle()
+        compose.waitUntil("ordered", 60_000) {
+            Devices.waiter.station(Station.BAR).tickets.any { it.tableName == "Barra" }
+        }
+
+        // The bill of what was just ordered, and the table free again.
+        wait(hasTestTag("station-screen"))
+        tap(hasTestTag("pending-Barra"))
+        tap(hasTestTag("pending-bill-open"))
+        wait(hasTestTag("bill-screen"))
+        whole(hasTestTag("bill-close"))
+        readable(Station.BAR, "bill")
+        compose.onNode(hasTestTag("back")).performClick()
+        tap(hasTestTag("pending-Barra"))
+        tap(hasTestTag("pending-close"))
+        wait(hasTestTag("pending-confirm"))
+        compose.onNode(hasTestTag("pending-confirm")).performClick()
+        compose.waitUntil("charged", 60_000) { Devices.waiter.table(BAR_TABLE)?.sitting == null }
+    }
+
+    @Test
+    fun turningThePhoneKeepsWhatIsSoldOut() {
+        open(Role.KITCHEN, Station.KITCHEN, CROQUETTES)
+        try {
+            Devices.soldOut(CROQUETTES)
+            val one = hasTestTag("sold-out-open") and hasText("1", substring = true)
+            wait(one)
+            turn(1) { it >= NARROW_UNDER }
+            wait(hasTestTag("restock-$CROQUETTES"))
+            turn(0) { it == WIDTH }
+            wait(one)
+        } finally {
+            Devices.onSale(CROQUETTES)
+        }
+    }
+
+    /** Turns the phone with the app on top, and waits for its screen. */
+    private fun turn(rotation: Int, width: (Int) -> Boolean) {
+        shell("wm user-rotation lock $rotation")
+        compose.waitUntil("the app has turned to $rotation", 60_000) {
+            width(compose.activity.resources.configuration.screenWidthDp)
+        }
+        wait(hasTestTag("station-screen"))
+    }
+
+    /** Waits for the node, scrolls to it and taps it. */
+    private fun tap(matcher: SemanticsMatcher) {
+        wait(matcher)
+        compose.onNode(matcher).performScrollTo().performClick()
+    }
+
     /** The app on the station, upright, with `article` on sale: a run before may have failed. */
     private fun open(role: Role, station: Station, article: String) {
         Devices.onSale(article)
@@ -101,11 +189,7 @@ class NarrowStationTest(private val scale: Float) {
         // The turn asked before the app was up can be undone as it comes up, and
         // the board is then the wide one: asked again with the app on top, where
         // it holds, and waited for on its own screen.
-        shell("wm user-rotation lock 0")
-        compose.waitUntil("the app is upright", 60_000) {
-            compose.activity.resources.configuration.screenWidthDp == WIDTH
-        }
-        wait(hasTestTag("station-screen"))
+        turn(0) { it == WIDTH }
         Devices.clear(station)
     }
 

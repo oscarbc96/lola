@@ -76,11 +76,16 @@ internal object Devices {
     }
 
     /** Puts `article` back on sale, and waits for the other devices to know. */
-    fun onSale(article: String) {
+    fun onSale(article: String) = mark(article, Availability.Available)
+
+    /** Marks `article` as sold out, and waits for the other devices to know. */
+    fun soldOut(article: String) = mark(article, Availability.SoldOut)
+
+    private fun mark(article: String, availability: Availability) {
         val waiter = waiter
-        admin.ok(Action.SetSoldOut(article, Availability.Available))
-        eventually("$article is on sale") {
-            waiter.soldOut().items.single { it.article == article }.availability == Availability.Available
+        admin.ok(Action.SetSoldOut(article, availability))
+        eventually("$article is $availability") {
+            waiter.soldOut().items.single { it.article == article }.availability == availability
         }
     }
 

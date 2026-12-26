@@ -105,7 +105,39 @@ A la configuració de l'encaminador, **reserveu aquesta adreça** per al mini PC
 (sol dir-se «reserva DHCP» o «adreça fixa»). Si mai canvia, l'app torna a buscar
 el mini PC sola, però és millor que no canviï.
 
-## 4. Instal·lar l'app als dispositius
+## 4. Còpies de seguretat a una memòria USB
+
+El mini PC fa una còpia cada nit i cada cop que s'atura el servidor, i les guarda
+30 dies. Amb una memòria USB, a més, en teniu una fora del mini PC. Feu-ho ara,
+abans de vincular cap dispositiu: reinicia el servidor, i cada reinici tanca
+l'accés a Administració. Si no teniu cap memòria, passeu al pas 5.
+
+1. En un ordinador, formateu la memòria en FAT32 amb el nom `LOLA`.
+2. Endolleu-la al mini PC, on es quedarà, i feu:
+
+```sh
+sudo mkdir -p /media/lola-backups
+echo 'LABEL=LOLA /media/lola-backups vfat defaults,nofail,uid=lola,gid=lola,umask=077 0 0' | sudo tee -a /etc/fstab
+sudo mount /media/lola-backups
+sudo sed -i 's|^LOLA_ARGS=.*|LOLA_ARGS="--usb /media/lola-backups"|' /etc/default/lola-server
+sudo systemctl restart lola-server
+```
+
+3. Reinicieu el servidor un cop més (en aturar-se fa una còpia) i comproveu que hi
+   ha un fitxer `lola-…db` a la memòria:
+
+```sh
+sudo systemctl restart lola-server
+sudo ls /media/lola-backups
+```
+
+Més endavant, al dispositiu d'administració, a **«Aparells»**, la targeta
+**«Còpia de seguretat»** diu quan s'ha fet l'última. Si avisa que ha fallat,
+mireu que la memòria estigui endollada.
+
+Per recuperar una còpia, vegeu [Recuperar una còpia](us.md#recuperar-una-còpia).
+
+## 5. Instal·lar l'app als dispositius
 
 1. Passeu `lola-<versió>.apk` al mòbil o a la tauleta (amb un cable USB, per
    exemple) i obriu-lo.
@@ -116,7 +148,7 @@ el mini PC sola, però és millor que no canviï.
 L'app l'heu de posar a mà només el primer cop. Després s'actualitza des del mini
 PC.
 
-## 5. Vincular el primer dispositiu
+## 6. Vincular el primer dispositiu
 
 El primer dispositiu és el d'administració. Trieu-ne un que es pugui quedar amb
 aquest paper (vegeu l'avís de sota), amb la càmera a punt.
@@ -168,12 +200,13 @@ Per tornar a entrar a Administració, l'app demana el **«PIN d'encarregat»**.
 **«Encara no hi ha cap PIN.»**. Mentre no s'arregli:
 
 - L'accés que s'obre en vincular es tanca al cap de 15 minuts sense fer-hi res, o
-  si el mini PC es reinicia. Prepareu carta, taules i equip sense pauses llargues.
+  si el servidor o el mini PC es reinicia. Prepareu carta, taules i equip sense
+  pauses llargues.
 - No canvieu el rol del dispositiu d'administració.
 - Per tornar a entrar-hi, seguiu
   [Tornar a entrar a Administració](us.md#tornar-a-entrar-a-administració).
 
-## 6. Carregar la carta i preparar el local
+## 7. Carregar la carta i preparar el local
 
 Al dispositiu d'administració:
 
@@ -191,7 +224,7 @@ Al dispositiu d'administració:
    xifres, que no siguin fàcils d'endevinar).
 6. **«Aparells»** → **«Wifi del local»**: comproveu que hi ha el wifi del personal.
 
-## 7. Vincular la resta de dispositius
+## 8. Vincular la resta de dispositius
 
 Al dispositiu d'administració, **«Aparells»** → **«Vincular dispositiu»**. Trieu
 **«Què farà el dispositiu nou»** (**«Cambrer»**, **«Cuina»** o **«Barra»**) i
@@ -202,41 +235,17 @@ Cuina i barra poden ser una tauleta o un mòbil. Deixeu-los endollats i amb el
 volum de les notificacions alt: la pantalla es queda encesa i sona amb cada
 comanda.
 
-## 8. Còpies de seguretat a una memòria USB
-
-El mini PC fa una còpia cada nit i cada cop que s'atura el servidor, i les guarda
-30 dies. Amb una memòria USB, a més, en teniu una fora del mini PC.
-
-1. En un ordinador, formateu la memòria en FAT32 amb el nom `LOLA`.
-2. Endolleu-la al mini PC, on es quedarà, i feu:
-
-```sh
-sudo mkdir -p /media/lola-backups
-echo 'LABEL=LOLA /media/lola-backups vfat defaults,nofail,uid=lola,gid=lola,umask=077 0 0' | sudo tee -a /etc/fstab
-sudo mount /media/lola-backups
-sudo sed -i 's|^LOLA_ARGS=.*|LOLA_ARGS="--usb /media/lola-backups"|' /etc/default/lola-server
-sudo systemctl restart lola-server
-```
-
-3. Reinicieu el servidor un cop més (en aturar-se fa una còpia) i comproveu que hi
-   ha un fitxer `lola-…db` a la memòria:
-
-```sh
-sudo systemctl restart lola-server
-sudo ls /media/lola-backups
-```
-
-A **«Aparells»**, la targeta **«Còpia de seguretat»** diu quan s'ha fet l'última.
-Si avisa que ha fallat, mireu que la memòria estigui endollada.
-
-Per recuperar una còpia, vegeu [Recuperar una còpia](us.md#recuperar-una-còpia).
-
 ## Actualitzar
 
 Feu-ho amb el restaurant tancat. Primer el servidor, després els dispositius. No
 salteu versions.
 
-**Guardeu sempre el `.deb` que teniu instal·lat.** És el camí de tornada.
+**Guardeu sempre el `.deb` i el `.apk` que teniu instal·lats.** Són el camí de
+tornada.
+
+Actualitzar reinicia el servidor, i això tanca l'accés a Administració: per
+tornar a entrar-hi, vegeu
+[Tornar a entrar a Administració](us.md#tornar-a-entrar-a-administració).
 
 ### El servidor
 
@@ -256,7 +265,26 @@ còpia:
 sudo apt-get install ./lola-server_<versió nova>_amd64.deb
 ```
 
+Abans de tocar l'app, comproveu que el servidor nou funciona:
+
+```sh
+systemctl status lola-server
+lola-server --version
+```
+
+```text
+Active: active (running) <des de quan>
+lola-server <versió nova>
+```
+
+Després, amb un mòbil al wifi del personal, obriu Lola: hi han de sortir les
+taules, sense l'avís **«Sense wifi. Continua: tot s'enviarà sol quan torni.»**.
+**Si alguna cosa no va bé, no copieu l'app nova**: aneu a
+[Tornar a la versió d'abans](#tornar-a-la-versió-dabans).
+
 ### L'app
+
+Només quan el servidor nou funcioni.
 
 Poseu el nou fitxer de l'app al mini PC:
 
@@ -277,7 +305,14 @@ Feu-ho només si després d'actualitzar el servidor no va bé. Tot el que s'hagi
 apuntat després de l'actualització es perd si les dades han canviat de format:
 passeu abans els comptes oberts a paper.
 
-1. Instal·leu el paquet anterior. La primera ordre és necessària si el servidor
+1. Traieu l'app nova del mini PC, perquè el servidor deixi d'oferir-la. Feu-ho
+   encara que no sapigueu si l'havíeu copiada:
+
+```sh
+sudo rm -f /usr/share/lola/apk/lola-<versió nova>.apk
+```
+
+2. Instal·leu el paquet anterior. La primera ordre és necessària si el servidor
    ha provat d'engegar massa vegades:
 
 ```sh
@@ -285,30 +320,52 @@ sudo systemctl reset-failed lola-server
 sudo apt-get install --allow-downgrades ./lola-server_<versió antiga>_amd64.deb
 ```
 
-2. Mireu el registre:
+3. Mireu el registre:
 
 ```sh
 sudo journalctl -u lola-server -n 20
 ```
 
-Si el servidor funciona, ja heu acabat. Si hi surt això, el número entre
-parèntesis és el `<schema>` que necessiteu:
+Si el servidor funciona, ja no cal fer els passos 4 i 5: passeu a
+[Els dispositius que ja tenen l'app nova](#els-dispositius-que-ja-tenen-lapp-nova).
+Si hi surt això, el número entre parèntesis és el `<schema>` que necessiteu:
 
 ```text
 database version <número> is newer than this build (<schema>)
 ```
 
-3. Busqueu la còpia més nova amb aquell número,
+4. Busqueu la còpia més nova amb aquell número,
    `before-migration-<schema>-<data>.db`:
 
 ```sh
 sudo ls /var/lib/lola/backups
 ```
 
-4. Poseu-la. La primera ordre és necessària perquè el mini PC torni a engegar el
+5. Poseu-la. La primera ordre és necessària perquè el mini PC torni a engegar el
    servidor:
 
 ```sh
 sudo systemctl reset-failed lola-server
 sudo lola-restaura /var/lib/lola/backups/before-migration-<schema>-<data>.db
 ```
+
+### Els dispositius que ja tenen l'app nova
+
+Android no instal·la una app antiga damunt d'una de nova. Obriu Lola a cada
+dispositiu, amb el wifi del personal. **Si hi surten les taules o les comandes i
+no l'avís de sota, no feu res**: l'app nova funciona amb el servidor d'abans.
+
+Si en un dispositiu continua sortint **«Sense wifi. Continua: tot s'enviarà sol
+quan torni.»** tot i tenir wifi, l'app nova no s'entén amb el servidor antic:
+
+1. El que no s'ha enviat ja no es pot enviar: passeu a paper les taules que diuen
+   **«No enviada»** o **«A mitges»**.
+2. Als ajustos d'Android, **desinstal·leu** Lola.
+3. Instal·leu `lola-<versió antiga>.apk` com al
+   [pas 5](#5-installar-lapp-als-dispositius).
+4. Torneu a vincular el dispositiu. El d'administració, com al
+   [pas 6](#6-vincular-el-primer-dispositiu). Els altres, des del d'administració,
+   com al [pas 8](#8-vincular-la-resta-de-dispositius); si ja no hi podeu entrar,
+   seguiu abans
+   [Tornar a entrar a Administració](us.md#tornar-a-entrar-a-administració).
+5. A **«Aparells»**, traieu l'entrada antiga amb el botó de la paperera.

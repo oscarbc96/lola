@@ -143,18 +143,6 @@ ip -4 -brief address
 CMD
 expect 'UP'
 
-run 'contrasenya-de-proves' <<'CMD'
-sudo lola-vincula-admin --wifi "<nom del wifi>"
-CMD
-expect 'Scan it with the app, or type:'
-expect 'Address:'
-expect 'Code:'
-expect 'Fingerprint:'
-expect 'Good for one device, for 10 minutes.'
-run <<'CMD'
-sudo lola-vincula-admin
-CMD
-
 run <<'CMD'
 sudo mkdir -p /media/lola-backups
 CMD
@@ -180,6 +168,18 @@ run <<'CMD'
 sudo ls /media/lola-backups
 CMD
 expect 'lola-'
+
+run 'contrasenya-de-proves' <<'CMD'
+sudo lola-vincula-admin --wifi "<nom del wifi>"
+CMD
+expect 'Scan it with the app, or type:'
+expect 'Address:'
+expect 'Code:'
+expect 'Fingerprint:'
+expect 'Good for one device, for 10 minutes.'
+run <<'CMD'
+sudo lola-vincula-admin
+CMD
 
 # docs/us.md: put a backup back.
 
@@ -218,7 +218,16 @@ run <<'CMD'
 sudo apt-get install ./lola-server_<versió nova>_amd64.deb
 CMD
 wait_for_port
-test "$(lola-server --version)" = "lola-server $version"
+run <<'CMD'
+systemctl status lola-server
+CMD
+expect 'Active: active (running)'
+run <<'CMD'
+lola-server --version
+CMD
+# The newer package of this check holds the same build.
+expect 'lola-server'
+expect "$version"
 run <<'CMD'
 sudo cp lola-<versió nova>.apk /usr/share/lola/apk/
 CMD

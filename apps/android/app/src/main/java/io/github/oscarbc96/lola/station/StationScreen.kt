@@ -230,6 +230,7 @@ private fun Board(
         TicketCard(
             repository,
             ticket,
+            narrow,
             onLine = { line -> tap(ticket.sitting, line.units) },
             onFinish = {
                 scope.launch { repository.act(Action.Ready(ticket.sitting, ticket.finish)) }

@@ -42,7 +42,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.github.oscarbc96.lola.LolaRepository
@@ -222,8 +224,14 @@ private fun SoldOutHeader(
     onSearch: (String) -> Unit,
     onDone: () -> Unit,
 ) {
-    val title = @Composable { modifier: Modifier ->
-        Text(repository.text("sold-out-title"), modifier, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+    val title = @Composable { modifier: Modifier, lineHeight: TextUnit ->
+        Text(
+            repository.text("sold-out-title"),
+            modifier,
+            fontSize = 30.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = lineHeight,
+        )
     }
     val field = @Composable { modifier: Modifier ->
         OutlinedTextField(
@@ -244,7 +252,8 @@ private fun SoldOutHeader(
         // The padding of the screen is already taken from this width.
         if (maxWidth < NARROW - 32.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                title(Modifier)
+                // It may take two lines here.
+                title(Modifier, 1.2.em)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -258,7 +267,7 @@ private fun SoldOutHeader(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                title(Modifier.weight(1f))
+                title(Modifier.weight(1f), TextUnit.Unspecified)
                 field(Modifier)
                 done()
             }

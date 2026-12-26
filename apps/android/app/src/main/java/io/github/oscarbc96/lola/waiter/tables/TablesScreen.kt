@@ -79,8 +79,8 @@ internal fun TablesScreen(
 @Composable
 private fun ServeButton(repository: LolaRepository, onClick: () -> Unit) {
     val view by repository.serve.collectOnMain()
-    val pending by Serving.pending.collectOnMain()
-    val names = Serving.left(view?.items.orEmpty(), pending).map { it.tableName }.distinct()
+    val serving by Serving.state.collectOnMain()
+    val names = serving.left(view?.items.orEmpty()).map { it.tableName }.distinct()
     if (names.isEmpty()) return
     Surface(
         onClick = onClick,

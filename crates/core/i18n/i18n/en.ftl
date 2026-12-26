@@ -312,6 +312,7 @@ sold-out-left =
 # unused-ok: who-empty who-pin link-title link-role link-help link-no-camera
 # unused-ok: link-address link-warning link-new refused-offline refused-queue
 # unused-ok: refused-other shift-channel shift-on ready-title ready-line
+# unused-ok: admin-pin-mismatch
 # (linking, the role and the shift: the app chooses these at run time)
 pair-no-address = Type the address of the server.
 pair-code-expired = The code is not valid or has expired. Ask for another one.
@@ -361,6 +362,7 @@ role-now = Now
 role-with-pin = With PIN
 admin-pin-title = Manager PIN
 admin-pin-help = It opens Administration.
+admin-pin-mismatch = The two PINs are not the same.
 pin-enter = Enter
 who-title = Who are you?
 who-change-role = Change role

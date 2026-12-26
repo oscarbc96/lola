@@ -5,6 +5,7 @@ import io.github.oscarbc96.lola.core.ActResult
 import io.github.oscarbc96.lola.core.Action
 import io.github.oscarbc96.lola.core.ErrorCode
 import io.github.oscarbc96.lola.core.Refusal
+import io.github.oscarbc96.lola.core.Role
 
 internal sealed interface Written {
     data object Done : Written
@@ -17,7 +18,7 @@ internal sealed interface Written {
 
 /** What only the server answers. */
 private fun Action.answered(): Boolean = when (this) {
-    is Action.SetStaffPin, is Action.SetWifi, is Action.UnlinkDevice -> true
+    is Action.SetStaffPin, is Action.SetAdminPin, is Action.SetWifi, is Action.UnlinkDevice -> true
     Action.ListDevices, Action.BackupStatus -> true
     else -> false
 }
@@ -32,7 +33,13 @@ internal class AdminWrites(
     private val say: (Refusal) -> String,
 ) {
     /** Whether the house has no administration PIN yet, or `null` when the server did not say. */
-    suspend fun lacksPin(): Boolean? = null
+    suspend fun lacksPin(): Boolean? =
+        // Asked with no PIN, the server only says which it is: it never counts as a wrong try.
+        when (ask(Action.ChangeRole(Role.ADMIN, null))?.reason) {
+            ErrorCode.NO_PIN -> true
+            ErrorCode.WRONG_PIN -> false
+            else -> null
+        }
 
     /** With no actions, only asks whether administration is open. */
     suspend fun write(vararg actions: Action): Written {

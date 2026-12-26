@@ -272,6 +272,7 @@ role-now = Ahora
 role-with-pin = Con PIN
 admin-pin-title = PIN de encargado
 admin-pin-help = Hace falta para abrir Administración.
+admin-pin-mismatch = Los dos PIN no coinciden.
 pin-enter = Entrar
 who-title = ¿Quién eres?
 who-change-role = Cambiar de rol

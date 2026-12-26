@@ -60,10 +60,15 @@ private val PIN = Regex("""[0-9]{4,8}""")
 /** The new administration PIN, typed twice. Not a data class: nothing prints it. */
 internal class AdminPinDraft(val pin: String = "", val again: String = "") {
     /** The id of the message that says why it cannot be saved. */
-    val problem: String? get() = null
+    val problem: String?
+        get() = when {
+            !PIN.matches(pin) -> "error-invalid-pin"
+            pin != again -> "admin-pin-mismatch"
+            else -> null
+        }
 
     /** What saving it changes, or `null` when it cannot be saved. */
-    fun write(): Action? = null
+    fun write(): Action? = Action.SetAdminPin(pin).takeIf { problem == null }
 }
 
 /** A waiter as typed: a blank PIN keeps the one there is. */

@@ -280,6 +280,7 @@ role-now = Ara
 role-with-pin = Amb PIN
 admin-pin-title = PIN d'encarregat
 admin-pin-help = Cal per obrir Administració.
+admin-pin-mismatch = Els dos PIN no coincideixen.
 pin-enter = Entrar
 who-title = Qui ets?
 who-change-role = Canviar de rol
